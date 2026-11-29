@@ -6,12 +6,32 @@
 > 原先逐条重复的「校验：…门禁通过」已收敛到此处，条目里只保留新增用例名、用例数、例外与实测结论。
 > 三份文档分工：本文件只记「做了什么」，`docs/Development.md` 记原因与过程，`docs/MEMORY.md` 记长期规则。
 
-## 2026-11-30
+## 2026-11-29
 
 ### AIO 三站固定直连地址
 
 - **不再解析 tellme.pw 动态域名**：AVMOO / AVSOX / AVHeat 的刮削、查看JSON、演员取号、站点检测一律使用内置直连地址（avmoo.shop / avsox.click / avheat.shop），用户自定义网址仍优先；该导航页在部分网络下 TLS 直连即被断开，每次请求都要重试并走 bypass 兜底，纯耗时间。
-- **发布版本点同步**：`LOCAL_VERSION` 更新为 `20261130`，展示版本名保持 `v3.0`，changelog 新增对应日期区段。
+- **发布版本点同步**：`LOCAL_VERSION` 更新为 `20261129`，展示版本名保持 `v3.0`，changelog 新增对应日期区段。
+
+### AIO 三站参与演员工具元数据补齐
+
+- **重新参与补齐**：查询演员番号、检查缺失番号的发行日 / 时长 / 演员补齐恢复使用 AVMOO / AVSOX / AVHeat；来源行缺字段时直接请求本行详情接口（movieId 取自详情地址，缺失时按番号搜索再取详情），补出 `releaseDate`、`length`、封面与详情演员列表。JavLibrary 仍只保留取号入口，不进补齐。
+- **跨站候选同步恢复**：三站回到按最终类型分组的跨站补齐候选（有码优先组含 AVMOO、无码优先组含 AVSOX、欧美优先组含 AVHeat）；取号列表行自带的日期、时长与封面一并写入，四字段齐全的行不再请求详情页。
+- **请求节流**：补齐阶段三站预热 Cookie 本轮按站点复用，详情请求纳入 429/5xx 自适应降速重试；来源站演员仍缺时不再重复调用该站刮削器。
+- **补齐只取元数据**：发行日 / 时长 / 演员补齐统一走 `CrawlerInput.metadata_only`，DMM 网页版、DMM JSON 与 LibreDMM 不再探测封面 / 剧照可用性（如 AWS `?w=120&h=90` 抽检）、不再解析预告片（GraphQL / html5_player / ajax / lj 页），也不再打印预告片与检测链接日志；只保留详情页本身返回的发行日、时长与演员。
+- **全站审查**：逐个审查 70 个站点爬虫的补齐路径，jav321 / freejavbt / mgstage / javdb 的预告片接口在补齐模式下不再请求；onepondo_json / pacopacomama_api / tenmusume_api 与无码官网基类的画廊 JSON（只为剧照）同样跳过。TheJavDB_JSON「整批升级 AWS」日志确认来自未重编的旧 exe，当前源码已由 DMM 基类门控拦截，并以 `tests/crawlers/test_metadata_only_gates.py` 五个回归钉死。
+- **全局兜底闸门**：补齐作用域（`BaseCrawler.run` 注入的 ContextVar）内，`check_url` 与 `get_imgsize` 一律静默返回、不发请求、不打印「检测链接」日志——即使未来某条爬虫漏了 `ctx.metadata_only` 短路，也不会再出现 AWS `ps.jpg` 探测或 `now_printing` 占位图日志；`real_url=True` 的导航重定向解析不受影响。回归 `tests/test_metadata_only_scope.py`。
+
+### 日志页不再自动滚到底
+
+- **保持阅读位置**：打开日志页不再跳转，日志追加与展开失败列表都不改变当前滚动位置（失败列表追加同样保位置），方便复制与查看历史详情；仅界面清屏与日志过多清理照旧。
+
+### 默认代理覆盖全部站点
+
+- **出厂即全站走代理**：「使用代理」与「全部走代理」默认勾选（`use_proxy` / `proxy_route_all` 默认 True），开箱所有请求经代理转发、由代理软件分流；关闭「全部走代理」后仍按「使用代理网站」名单分流。
+- **默认名单加入全部数据源站点**：`proxy_sites` 默认值由 37 条域名扩为「全部注册数据源站点 + 必要域名」，新增 DMM、DMM_JSON、JavDB_JSON、TheJavDB_JSON、LibreDMM、官方 29 站等 47 个站点值，站点值经爬虫 `known_hosts()` 展开到镜像域；`tests/test_default_proxy_sites.py` 逐站点校验所有请求域默认走代理，新站漏加默认名单会直接红。
+- **存量配置迁移**：仅当 `proxy_sites` 仍是旧 37 条出厂名单（允许空格等无害差异）时整体升级为新默认；用户增删过任何条目的配置保持原样。两枚代理开关的默认值只作用于新建或重置的配置，存量配置里已保存的勾选状态不覆盖。
+- **测试与文案**：原「官网默认直连」的 15 条逐站用例随定规反转删除，由全站覆盖用例兜底；设置页说明、`docs/Configuration.md`、`docs/User_Guide.md` 同步更新。
 
 ## 2026-11-28
 

@@ -184,7 +184,7 @@ MVC 分层：UI → 控制器 → 核心业务 → 爬虫框架 → 基础设施
 - 指纹池默认 7 种画像轮换：Chrome 124/131/136 Win、Chrome 136 Mac、Firefox 133/135 Win、Safari 17.2 iOS；Amazon 用纯桌面 6 种池（不含 Safari iOS）；Madouqu / Madou.club / Lulubar / MissAV / JavDB 各有专属池（详见 §5.1）。
 - 限流：并发数 + 全局线程延时；Amazon 另用 `AdaptiveRequestThrottle`（429 自动降速冷却）+ 指数退避。
 - **CF Bypass** 走 `mdcx/cf_bypass/trawl_adapter.py`（TRAWL `/scrape` 或 FlareSolverr `/v1`）。内置 CF Bypass（cloakbrowser + cf_bypasser）已于 v2.0.6 移除。
-- **代理路由**：按「走代理网站」域名，默认 38 域（amazon.co.jp、m.media-amazon.com、xcity.jp、minnano-av.com、avbase.net、javbus.com、javdb.com、javlibrary.com、r18.dev、mgstage.com、prestige-av.com、seesaawiki.jp、avsox.click、avsox.com、avmoo.shop、avmoo.com、avheat.shop、avheat.com、heyzo.com、caribbeancom.com、1pondo.tv、pacopacomama.com、10musume.com、mywife.cc、github.com、raw.githubusercontent.com、google.com、missav.ws、missav.live、aventertainments.com、javfree.me、7mmtv.sx、getchu.com、dl.getchu.com、jav321.com、hbox.jp）。
+- **代理路由**：`use_proxy` 与 `proxy_route_all` 出厂默认开启（2026-11-29 用户定规），默认全部请求经代理；关闭「全部走代理」后按「走代理网站」名单分流，默认名单覆盖全部数据源站点（站点值 + 必要域名混合，站点值经 `_web_dic_domains_by_value` 展开到爬虫 `known_hosts()` 全域），另含 amazon.co.jp、github.com、google.com 等必要域名。**新增数据源站点必须同步默认名单**，`tests/test_default_proxy_sites.py` 逐站点校验 `known_hosts()` 全部命中；存量配置仅在仍等于旧 37 条出厂名单时由迁移整体升级，自定义过的不动。
 - **TRAWL/FlareSolverr 适配层**：对外暴露 cf_bypasser 三端点 `/cookies` `/html` `/mirror`；trawl 走原生 `/scrape`（响应无 `responseHeaders`/`body`，适配层走 html 回退）；flaresolverr 走 POST `/v1`（`cmd=request.get/post`），响应头从 `solution.headers` 还原；配置 `cf_bypass_trawl_url` + `cf_bypass_trawl_backend`（默认 trawl）；`AsyncWebClient` 自动拉起 `TrawlAdapterServer`（随机端口 + uvicorn 子进程）；回环 https 经 `normalize_trawl_url` 降回 http（否则 60s 探活失败永久禁用）；`is_proxy_host` 名单写主域时同站动态镜像自动跟随走代理，直连白名单优先。
 - **动态域名**：`get_javlibrary_domain()` 认 zlibz.com 发布的地址图（sha256 查表）得到当前中文地址，失败回退已知镜像；AIO 三站（avmoo/avsox/avheat）固定使用内置直连地址，不再动态解析。
 - **网络检测**（`core/network_check.py`）：检测项由 `check_urls()` 动态生成；API 类爬虫走真实刮削探测 `_probe_crawler_by_run`；探针番号优先级 `NetworkCheckSpec.probe_number` > 爬虫 `probe_number` 类属性 > 全局 `SCRAPE_PROBE_NUMBER`（默认 SSNI-647）；Official·有码 29 站与无码五站各有独立 `Website`、各带本站探测番号（`official_sites.py::OFFICIAL_SITE_SPECS`、`official_uncensored.py::UNCENSORED_OFFICIAL_SITES`）；`_DETERMINISTIC_PROBE_MARKERS` 命中即首次定论（含年龄确认页/年龄认证/年龄验证/adcCookie/AgeVerification），其余按 `SCRAPE_PROBE_ATTEMPT_TIMEOUTS`（30s→45s）递进重试；搜索探测优先经 `crawler._fetch_search`（含各站18+兜底）而非raw`client.request`；终局说明只在两档都真超时时写「均超时」，站点可达但番号不存在单独出提示不计故障；结果持久化到 `userdata/network_check_cache.json`（`merge_site_check_cache` / `load_site_check_cache`），各站以站点值为键，同一站点多条结果只在本轮内取最差。
@@ -899,6 +899,30 @@ miru 逐名复验使用 DMM_JSON 与 JavDB_JSON。关闭获取演员名时 702 �
 - **缺演员不能提前收尾**：详情页待处理队列和两个导出入口都以演员、发行日期、时长、封面四项齐全为跳过条件；跨站演员逐名走 `clean_actor_name`，「素人」和年龄/作品描述占位串返回空，继续尝试后续站点而不是假补齐。
 - **附件实测**：`藤森里穂2026-11-27 09-35-11.xlsx` 共 1558 行，详情页 16 并发约 159 秒完成、0 请求失败；补出演员 926 行、发行日期 1162 行。剩余 380 行是 Airav 页面本身没有演员字段，剩余 3 行是页面本身没有发行日期，不能用上传日期或标题猜测硬填。
 
+### 10.28 AIO 三站重新参与演员工具元数据补齐（2026-11-29 用户定规）
+
+- **背景**：`ad60f76d` 把 AVMOO / AVSOX / AVHeat 加入 `ACTOR_METADATA_EXCLUDED_SITE_VALUES`（当时四站一起排除，含 JavLibrary），只保留取号入口，理由是担心拖慢补齐。用户 2026-11-29 要求三站回到「查询演员番号」「检查缺失番号」的发行日 / 时长 / 演员补齐；排除名单收敛为只含 JavLibrary（CF 拦截、镜像全挂）。
+- **来源行直取详情接口**：`_collect_meta` 新增 AIO 分支。movieId 就在本行详情地址里（avsox 是 `/cn/movie/{id}`，avmoo/avheat 是 `/cn/movies/{id}`，复用 `_AioApiCrawler._extract_movie_id`），直接 POST `getMovie` 取 `releaseDate` / `length` / `posterLarge` 与 `star` 演员名；地址缺 movieId 时按番号 `search` 精确匹配 `movieFanHao` 再 `getMovie`。命名空间映射 `jav` / `javu` / `wav` 固定在 `_AIO_NAMESPACE_BY_SITE`。
+- **演员名取详情而非列表**：`getFilterMovies` 列表行的 `starId` 是点分多 ID（多演员作品），按单个匹配 starId 查表基本拿不到演员；详情 `star` 数组才带 `starName_ja/en/cn/tw/starName`。补齐按这个顺序取首个非占位名（跳过 `-`、`－`、`N/A`），西部片名走 `starName` 兜底（AVHeat 实测）。
+- **请求经济性**：详情阶段预热 Cookie 按站点 root 缓存在本轮 `_META_AIO_COOKIES`（同 host 几百行只预热一次），请求统一走 `_meta_fetch` 的 429/5xx 自适应退避；`_aio_numbers` 合并列表行时把 `posterLarge/posterSmall` 写进封面 —— 列表自带日期、时长、封面，单演员行四字段齐全后不再打详情。来源行演员仍缺时不再重复调来源站刮削器（与 Airav 同款短路），交给 `_collect_meta` 的详情结果。
+- **跨站候选**：排除名单收敛后，三站自动回到 `duration_sites` 按最终类型分组的候选序列（有码优先组含 AVMOO、无码优先组含 AVSOX、欧美优先组含 AVHeat），`fill_missing_metadata` / `fill_missing_durations` 无需改逻辑。回归钉板：`tests/test_actor_missing_numbers.py` 的候选序列与调用顺序断言、`test_collect_meta_aio_*`、`test_aio_meta_cookies_reused_within_one_completion_round`、`tests/test_aio_json_view.py::test_actor_sources_aio_list_rows_carry_poster_into_hits`。
+
+### 10.29 补齐模式只取元数据：不探测图片、不解析预告片（2026-11-29 用户严规）
+
+- **背景**：补齐只是给导出表回填发行日 / 时长 / 演员，但跨站候选调用 DMM 网页版、DMM JSON、LibreDMM 的完整刮削流程时，会顺手做封面/剧照可用性探测（如 AWS `?w=120&h=90` 抽检）、GraphQL 简介与预告片解析、mono ajax/lj 页预告片抓取，日志里刷满「检测链接」「✅GET」「预告片」行，十几行番号就要跑很久。用户明确要求：补齐不关预告片和图片的事，不需要的东西不许加。
+- **开关**：`CrawlerInput.metadata_only`（`Context.metadata_only` 只读属性转出）是唯一口径，`_enrich_hit_actors` 与 `duration_fallback.lookup_metadata` 置 True。JSON→网页版兜底复用同一个 `task_input`，开关自动透传。
+- **各爬虫短路点**：DMM 网页版 `_detail` 跳过 `_sanitize_candidate_images`（不并发抽检候选图）、跳过 `_finalize_result_images`（不探 poster/thumb），`fetch_and_parse` 跳过 `_fetch_mono_trailer`，`fetch_fanza_tv` / `fetch_digital` 整段预告片构建与校验不执行、不打印；DMM JSON `_run` 跳过 `_fetch_digital_extras`（GraphQL）与 `_fetch_trailer`（html5_player）；LibreDMM 跳过 AWS 封面/海报 `check_url` 探测，直接保留页面原始地址。图片字段照常返回原图，不影响导出表封面列。
+- **不是全局 gate**：没有在 `check_url` 层统一拦截——MyWife 等站 `check_url(real_url=True)` 承担导航重定向语义，全局短路会改变跳转行为。只在爬虫里用 `ctx.metadata_only` 做定点短路，新增爬虫涉及图片/预告片等非元数据请求时必须接这个开关。
+- **回归**：`tests/crawlers/test_dmm_api.py::test_run_metadata_only_skips_graphql_trailer_and_image_probe`、`test_web_detail_metadata_only_keeps_raw_images_without_probe`、`test_web_mono_metadata_only_skips_trailer_fetch` 用抛错桩锁死「不能发生」的调用；`tests/crawlers/test_libredmm.py::test_libredmm_metadata_only_keeps_raw_cover_without_probe` 锁死封面保持原始地址。
+- **第二轮：全站审查（同日）**：逐文件审查 70 个注册刮削器的补齐路径，发现并修复两类漏网——① 预告片网络请求：jav321 `get_dmm_trailer`、freejavbt `get_trailer`、mgstage `sampleRespons` 接口、javdb `preview_url` 预览流，全部改为 `ctx.metadata_only` 时返回空串、整段请求不发出；② 画廊 JSON（只为 extrafanart）：onepondo / pacopacomama / tenmusume 与 `sites_official_uncensored/base.py::_crawl_json_site` 统一加 `not ctx.metadata_only` 前置条件。其余站点核实结论：要么走统一门控的 `upgrade_dmm_cover`，要么图片/预告只在下载与后处理阶段获取（mywife 的 `check_url(real_url=True)` 是导航重定向、fc2_json / missav 的额外抓取只出简介），补齐路径不再有非元数据网络请求。TheJavDB_JSON 17:49 的「整批升级 AWS」日志追查为旧 exe 行为，当前源码由 `DmmCrawler.post_process`（`dmm/__init__.py:874`）在 `metadata_only` 时跳过 finalize，`test_thejavdb_json_metadata_only_skips_aws_batch_upgrade` 用抛错桩钉死；其余回归 `test_javdb_metadata_only_skips_preview_stream_request`、`test_uncensored_official_gallery_skipped_in_metadata_only`，外加源码守卫 `test_trailer_network_helpers_guarded_in_source` / `test_gallery_fetch_guarded_in_source`。
+- **第三轮：全局兜底闸门（同日）**：用户随后又贴出 17:45 的 `✅检测链接通过:返回大小(3696) …125umd00808ps.jpg` 与 `🔴检测链接失败:图片已被网站删除[pics.dmm.com] …now_printing.jpg`，两条均为 `_validate_dmm_image_url` 的 DMM 图片分支日志，同样出自未重编的旧 exe。为了让「漏网路径」从此不可能，在 `BaseCrawler.run` 用 ContextVar `metadata_only_scope` 注入补齐作用域（与 `request_timeout_override` 同模式，子任务继承、并发不串扰），`check_url` 在作用域内非 `real_url` 调用直接返回 None，`get_imgsize` 直接返回 (0,0)——不发请求、不打印任何「检测链接」日志。这是第二层保险，不替代各爬虫的 `ctx.metadata_only` 定点短路；`real_url=True` 仅 mywife 导航重定向使用，保持可用。回归 `tests/test_metadata_only_scope.py`（行为 + 源码守卫；注意该测试放 `tests/` 根目录，`tests/crawlers/conftest.py` 的 autouse `check_url` 离线桩会把整函数替换掉，放子目录会恒过）。
+
+### 10.30 日志页始终不自动滚到底（2026-11-29 用户定规）
+
+- **背景**：日志页打开、追加日志、展开失败列表都会把滚动条拉到底，用户复制文字与查看历史详情都被打断。用户定规：始终不自动滚到底。
+- **实现**：`_append_log_preserve_scroll` 在 `append()` 前后保存/恢复内层滚动条值与文本光标（append 会把光标甩到末尾，后续重排 `ensureCursorVisible` 会再跳到底）；`_on_stacked_page_changed` 只做 `_mirror_log_scrollbar()` 同步外置条范围，首次打开置顶逻辑与 `_log_page_opened` 标记一并删除；`show_hide_failed_list(True)` 删掉 `setValue(maximum())`；失败列表新增条目改接 `_on_failed_logs_show` 走同一条保位置通道。别再加回任何 `moveCursor(End)` / 滚到底行为。
+- **回归**：`tests/test_window_state_matrix.py::_case_test_log_append_keeps_scrollbar_at_top`（追加不拉底、用户中间位置不被抢占）。
+
 ---
 
 ## 11. 左下角状态区图标规范
@@ -1201,7 +1225,7 @@ URL 模板同时可供刮削层 `_generate_search_url` 复用。
 补充说明：
 
 - **刮削层暂未改动**：`mmtv_json.py` / `avbase_json.py` / `airav_json.py` 的 `_generate_search_url` 目前是 `NotImplementedError`（刮削走详情直连，由 `DIRECT_PROBE_SITES` 钉死）。上表 URL 模板可直接复用到这三个爬虫，本轮只落在 `actor_sources.py`，避免牵动网络检测探测口径。
-- **自动判断固定链不动**：`_AUTO_SITE_ORDER` 由 `tests/test_actor_missing_numbers.py::test_auto_site_chains_match_user_spec` 精确钉死；新站走「指定类型 → 类型刮削网站」配置组生效（默认无码组含 `AVEntertainments` / `Lulubar`，有码组含 `FreeJavBT` / `Jav321` / `7mmtv` / `Airav` / `Xcity` / `AVBase`）。2026-11-17 起 `build_sources` 不再给固定链追加官网 JSON 版，固定链即全部请求范围（官网只在「官方网站」类型下补齐）；元数据补齐也只打本行来源站详情页，见 `tests/test_actor_sources_filter.py`。
+- **自动判断固定链不动**：`_AUTO_SITE_ORDER` 由 `tests/test_actor_missing_numbers.py::test_auto_site_chains_match_user_spec` 精确钉死；新站走「指定类型 → 类型刮削网站」配置组生效（默认无码组含 `AVEntertainments` / `Lulubar`，有码组含 `FreeJavBT` / `Jav321` / `7mmtv` / `Airav` / `Xcity` / `AVBase`）。2026-11-17 起 `build_sources` 不再给固定链追加官网 JSON 版，固定链即全部请求范围（官网只在「官方网站」类型下补齐）；元数据补齐先打本行来源站详情页，仍缺时按最终类型跨站补（JavDB 两站与 JavLibrary 除外，2026-11-27 起），见 `tests/test_actor_sources_filter.py`。
 - **既有硬约束不变**：每站最多重试一次（`collect_numbers` 统一控制）、各站番号先 `normalize_key()` 归一再与本地库比较（`DSOD-012` → `DSOD12`，写断言时别按展示形拼 key）。
 - **测试夹具**：`tests/crawlers/data/actor_sources/` 下的 `lulubar_girl.html` / `avent_search.html` / `avent_detail.html` / `avbase_works.html` 均由 Edge 打开真实页面后裁剪得到；回归在 `tests/test_actor_sources_sites.py`。
 
