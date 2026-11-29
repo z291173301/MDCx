@@ -155,8 +155,8 @@ MVC 分层：UI → 控制器 → 核心业务 → 爬虫框架 → 基础设施
 - **加新爬虫 6 步**：新建文件 → 继承基类 → 实现 `site`/`base_url_`/`new_context`/`_generate_search_url`/`_parse_search_page`/`_parse_detail_page` → 可选 `post_process` → `Website` 枚举加值 → `crawlers/__init__.py` 导入注册。
 - 下拉能力文案短词规则（严格执行）：当前网站/指定网站下拉能力文案用短词（有码番号→有码、无码番号→无码、个摄番号→个摄、欧美番号→欧美、国产传媒→国产、国产短剧→短剧、动漫里番→动漫），与候选区悬停全称解耦；类型刮削、指定网站、当前网站三者独立互不影响。
 - `DomainRotator`（`utils/domain_rotate.py`）：镜像轮询，声明 `_domains` 类属性，已接 javbus(7)/freejavbt/xcity；`_init_rotator(domains, custom_url)` 支持自定义 URL 优先。
-- `AioSiteCrawler`（`crawlers/aio_site.py`）：用于 Vue SPA + JSON API，重写 `_run`，`_generate_search_url`/`_parse_search_page` 抛 `NotImplementedError`；avmoo/avsox/avheat 共享该基类。
-- `check_urls()` 返回检测 URL 列表；动态域名站覆写（avmoo/avheat/avsox 用 `get_aio_domain`，javlibrary 用 `get_javlibrary_domain`）。
+- `AioSiteCrawler`（`crawlers/aio_site.py`）：Vue SPA + JSON API 的字段对齐参照（网页版已下线，JSON 版爬虫走 `_AioApiCrawler`）。
+- `check_urls()` 返回检测 URL 列表；动态域名站覆写（javlibrary 用 `get_javlibrary_domain`）。
 - **18+年龄门统一模块**（`crawlers/base/age_gate.py`）：五站成人Cookie常量（MGStage`adc=1`/Hbox`age_check_ok=true`/DMM`age_check_done=1`/GetchuDL`adult_check_flag=1`/JavBus`age=verified`片段）+`is_age_gate_page`（MGStage年齢認証/Getchu年齢認証ページ/JavBus年龄验证三站特征并集+Hbox门壳`page":"/age_check`+`/age_check?redirect=`）+`extract_adult_entry_url`（只回成人入口，剧场版/未成年分支永不返回；Hbox门页无链接，返回None属预期）+`follow_adult_entry`（命中即点选重取一次，无链接/重取失败原样交回）+`is_hbox_age_gate_shell`（落地URL含`/age_check`或命中门壳标记，供连通性与Hbox爬虫先确诊）。MGStage的`_get_page_text`经它兜底，Hbox的`_fetch_detail`先认门壳直抛年龄验证错误（非门壳才3次重试），JavBus的POST确认+验证码层保留站内实现（验证码需用户去真实浏览器过一遍）。
 
 ### 4.1 联动站点组（网页版 ⇄ JSON 通道）
@@ -186,7 +186,7 @@ MVC 分层：UI → 控制器 → 核心业务 → 爬虫框架 → 基础设施
 - **CF Bypass** 走 `mdcx/cf_bypass/trawl_adapter.py`（TRAWL `/scrape` 或 FlareSolverr `/v1`）。内置 CF Bypass（cloakbrowser + cf_bypasser）已于 v2.0.6 移除。
 - **代理路由**：按「走代理网站」域名，默认 38 域（amazon.co.jp、m.media-amazon.com、xcity.jp、minnano-av.com、avbase.net、javbus.com、javdb.com、javlibrary.com、r18.dev、mgstage.com、prestige-av.com、seesaawiki.jp、avsox.click、avsox.com、avmoo.shop、avmoo.com、avheat.shop、avheat.com、heyzo.com、caribbeancom.com、1pondo.tv、pacopacomama.com、10musume.com、mywife.cc、github.com、raw.githubusercontent.com、google.com、missav.ws、missav.live、aventertainments.com、javfree.me、7mmtv.sx、getchu.com、dl.getchu.com、jav321.com、hbox.jp）。
 - **TRAWL/FlareSolverr 适配层**：对外暴露 cf_bypasser 三端点 `/cookies` `/html` `/mirror`；trawl 走原生 `/scrape`（响应无 `responseHeaders`/`body`，适配层走 html 回退）；flaresolverr 走 POST `/v1`（`cmd=request.get/post`），响应头从 `solution.headers` 还原；配置 `cf_bypass_trawl_url` + `cf_bypass_trawl_backend`（默认 trawl）；`AsyncWebClient` 自动拉起 `TrawlAdapterServer`（随机端口 + uvicorn 子进程）；回环 https 经 `normalize_trawl_url` 降回 http（否则 60s 探活失败永久禁用）；`is_proxy_host` 名单写主域时同站动态镜像自动跟随走代理，直连白名单优先。
-- **动态域名**：`base/web.py::get_aio_domain(site)` 解析 `tellme.pw/{site}` 的 `__AIO_SITE_URLS__`，1 天缓存、三站互兜；`get_javlibrary_domain()` 认 zlibz.com 发布的地址图（sha256 查表）得到当前中文地址，失败回退已知镜像。
+- **动态域名**：`get_javlibrary_domain()` 认 zlibz.com 发布的地址图（sha256 查表）得到当前中文地址，失败回退已知镜像；AIO 三站（avmoo/avsox/avheat）固定使用内置直连地址，不再动态解析。
 - **网络检测**（`core/network_check.py`）：检测项由 `check_urls()` 动态生成；API 类爬虫走真实刮削探测 `_probe_crawler_by_run`；探针番号优先级 `NetworkCheckSpec.probe_number` > 爬虫 `probe_number` 类属性 > 全局 `SCRAPE_PROBE_NUMBER`（默认 SSNI-647）；Official·有码 29 站与无码五站各有独立 `Website`、各带本站探测番号（`official_sites.py::OFFICIAL_SITE_SPECS`、`official_uncensored.py::UNCENSORED_OFFICIAL_SITES`）；`_DETERMINISTIC_PROBE_MARKERS` 命中即首次定论（含年龄确认页/年龄认证/年龄验证/adcCookie/AgeVerification），其余按 `SCRAPE_PROBE_ATTEMPT_TIMEOUTS`（30s→45s）递进重试；搜索探测优先经 `crawler._fetch_search`（含各站18+兜底）而非raw`client.request`；终局说明只在两档都真超时时写「均超时」，站点可达但番号不存在单独出提示不计故障；结果持久化到 `userdata/network_check_cache.json`（`merge_site_check_cache` / `load_site_check_cache`），各站以站点值为键，同一站点多条结果只在本轮内取最差。
 - **检测里的 DMM GraphQL POST 是网页版探测、不是 JSON 通道**（2026-11-13 排查）：点【开始检测】后，`Website.DMM`（网页版）走真实刮削探测 → `dmm/__init__.py::fetch_digital` 打 `https://api.video.dmm.co.jp/graphql` 补简介，与 `Website.DMM_JSON` 的 affiliate ItemList 探测（hits=1）同轮并发，两条日志挨着容易被看成同一件事。`DMM_JSON` 自身带 validator，**不**走爬虫探测（`network_check.py` 的 crawl 探测分支要求 `not spec.validator`），所以这条 POST 与 JSON 通道无关，也与「查看JSON / 浏览器」按钮无关——那两个入口只在下拉框里点按钮才触发。
 - **FC2 文章页必须带 fc2 Cookie**（2026-11-13 排查）：`adult.contents.fc2.com/article/{id}/` 不带 Cookie 时返回「登录 FC2」空壳页（约 14KB，无 `items_article_*` 结构、无 ld+json），DOM 与 ld+json 解析全空 → FC2_JSON 的演员/标签/发行日/时长/厂商/剧照/标题全丢。刮削器 `FC2JsonCrawler._get_cookies` 一直带配置项 `fc2` 的 Cookie；`controllers/main_window/json_view.py` 的 FC2 分支原先没带，已补（同源 `fc2_cookie_to_dict`）。
@@ -1116,14 +1116,14 @@ POST {root}/{namespace}/data/api/getFilterMovies body=["star", starId, "cn", 60,
 | 位置 | 旧行为 | 现行为 |
 |------|--------|--------|
 | `crawlers/aio_api.py`（新增协议层） | 无 | 识别错误信封 + 异步/同步两套退避重试（1s / 2.5s，共 3 次） |
-| `controllers/main_window/json_view.py` 查看JSON | 一次裸 POST 到写死域名，无 Cookie、无重试 | 动态域名（tellme.pw 发布）优先 + 静态/用户配置域名兜底，GET 预热 `_csrf` Cookie 后 POST，命中信封退避重试，失败给可读文案 |
+| `controllers/main_window/json_view.py` 查看JSON | 一次裸 POST 到写死域名，无 Cookie、无重试 | 固定直连地址（用户配置优先），GET 预热 `_csrf` Cookie 后 POST，命中信封退避重试，失败给可读文案 |
 | `core/network_check.py` `_classify_aio_api` | `'"data"' in text` 即判「连接正常，刮削正常」 | 按 `code` 判定，`code != 200` 判为异常并带出后端原文 |
 | `crawlers/av{moo,sox,heat}_api.py` | 后端抖动 → 「未找到匹配: XXX」 | 走同一协议层重试 |
 | `tools/actor_sources.py` AIO fetcher | 翻页遇错 → 直接 break，**静默少一批番号** | 识别信封重试，中断时写日志报原因 |
 
 **实测特性**：AIO 平台被并发打满时会直接掐 TLS（`curl: (35) BoringSSL SSL_connect: Connection closed abruptly`），单站顺序请求稳定返回 `code=200`。所以「Official·JSON」批量点「查看JSON」一次开二十多个窗口时，这三站最容易翻车——**别把并发度当成无成本的事**。
 
-**域名**：三站地址由 tellme.pw 的 `__AIO_SITE_URLS__` 发布（`base/web.py::get_aio_domain`，1 天内存缓存）。爬虫走动态域名；查看JSON 现在也走（`base/web_sync.py::get_aio_domain_sync`）。
+**域名**：三站固定使用内置直连地址（avmoo.shop / avsox.click / avheat.shop），用户自定义网址优先。2026-11-30 起不再从 tellme.pw 导航页解析动态域名——该页在部分网络下 TLS 直连即被断开，每次刮削/查看JSON 都要为其重试与 bypass 兜底白耗时间；域名真变了直接改爬虫的 `fallback_domain`。
 
 ### 浏览器操作默认使用 Microsoft Edge（2026-11-16 用户定规）
 
