@@ -8,6 +8,13 @@
 
 ## 2026-12-01
 
+### 修复 AVMOO/AVSOX 刮削探测「获取详情失败」
+
+- **根因一（接口请求被硬编码直连）**：AIO 三站（AVMOO/AVSOX/AVHeat）的接口 POST 走 `aio_post_json`，该函数 `use_proxy` 默认 `False` 且爬虫调用处不传参，等于绕过代理软件直连这三站，直连必然被重置（`curl: (35) Recv failure: Connection was reset`），探测报「站点无效：刮削探测2次45s/60s均失败，获取详情失败」，真实刮削同样失败。现 `aio_post_json` / `aio_post_json_sync` 默认 `use_proxy=True`，路由交回客户端按 `proxy_sites` / `direct_sites` 全局名单判定（与 JavaDB 爬虫同一口径）；爬虫的搜索与详情两处调用显式传 `use_proxy=True`。
+- **根因二（探测 base 被详情路径污染）**：探测爬虫的 base 由检测地址去掉站点专属探测路径得到，但比对时未归一化末尾斜杠——`SPECIAL_CHECK_PATHS` 里 1Pondo 的 `/movies/050623_001/`、Getchu 的 `/item/1300711/` 都带斜杠，而 base 已 `rstrip("/")`，`endswith` 漏判，详情路径留在 base 里，1Pondo 爬虫拼出的 JSON 接口地址变成 `/movies/050623_001/dyn/phpauto/...` 而 404，探测报「探测番号 050623_001 未被该站点收录（该番号页面已 404）」。现抽出 `network_check._probe_crawler_base`，比对前统一去尾斜杠。
+- **实测**：走用户代理（127.0.0.1:7897）跑应用自身的检测链路，AVMOO_JSON / AVSOX_JSON / AVHeat_JSON / Official·1Pondo_JSON 四项均判「连接正常，刮削正常」；真实刮削实测 AVMOO_JSON（SODS-099）、AVSOX_JSON（111026_001）、Official·1Pondo_JSON（050623_001）均取到标题与演员。
+- **回归**：`tests/test_aio_json_view.py`（AIO 接口请求默认走全局代理路由，异步/同步各一条）、`tests/test_network_check.py::test_probe_crawler_base_strips_the_site_specific_probe_path`（带斜杠与不带斜杠的探测路径都能剥掉）、`::test_probe_crawler_base_keeps_paths_that_are_not_the_probe_path`（自定义网址前缀不被误删）。
+
 ### AVMOO/AVSOX/1Pondo 探测地址改详情页
 
 - **连通性与刮削探测同址**：AVMOO_JSON 打 `https://avmoo.shop/cn/movies/kproord`、AVSOX_JSON 打 `https://avsox.click/cn/movie/kxzyjaw`、Official·1Pondo_JSON 打 `https://www.1pondo.tv/movies/050623_001/`，三者均与导出表「链接地址」列同址；探测走 `probe_url`（`appoint_url` 分支）由详情页路由反解 movieId 直取详情，不再走 POST 番号搜索。
@@ -17,10 +24,13 @@
 
 - **代理路由与刮削一致**：AIO 三站「查看JSON」的取数目标改回走代理判定（`use_proxy=True`，由客户端按站点名单决定直连/代理），不再硬编码直连绕过代理软件直连被拦站点，握手即被重置的 `curl: (35) Recv failure: Connection was reset` 随之消失。
 
-### 网络检测加入 TMDB
+### Themoviedb_JSON 进网络检测下拉（检测 + 查看JSON + 浏览器）
 
-- **账号/API 组新增 TMDB**：检测项打 `{tmdb_api_base}/3/configuration?api_key=…`——200 判「API Key 有效」、401 判「API Key 无效或已过期」；未填写 Key 时只出警告行不联网。
-- **Key 不外泄**：TMDB v3 的 Key 只能走 query 参数，失败串会把完整 URL 带进检测报告；报告里的 `api_key=` 统一脱敏成 `***`（`network_check._clean_error`），复制报告与 xlsx 导出均不含明文 Key。
+- **检测项改名并改址**：账号/API 组的 TMDB 检测项改名 `Themoviedb_JSON`，检测地址由 `{tmdb_api_base}/3/configuration?api_key=…` 改为作品详情页 `https://www.themoviedb.org/movie/1084244-toy-story-5`（用户 2026-12-01 指定）；连通性检测与刮削探测同址，页面能打开且内嵌作品 JSON-LD 才判「连接正常，刮削正常（详情页含作品 JSON-LD）」，取不到即探测失败（警告）。检测项不依赖 API Key，未填 Key 也能测（仅提示演员 TMDB ID 匹配不可用）。
+- **下拉新增独立一项**：检测网络页左侧站点筛选框按显示名 A-Z 插入「Themoviedb_JSON」一行，勾选它即可定向检测只跑这一项（`network_check.site_check_cache_key` 按检测项名命中）；工具页「查询演员番号」下拉不列它。检测结果按同名写进站点检测缓存，下拉行的状态圆点与「上次检测」悬停提示随之更新。
+- **新增「查看JSON」按钮**：该行右侧画「查看JSON」+「浏览器」双按钮。查看JSON 优先用配置里的 TMDB API 地址 + API KEY（软件设置 → 网络 → API Token）取 `/3/movie/1084244`；API 走不通（代理 TLS 中断等）自动退回详情页内嵌的 ld+json 作品对象；没填 Key 则直接取详情页。展示的请求地址里 `api_key=` 一律脱敏成 `***`。
+- **新增「浏览器」按钮**：打开作品详情页 `https://www.themoviedb.org/movie/1084244-toy-story-5`。
+- **回归**：`tests/test_net_filter_themoviedb.py`（下拉列出、工具页不列、缓存键、定向只跑它、检测项打详情页与判定）、`tests/test_themoviedb_json_view.py`（双按钮、JSON 组不收它、浏览器地址、API/详情页两条取数路径、Key 脱敏）、`tests/test_network_check.py`（检测项与判定）新增用例。
 
 ### Cloudflare Bypass 说明文案
 
