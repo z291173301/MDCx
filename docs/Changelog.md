@@ -8,6 +8,13 @@
 
 ## 2026-12-01
 
+### NFO 合并策略收窄为仅补全模式生效
+
+- **原来的问题**：合并动作放在写 NFO 那一步（`core/nfo.py::write_nfo()`），正常/分离/更新模式重新刮削也会读磁盘上的旧 NFO 参与合并——勾了「仅填补空字段」时旧 NFO 的标题、简介、演员基本不会被刷新，和「重新刮削」的预期相反；NFO 库的单条表单编辑保存走的也是这条路径，改过的字段会被磁盘旧值盖回去。
+- **现在的口径**：合并只在补全模式的内存流程里做（`core/scraper.py` 按策略合并本地与刮削数据后再写文件），`write_nfo()` 一律以传入的新数据为准——正常/分离/更新模式重新刮削直接覆盖旧 NFO，NFO 库表单编辑以表单内容为准。`nfo_merger.should_merge_nfo()` 这个合并闸门随之删除，`write_nfo()` 的 `skip_merge` 参数也不再需要。
+- **界面与说明**：勾选框「本地信息合并及策略」加提示「仅补全模式生效：写入NFO前如何处理已存在的本地NFO」，软件内使用说明与 `docs/Features.md`、`docs/Development.md` 同步。
+- **回归**：`tests/test_nfo_save_roundtrip.py::test_write_nfo_never_merges_local_nfo`（即便勾了合并策略并选「仅填补空字段」，写出的 NFO 仍是新数据）。
+
 ### LibreDMM 加入有码番号组的兜底刮削
 
 - **默认名单**：`TYPE_DEFAULT_SITES[YOUMA]` 的兜底刮削组加入 `LibreDMM`（网页版），排在兜底组 A-Z 的 `JavLibrary` 与 `Lulubar` 之间；优先刮削组不变（仍是 `LibreDMM_JSON`）。`resources/config/default_config.json` 的 `website_youma` 与 `type_field_configs.youma` 各字段名单同步补上（字段名单里紧随 `LibreDMM_JSON`，与 `DMM_JSON`/`DMM` 同款配对写法）；软件内使用说明（`MDCx.py` / `MDCx.ui`）的有码番号清单同步。
