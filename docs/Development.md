@@ -133,6 +133,78 @@ MVC 分层：UI → 控制器 → 核心业务 → 爬虫框架 → 基础设施
 
 配置升级见 `config/migrations.py::_migrate_read_mode_options` / `_migrate_nfo_merge_strategy`（每次加载都跑，幂等）。
 
+#### 3.7.1 补全模式「只补不删」硬约束（2026-12-01）
+
+补全模式跑完写出的 NFO，**任何原本非空的字段不得变空、任何数组不得少条目、演员 tmdbid 与站点 external_id 不得丢**。三档合并策略都在这条约束之下——「全新数据优先」也不能把本地内容整体丢掉。
+
+实现落在 `core/nfo_merger.py::preserve_local_content(new, old)`（逐字段保底：标量空则回填本地值；数组按归一化键补回缺失条目；`actor_tmdb_ids` / `external_ids` 取并集），调用点有三处：
+
+1. `core/scraper.py` 合并完立刻兜底一次（合并策略本身可能整体丢弃本地内容）。
+2. 演员 tmdbid 查询处取并集，不整体覆盖（同名冲突以本次查到的为准）。
+3. 写盘前最后兜底一次——翻译、演员映射、标签重建等后处理也可能把本地已有内容清空。
+
+配套修掉的两处独立漏洞：
+
+- `write_nfo(update=False)` 在「下载/保留」设置下会删本地 NFO，补全模式改为**保留磁盘原文件**（没补到字段时不动它）。
+- `core/translate.py::map_actor_names()` 映射后与前面演员重名时原本直接丢弃该演员，现改为保留原名（同一人去重逻辑不变），避免 NFO 里凭空少一条演员。
+
+回归：`tests/test_nfo_merger.py`（`preserve_local_content` 系列 + 三策略遍历）、`tests/test_complete_mode.py`（不删本地 NFO / 覆盖策略仍保内容 / 本地 tmdbid 保留）、`tests/test_actor_mapping_decoupled.py`（重名不丢演员）。
+
+#### 3.7.2 时长补全与校验（独立模块，2026-12-01）
+
+视频 / STRM 时长读取与时长校验都收在独立模块 `core/video_duration.py`，`core/scraper.py` 只做编排。
+
+**单位先统一再比。** 两边的原始单位不同：视频探测出来是秒（OpenCV / PyAV / ffprobe），站点给的可能是 `96` / `96分钟` / `01:36:00` / `1:36`。`to_minutes()` 统一复用 `utils/shared_fields.py::clean_duration()` 折算成分钟（小时、秒都折进分钟），比较与写盘都只认分钟。踩过的坑：早先直接 `round(float(runtime_text))`，遇到 `01:36:00` 会解析失败 → 比对被静默跳过；把秒当分钟直接相减则必然误判。
+
+**STRM 怎么读时长。** STRM 内部只是一行链接文本，OpenCV / ffprobe 都打不开（`Invalid data found`）；`utils/video.py::_strm_duration_seconds()` 用 PyAV 直接打开链接指向的视频（http 走 Range 请求，只读文件头尾，不下载整个文件），本地路径则拼成相对 `p.parent` 的绝对路径。读不到再回退本地视频的 OpenCV → PyAV → ffprobe 链路。
+
+**读取节奏（2026-12-01 用户定规）**：STRM 指向的视频都存在网盘上，探测是真实网络请求，必须压着节奏；本地视频文件则是纯本地 IO，可以放开并行。
+
+| 对象 | 方式 | 限制 |
+| --- | --- | --- |
+| STRM | **串行** | 同时只跑一个；每发一个请求后至少等 1 秒；任意 1 秒窗口内不超过 2 个；任意 60 秒窗口内不超过 120 个 |
+| 本地视频文件 | **并行** | 同时最多 5 个任务 |
+
+实现都在 `core/video_duration.py`：`_StrmRateLimiter` 用 `asyncio.Lock` 保证串行，滑动窗口（`_recent` 队列）保证每秒 / 每分钟配额，`finally` 里 `asyncio.sleep(STRM_MIN_INTERVAL)` 实现「每个请求后至少等 1 秒」；本地视频走 `asyncio.Semaphore(VIDEO_MAX_PARALLEL)`。锁与信号量绑定到具体事件循环，所以按运行中的循环分别保存（`weakref.WeakKeyDictionary`），换循环必须换新实例。
+
+**模式矩阵**（`core/scraper.py` 的时长分支）：
+
+| 模式 | 刮削不到时长 → 补全 | 刮削到时长 → 对比 |
+| --- | --- | --- |
+| 正常 / 分离 / 更新 | 读视频 / STRM 时长，填进结果由写 nfo 流程落盘 | 对比，超 3 分钟判番号错误 |
+| 视频 | 读视频 / STRM 时长填进结果（供界面显示）；视频模式随后会删掉伴生 nfo，时长不落盘 | 同上 |
+| 整理 | 就地补 nfo 的 runtime 字段，补完的 nfo 随文件一起搬走 | **不对比** |
+| 补全 | 填进结果由写 nfo 流程落盘 | **不对比** |
+| 读取 | **不补**（只读本地数据，补全是别的模式的任务） | **不对比** |
+
+触发开关：补全走「补全时长字段」，对比走「补全时长字段」或「校验时长字段」任一。刮削根本没拿到时长时不做对比（没数据不和空值比）。分集视频（`file_info.cd_part`）跳过对比——单集实际时长与整部刮削时长不可比。
+
+**判定番号错误后的去向**：`core/scraper.py` 返回 `None, None` → `core/scraper.py::_process_one_file_impl` 识别失败原因里的「判定数据不一致」，**视频与已刮削数据保留在原目录**，只记入失败列表，不搬去失败目录。
+
+回归：`tests/test_get_video_duration.py`（单位归一、补全 / 校验 / 读取模式行为、3 分钟阈值、时钟写法不误判）。
+
+#### 3.7.3 整理模式「新 NFO 字段不得少于旧 NFO」（2026-12-01 用户定规）
+
+整理模式整理完之后，**目标位置的 NFO 字段数必须 ≥ 整理前源目录那份旧 NFO 的字段数**；目标位置原本就有 NFO 时，它同样算「旧 NFO」。整理模式不重写 NFO（`update_nfo=False`，`write_nfo()` 根本不会被调用），字段只增不减、已有值不改。
+
+**为什么整理模式也会掉字段**（整理模式不写 NFO，但 NFO 是「搬」过去的，搬的过程一样能丢）：
+
+| 漏洞 | 现象 | 处理 |
+| --- | --- | --- |
+| 目标位置已有旧 NFO + 「保留目标文件」策略 | 目标 NFO 不搬，整理完还是那份旧的，字段可能比源 NFO 少 | 整理后把源 NFO 缺的字段补进目标 NFO |
+| 目标位置已有旧 NFO + 「覆盖目标文件」策略 | 目标旧 NFO 里独有的字段被覆盖掉 | 覆盖后把这些字段补回新 NFO（新旧取并集） |
+| 同名 NFO 被两个视频共用，归属不唯一 | NFO 根本不进搬运计划，目标位置连 NFO 都没有 | 整理后按源 NFO 补出目标 NFO |
+
+**实现**（`core/nfo.py`）：
+
+- `count_nfo_fields(content)`：统计 `<movie>` 下的直接子元素个数——即「字段总数」。
+- `merge_nfo_missing_fields(target, source)`：把 source 里 target 缺的字段补进 target。目标整个缺少的标签整条补上；可重复字段（`actor` / `genre` / `tag` / `country` / `director` / `writer` / `producer` / `studio`）按「标签 + name」配对，只补目标没有的那几条；单值字段（`plot` / `title` 等）目标已有就不动，**避免写出重复标签**。补的方式是在原文里插一段 XML（`</movie>` 前），不动其余内容与格式。
+- `ensure_nfo_fields_not_shrunk(nfo_path, old_contents)`：整理后兜底——目标 NFO 字段数少于任一旧 NFO 就补齐后写回。
+
+调用点在 `core/organize.py::organize_files()`：搬运前把旧 NFO 内容留底（计划里的源 NFO + 源目录里与视频同名的 NFO + 目标位置原有的 NFO），事务提交后校验并补齐。与「成功输出目录内既有文件不移动、不覆盖、不删除」的硬规则不冲突——补字段只往里加，不删也不覆盖任何已有内容。
+
+回归：`tests/test_organize_nfo_fields.py`（字段计数与合并、保留目标文件时补齐、覆盖目标文件时取并集、归属不唯一时补出 NFO、源目录本来没 NFO 时不凭空生成）。
+
 ### 3.8 NFO 写入保真（2026-11-12 用户定规）
 
 **NFO 写入值保持从站点刮削到的原值，不做修改不做替换。** 写出路径只做 XML 编码必需的两步：`utils/xml.py::escape_xml_text()`（实体幂等化 + XML 转义）与 `build_cdata()`（实体幂等化 + `]]>` 转义）；两者对同一份原值给出同一结果，读回来再写不会把 `&amp;` 越叠越长。
