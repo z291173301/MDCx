@@ -6,6 +6,21 @@
 > 原先逐条重复的「校验：…门禁通过」已收敛到此处，条目里只保留新增用例名、用例数、例外与实测结论。
 > 三份文档分工：本文件只记「做了什么」，`docs/Development.md` 记原因与过程，`docs/MEMORY.md` 记长期规则。
 
+## 2026-12-01
+
+### LibreDMM JSON 图片升级为 DMM 高清
+
+- **封面/海报/样图一并升级**：LibreDMM_JSON 刮削后把 JSON 通道给的 pics.dmm.co.jp 低清封面与海报升级为 DMM 官方 awsimgsrc 高清（pl/ps），样图按原图里的 cid 改写成同目录高清 `jp-N.jpg`；逐张校验存在性，校验失败或不是 DMM 图床的保留原图，无码番号与补齐元数据模式自动跳过。
+- **JavLibrary 详情页 CF 文案**：「详情页: 被 Cloudflare 拦截！」改为「详情页被Cloudflare拦截！」，检测页少一层嵌套读法；确定性探测标记同步补上无空格写法，CF 拦截仍首轮定论，不再空等 45s/60s 递进重试。
+- **回归**：`tests/crawlers/test_libredmm_json.py` 新增样图改写、缺失回退、补齐模式不探测与整链升级四组用例；`tests/crawlers/test_javlibrary.py` 补详情页 CF 文案用例；`tests/test_network_check.py` 补新文案的确定性判定。
+
+### 这批站改默认直连
+
+- **默认代理名单缩短**：Airav、FC2CMADB、JavDay、JavDB（javdb580）、JavDB_JSON、JavLibrary、LibreDMM、Lulubar、Madouqu、TheJavDB、ThepornDB 共 11 个站移出 `proxy_sites` 出厂默认名单（83 条 → 72 条），其余数据源站点照旧走代理。
+- **配套直连白名单**：出厂 `direct_sites` 由空改为收录这批站的请求域（airav.io、fc2cmadb.com、javday.app、javdb580.com、apidd.czssdgz.com、javlibrary 站点值含动态镜像、lulubar.co、libredmm.com、madouqu.shop 及备用域、i0.wp.com、api.thejavdb.net、api.theporndb.net 等）；白名单优先级高于「全部走代理」，因此开着该开关这批站同样直连。TheJavDB_JSON 借用的 DMM 图床等共享域仍走代理。
+- **存量配置迁移**：`proxy_sites` 仍等于上一版出厂名单（83 条）时整体升级为新默认；`direct_sites` 仍为空（旧出厂默认）时补成新默认。两处用户都自定义过的配置一律不动。
+- **回归与文档**：`tests/test_default_proxy_sites.py` 增「默认直连站默认直连 / 不在代理名单 / 共享域仍走代理」三组用例与迁移用例；`tests/test_cf_proxy_routing.py` 的 JavLibrary 断言改为直连；`docs/Configuration.md`、`docs/Development.md`、`docs/MEMORY.md` 同步新口径。
+
 ## 2026-11-30
 
 ### 演员页链路取号
