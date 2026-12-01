@@ -24,10 +24,10 @@
 
 - **代理路由与刮削一致**：AIO 三站「查看JSON」的取数目标改回走代理判定（`use_proxy=True`，由客户端按站点名单决定直连/代理），不再硬编码直连绕过代理软件直连被拦站点，握手即被重置的 `curl: (35) Recv failure: Connection was reset` 随之消失。
 
-### Themoviedb_JSON 进网络检测下拉（检测 + 查看JSON + 浏览器）
+### TheMovieDB_JSON 进网络检测下拉（检测 + 查看JSON + 浏览器）
 
-- **检测项改名并改址**：账号/API 组的 TMDB 检测项改名 `Themoviedb_JSON`，检测地址由 `{tmdb_api_base}/3/configuration?api_key=…` 改为作品详情页 `https://www.themoviedb.org/movie/1084244-toy-story-5`（用户 2026-12-01 指定）；连通性检测与刮削探测同址，页面能打开且内嵌作品 JSON-LD 才判「连接正常，刮削正常（详情页含作品 JSON-LD）」，取不到即探测失败（警告）。检测项不依赖 API Key，未填 Key 也能测（仅提示演员 TMDB ID 匹配不可用）。
-- **下拉新增独立一项**：检测网络页左侧站点筛选框按显示名 A-Z 插入「Themoviedb_JSON」一行，勾选它即可定向检测只跑这一项（`network_check.site_check_cache_key` 按检测项名命中）；工具页「查询演员番号」下拉不列它。检测结果按同名写进站点检测缓存，下拉行的状态圆点与「上次检测」悬停提示随之更新。
+- **检测项改名并改址**：账号/API 组的 TMDB 检测项改名 `TheMovieDB_JSON`，检测地址由 `{tmdb_api_base}/3/configuration?api_key=…` 改为作品详情页 `https://www.themoviedb.org/movie/1084244-toy-story-5`（用户 2026-12-01 指定）；连通性检测与刮削探测同址，页面能打开且内嵌作品 JSON-LD 才判「连接正常，刮削正常（详情页含作品 JSON-LD）」，取不到即探测失败（警告）。检测项不依赖 API Key，未填 Key 也能测（仅提示演员 TMDB ID 匹配不可用）。
+- **下拉新增独立一项**：检测网络页左侧站点筛选框按显示名 A-Z 插入「TheMovieDB_JSON」一行，行右侧标出内容口径「聚合：电影/电视」（与其它站点行的能力文案同款短词）；勾选它即可定向检测只跑这一项（`network_check.site_check_cache_key` 按检测项名命中）；工具页「查询演员番号」下拉不列它。检测结果按同名写进站点检测缓存，下拉行的状态圆点与「上次检测」悬停提示随之更新。
 - **新增「查看JSON」按钮**：该行右侧画「查看JSON」+「浏览器」双按钮。查看JSON 优先用配置里的 TMDB API 地址 + API KEY（软件设置 → 网络 → API Token）取 `/3/movie/1084244`；API 走不通（代理 TLS 中断等）自动退回详情页内嵌的 ld+json 作品对象；没填 Key 则直接取详情页。展示的请求地址里 `api_key=` 一律脱敏成 `***`。
 - **新增「浏览器」按钮**：打开作品详情页 `https://www.themoviedb.org/movie/1084244-toy-story-5`。
 - **回归**：`tests/test_net_filter_themoviedb.py`（下拉列出、工具页不列、缓存键、定向只跑它、检测项打详情页与判定）、`tests/test_themoviedb_json_view.py`（双按钮、JSON 组不收它、浏览器地址、API/详情页两条取数路径、Key 脱敏）、`tests/test_network_check.py`（检测项与判定）新增用例。
