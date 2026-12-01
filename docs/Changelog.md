@@ -30,6 +30,23 @@
   4. 演员映射后与前面的演员重名时 `map_actor_names()` 直接跳过，演员在 NFO 里凭空消失 → 改为保留原名，确实重复才去重。
 - **回归**：`tests/test_nfo_merger.py`（保底逻辑：标量回填 / 数组并集 / 演员与 original_actors 对齐 / 映射换名不算丢失 / 三档策略下合并+保底都不缩水）、`tests/test_complete_mode.py`（补全模式不删本地 NFO、「全新数据优先」也不丢本地内容、本地演员 tmdbid 不丢）、`tests/test_actor_mapping_decoupled.py`（映射重名不丢演员）。
 
+### NFO 字段保护：独立模块（所有刮削模式字段只增不减）
+
+- **口径**：正常 / 分离 / 更新 / 补全 / 整理模式跑完写出的 NFO，**字段总数不得少于旧 NFO**；刮削不到的字段（站点没返回简介 / 演员 / 标签 / 片商等）从旧 NFO 取回来补进新 NFO，只增不删、已有值不改。
+- **独立模块** `core/nfo_guard.py`（从 `core/nfo.py` 里拆出来，供所有刮削模式和其它需要读写 NFO 的功能调用）：
+  - `count_nfo_fields(content)`：统计 `<movie>` 下的直接子元素个数，即「字段总数」；
+  - `merge_missing_fields(target, source)`：把 source 里 target 缺的字段补进 target——目标整个缺少的标签整条补上；可重复字段（`actor` / `set` / `genre` / `tag` / `country` / `director` / `writer` / `producer` / `subtitle`）按「标签 + name」配对只补目标没有的那几条；单值字段（`plot` / `title` / `studio` / `series` 等）目标已有就以新值为准，不写重复标签。补的方式是在原文 `</movie>` 前插一段 XML，用户自己的排版、缩进和额外标签都原样保留。
+  - `supplement_fields_from_old()` / `ensure_field_count_not_shrunk()` / `protect_nfo_fields()`：读盘 → 合并 → 原子写回，返回补上的字段数。
+  - `collect_old_nfo_contents()`：留底多份旧 NFO（媒体同目录那份 + 目标位置原本就有的那份），去重、跳过读不到或空文件。
+- **旧 NFO 留底时机**：`core/scraper.py` 里旧 NFO 会被 `deal_old_files()` 搬走或删掉，新 NFO 又是按刮削结果重写的，因此留底放在 `deal_old_files()` **之前**，新 NFO 写完后再补字段。
+- **两条不复活规则**（补字段不能把用户主动不要的东西带回来）：
+  1. 「NFO 写入哪些字段」里关掉的字段，旧 NFO 里即使有也不补回来（`disabled_nfo_tags()`）；
+  2. 补全模式清空的占位简介（「发行日期 2025-11-13」「看更多」）不从旧 NFO 复活（`cleared_field_tags()`）。
+  用户自己加的未知标签不在此列，照旧保留。
+- **不凭空造 NFO**：写盘模式默认不创建缺失的 NFO（用户可能主动勾了「不下载 nfo」）；只有整理模式允许按旧 NFO 补出目标位置的 NFO（目标位置本该有）。
+- **视频模式保持现状**：视频模式不生成 NFO（伴生 nfo 照旧删除），字段保护规则只作用于真正产出 / 保留 NFO 的模式。
+- **回归**：`tests/test_nfo_guard.py`（计数 / 合并 / 补字段 / 字段数保底 / 两条不复活规则 / 不凭空造 NFO）、`tests/test_organize_nfo_fields.py`（整理模式回归）、`tests/test_complete_mode.py`（补全模式回归）。
+
 ### 整理模式：新 NFO 字段不得少于整理前的旧 NFO
 
 - **口径**：整理模式整理完之后，目标位置的 NFO 字段数必须 ≥ 整理前源目录里那份旧 NFO 的字段数（目标位置原本就有 NFO 时，它同样算「旧 NFO」）。整理模式不重写 NFO，字段只增不减、已有值不改。
@@ -37,7 +54,7 @@
   1. 目标位置已有旧 NFO、且按「保留目标文件」策略不搬 → 整理完目标 NFO 还是那份旧的，字段可能比源 NFO 少 → 整理后把源 NFO 缺的字段补进目标 NFO。
   2. 目标位置已有旧 NFO、且按「覆盖目标文件」策略覆盖 → 目标旧 NFO 里独有的字段被覆盖掉 → 覆盖后把这些字段补回新 NFO（新旧取并集）。
   3. 同名 NFO 被两个视频共用时归属不唯一，NFO 根本不进搬运计划 → 目标位置连 NFO 都没有 → 整理后按源 NFO 补出目标 NFO。
-- **实现**：新增 `core/nfo.py::count_nfo_fields()`（统计 `<movie>` 下的直接子元素）、`merge_nfo_missing_fields()`（只补目标缺的标签；演员/genre 等可重复字段按名称配对只补缺的那几条；plot/title 等单值字段已有就不动，避免写出重复标签）、`ensure_nfo_fields_not_shrunk()`（整理后兜底校验并写回）；`core/organize.py` 在搬运前留底旧 NFO 内容、事务提交后校验并补齐。
+- **实现**：字段计数与合并统一收在独立模块 `core/nfo_guard.py`（`count_nfo_fields()` 统计 `<movie>` 下的直接子元素、`merge_missing_fields()` 只补目标缺的标签；演员/genre 等可重复字段按名称配对只补缺的那几条；plot/title 等单值字段已有就不动，避免写出重复标签；`supplement_fields_from_old()` / `ensure_field_count_not_shrunk()` / `protect_nfo_fields()` 落盘）；`core/organize.py` 在搬运前留底旧 NFO 内容、事务提交后校验并补齐。
 - **回归**：`tests/test_organize_nfo_fields.py`（字段计数与合并、保留目标文件时补齐、覆盖目标文件时取并集、归属不唯一时补出 NFO、源目录本来没 NFO 时不凭空生成）。
 
 ### NFO 合并策略收窄为仅补全模式生效
