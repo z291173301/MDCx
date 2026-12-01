@@ -923,6 +923,14 @@ miru 逐名复验使用 DMM_JSON 与 JavDB_JSON。关闭获取演员名时 702 �
 - **实现**：`_append_log_preserve_scroll` 在 `append()` 前后保存/恢复内层滚动条值与文本光标（append 会把光标甩到末尾，后续重排 `ensureCursorVisible` 会再跳到底）；`_on_stacked_page_changed` 只做 `_mirror_log_scrollbar()` 同步外置条范围，首次打开置顶逻辑与 `_log_page_opened` 标记一并删除；`show_hide_failed_list(True)` 删掉 `setValue(maximum())`；失败列表新增条目改接 `_on_failed_logs_show` 走同一条保位置通道。别再加回任何 `moveCursor(End)` / 滚到底行为。
 - **回归**：`tests/test_window_state_matrix.py::_case_test_log_append_keeps_scrollbar_at_top`（追加不拉底、用户中间位置不被抢占）。
 
+### 10.31 三站探测地址改详情页 + 查看JSON 走代理 + TMDB 进检测（2026-12-01 用户定规）
+
+- **探测地址**：用户指定 AVMOO_JSON 打 `https://avmoo.shop/cn/movies/kproord`、AVSOX_JSON 打 `https://avsox.click/cn/movie/kxzyjaw`（单数 `/movie`）、Official·1Pondo_JSON 打 `https://www.1pondo.tv/movies/050623_001/`，且连通性检测与刮削探测同址。改动落在 `network_check.SPECIAL_CHECK_PATHS` 与 `_build_site_specs`：AVMOO/AVSOX 原来只有连通性打详情页、刮削探测是关掉的（`crawl_probe=False`），现改为 `probe_url=detail_url` + `crawl_probe=True`；1Pondo 原来探 JSON 接口地址（`/dyn/phpauto/movie_details/movie_id/050623_001.json`），现改为详情页。三站同时并入 `site_fields.DIRECT_PROBE_SITES`，导出表「方式」列随之显示“直连”（`test_probe_mode_matches_network_check_probe_urls` 钉死两集合相等，改一处必须同步另一处）。
+- **为什么走 appoint_url 分支**：AIO 爬虫的 `_extract_movie_id` 能从详情页路由反解 movieId（`/cn/movies?/<id>`），于是「探测 → 详情页 → movieId → getMovie」全程不打 POST 番号搜索口。该口在部分网络下握手即被重置（curl 35），是查看JSON 报错的同一个根因。
+- **查看JSON 连接重置的根因**：`json_view.json_view_target` 对 AIO 三站硬编码 `use_proxy=False`，绕过了代理软件直连被拦站点 → `curl: (35) Recv failure: Connection was reset`。改为 `use_proxy=True` 后由 `AsyncWebClient.request` 里的 `use_proxy and self._is_proxy_host(host)` 按站点名单判定，与刮削链路同一条路由（`web_async.py:2237`）。注意 `use_proxy=True` 是「允许走代理」而非「强制走代理」，直连白名单仍然优先。
+- **TMDB 进检测**：放在「账号/API」组（与 ThePornDB Token 同列），打 `{tmdb_api_base}/3/configuration?api_key=…`——比「只测连通」更能反映演员 TMDB ID 匹配能否用：200 = Key 有效，401 = Key 无效/过期。TMDB v3 无 header 鉴权，Key 只能进 query，失败串会把完整 URL 带进检测报告（报告可复制、可外发），因此 `_clean_error` 统一把 `api_key=` 后的值脱敏成 `***`。配置读取走 `tmdb_actor._resolve_tmdb_config(config)`，由调用方传入配置对象，避免网络检测读到全局 manager 的另一份配置。
+- **回归**：`tests/test_network_check.py` 新增 TMDB 两组（配 Key 判 200/401、无 Key 只警告）与 `api_key` 脱敏用例；`tests/test_site_fields_export.py::test_probe_mode_matches_network_check_probe_urls` 与 `tests/crawlers/test_json_channels.py::test_aio_page_checks_use_detail_urls` 同步新口径。
+
 ---
 
 ## 11. 左下角状态区图标规范
