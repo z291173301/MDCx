@@ -8,6 +8,20 @@
 
 ## 2026-12-01
 
+### LibreDMM 加入有码番号组的兜底刮削
+
+- **默认名单**：`TYPE_DEFAULT_SITES[YOUMA]` 的兜底刮削组加入 `LibreDMM`（网页版），排在兜底组 A-Z 的 `JavLibrary` 与 `Lulubar` 之间；优先刮削组不变（仍是 `LibreDMM_JSON`）。`resources/config/default_config.json` 的 `website_youma` 与 `type_field_configs.youma` 各字段名单同步补上（字段名单里紧随 `LibreDMM_JSON`，与 `DMM_JSON`/`DMM` 同款配对写法）；软件内使用说明（`MDCx.py` / `MDCx.ui`）的有码番号清单同步。
+- **兜底链路**：优先组取不到某个字段（或图片候选全部失败）时才请求网页版，与其它兜底组成员同档，不进并发预取集合；网页版本身仍只在 JSON→网页回退之外独立兜底，两条路径互不影响。
+- **存量配置迁移**：新增迁移把 `website_youma` 与 `type_field_configs.youma` 里缺的那一站补齐；只在名单里仍用着 `LibreDMM_JSON` 时才补（用户把 JSON 版整个删掉即视为不要这一家），名单里已经有该站则不重复插入，其余类型名单不动。
+- **回归**：`tests/test_priority_fallback_groups.py::test_libredmm_web_sits_in_youma_fallback_group`（优先/兜底分组归属）、`tests/test_config_conversion.py`（迁移补齐、幂等、不动其它类型）新增用例；`tests/test_site_source_type_groups.py` 的有码名单与候选区隐藏网页版名单同步。
+
+### LibreDMM 网页版刮削器恢复（JSON 版仍为主源）
+
+- **网页版刮削器恢复**：重新注册 `mdcx/crawlers/libredmm.py`（原样恢复 2026-12-01 下线前的实现），与 `LibreDMM_JSON` 并存；JSON 版仍是主源，网页版只作兜底（`WEB_TO_JSON_SITE` / `JSON_TO_WEB_SITE` 双向配对恢复，`JSON_TO_WEB_SITE[LibreDMM_JSON] = LibreDMM`）。注册站点数回到 72。
+- **检测与探测同址**：连通性检测与刮削探测都打作品详情页 `https://www.libredmm.com/movies/IPX-535`（`network_check.SPECIAL_CHECK_PATHS[LibreDMM] = "/movies/IPX-535"`，探测走 `probe_url` 的 `appoint_url` 分支，探测番号 IPX-535）；`LibreDMM_JSON` 仍打原生接口 `/api/v1/movies/SNOS-038`。
+- **网络检测页双按钮**：「LibreDMM」行右侧有「保存HTML」+「浏览器」两个按钮，取数地址即上述详情页（`site_fields.number_link` 直拼 `/movies/{番号}`），与其它网页版刮削器同款。
+- **回归**：`tests/test_libredmm_web_restored.py`（注册表、JSON↔网页配对、双按钮与目标地址、下拉行提示、检测项同址）、`tests/crawlers/test_libredmm.py`（爬虫字段与图片候选）、`tests/crawlers/test_crawler.py`（同步用例回补 9 + 2 条）。
+
 ### 修复 AVMOO/AVSOX 刮削探测「获取详情失败」
 
 - **根因一（接口请求被硬编码直连）**：AIO 三站（AVMOO/AVSOX/AVHeat）的接口 POST 走 `aio_post_json`，该函数 `use_proxy` 默认 `False` 且爬虫调用处不传参，等于绕过代理软件直连这三站，直连必然被重置（`curl: (35) Recv failure: Connection was reset`），探测报「站点无效：刮削探测2次45s/60s均失败，获取详情失败」，真实刮削同样失败。现 `aio_post_json` / `aio_post_json_sync` 默认 `use_proxy=True`，路由交回客户端按 `proxy_sites` / `direct_sites` 全局名单判定（与 JavaDB 爬虫同一口径）；爬虫的搜索与详情两处调用显式传 `use_proxy=True`。
@@ -26,7 +40,7 @@
 
 ### TheMovieDB_JSON 进网络检测下拉（检测 + 查看JSON + 浏览器）
 
-- **检测项改名并改址**：账号/API 组的 TMDB 检测项改名 `TheMovieDB_JSON`，检测地址由 `{tmdb_api_base}/3/configuration?api_key=…` 改为作品详情页 `https://www.themoviedb.org/movie/1084244-toy-story-5`（用户 2026-12-01 指定）；连通性检测与刮削探测同址，页面能打开且内嵌作品 JSON-LD 才判「连接正常，刮削正常（详情页含作品 JSON-LD）」，取不到即探测失败（警告）。检测项不依赖 API Key，未填 Key 也能测（仅提示演员 TMDB ID 匹配不可用）。
+- **检测项改名并改址**：账号/API 组的 TMDB 检测项改名 `TheMovieDB_JSON`，检测地址由 `{tmdb_api_base}/3/configuration?api_key=…` 改为作品详情页 `https://www.themoviedb.org/movie/1084244-toy-story-5`（用户 2026-12-01 指定）；连通性检测与刮削探测同址，页面能打开且内嵌作品 JSON-LD 才判「连接正常，刮削正常」（按用户要求去掉「（详情页含作品 JSON-LD）」后缀），取不到即探测失败（警告）。检测项不依赖 API Key，未填 Key 也能测（仅提示演员 TMDB ID 匹配不可用）。
 - **下拉新增独立一项**：检测网络页左侧站点筛选框按显示名 A-Z 插入「TheMovieDB_JSON」一行，行右侧标出内容口径「聚合：电影/电视」（与其它站点行的能力文案同款短词）；勾选它即可定向检测只跑这一项（`network_check.site_check_cache_key` 按检测项名命中）；工具页「查询演员番号」下拉不列它。检测结果按同名写进站点检测缓存，下拉行的状态圆点与「上次检测」悬停提示随之更新。
 - **新增「查看JSON」按钮**：该行右侧画「查看JSON」+「浏览器」双按钮。查看JSON 优先用配置里的 TMDB API 地址 + API KEY（软件设置 → 网络 → API Token）取 `/3/movie/1084244`；API 走不通（代理 TLS 中断等）自动退回详情页内嵌的 ld+json 作品对象；没填 Key 则直接取详情页。展示的请求地址里 `api_key=` 一律脱敏成 `***`。
 - **新增「浏览器」按钮**：打开作品详情页 `https://www.themoviedb.org/movie/1084244-toy-story-5`。
@@ -34,7 +48,7 @@
 
 ### Cloudflare Bypass 说明文案
 
-- 外部 CF 服务已配置时的提示由「无需单独配置：已配外部CF服务，检测到Cloudflare挑战页时自动启动适配层」改为「已配置CF服务，检测到Cloudflare挑战页时自动启动适配层」。
+- 外部 CF 服务已配置时的提示由「无需单独配置：已配外部CF服务，检测到Cloudflare挑战页时自动启动适配层」改为「已配置CF服务，检测到Cloudflare挑战页时自动启动适配层」，后按用户要求再缩短为「已配置CF服务」。
 
 ### LibreDMM JSON 图片升级为 DMM 高清
 

@@ -955,6 +955,25 @@ miru 逐名复验使用 DMM_JSON 与 JavDB_JSON。关闭获取演员名时 702 �
 - **实测（用户代理 127.0.0.1:7897，走应用自身链路）**：AVMOO_JSON / AVSOX_JSON / AVHeat_JSON / Official·1Pondo_JSON 四项均判「连接正常，刮削正常」；真实刮削 AVMOO_JSON（SODS-099）、AVSOX_JSON（111026_001）、Official·1Pondo_JSON（050623_001）均取到标题与演员。AVSOX 的 `probe_number` 是 `111026_001`（站内 ID 不是 DMM 番号 `DEX-024`，后者搜不到，属正常）。
 - **回归**：`tests/test_aio_json_view.py` 新增两条（AIO 接口请求默认走全局代理路由，异步/同步各一条）并在既有的 `_api_search` 用例里钉 `use_proxy is True`；`tests/test_network_check.py` 新增 `test_probe_crawler_base_strips_the_site_specific_probe_path`（1Pondo/AVMOO/AVSOX/Getchu 四站的 base 都回到站点根）与 `test_probe_crawler_base_keeps_paths_that_are_not_the_probe_path`（自定义网址的前缀不被误删）。
 
+### 10.34 LibreDMM 网页版刮削器恢复（2026-12-01 用户要求）
+
+- **诉求**：用户把 2026-12-01 下线的 LibreDMM 网页版刮削器要回来，并指定三件事：① 刮削探测与网络检测都打 `https://www.libredmm.com/movies/IPX-535`；② 网络检测页的「LibreDMM」行右侧要有「查看HTML」「浏览器」两个按钮；③ 两个按钮的功能要真的能用。
+- **恢复范围**：网页版爬虫 `mdcx/crawlers/libredmm.py` 原样恢复（`git show e7d62046^:mdcx/crawlers/libredmm.py`），连同 `crawlers/__init__.py` 的注册、`base/base.py` 的 `_DEPRECATED_WEBSITES` 去掉 LibreDMM、`site_fields.py` 的 `number_link` 直拼 `/movies/{番号}` 与 `all_actors` 字段关闭项。注册站点数 71 → 72。
+- **主源关系不变**：网页版仍是 `hidden_in_ui() -> True`，只作 `LibreDMM_JSON` 的兜底；`config/models.py` 的 `WEB_TO_JSON_SITE` 保留 `LIBREDMM → LIBREDMM_JSON`，`JSON_TO_WEB_SITE` 随之派生出 `LIBREDMM_JSON → LIBREDMM`（这轮把原先「排除 LibreDMM」的过滤去掉，否则 JSON 版失败时没有网页版可退）。`resources/config/default_config.json` 的 `site_prority` 仍是 `LibreDMM_JSON`，即真实刮削优先走 JSON 通道。
+- **检测与探测同址**：`network_check.SPECIAL_CHECK_PATHS[Website.LIBREDMM] = "/movies/IPX-535"` 让检测地址 = base + 详情路径；`_build_site_specs` 的默认分支把 `url` 同时写进 `probe_url`，于是连通性检测与刮削探测（`appoint_url` 分支）打的是同一个作品详情页，与站点既有直连例外口径一致（`site_fields.DIRECT_PROBE_SITES` / 导出表「方式」列）。
+- **双按钮接线**：网页版爬虫已注册，`html_view.row_has_html_view("LibreDMM")` 自然为真，「保存HTML」与「浏览器」两个按钮自动生效，无需另写分支；取数地址来自 `site_fields.number_link` → `https://www.libredmm.com/movies/IPX-535`，「浏览器」按钮直接开这个地址（`request_html_browser` → `webbrowser.open`）。
+- **实测（用户代理 127.0.0.1:7897，走应用自身链路）**：检测项 LibreDMM 判「连接正常，刮削正常」（约 1 秒内）；真实刮削取到番号 IPX-535、标题「3・2・1 GO！いきなり追撃ピストンSEX…」、演员「桜空もも」、片商「アイデアポケット」。
+- **回归**：`tests/test_libredmm_web_restored.py` 五组（爬虫重新注册、JSON↔网页双向配对、双按钮与目标详情页、下拉行提示含两个按钮、检测项 url/probe_url 同址）；`tests/crawlers/test_libredmm.py` 恢复爬虫字段与图片候选用例；`tests/crawlers/test_crawler.py` 回补 9 条同步用例 + 2 条异步用例。
+
+### 10.35 LibreDMM 进有码番号组的兜底刮削（2026-12-01 用户要求）
+
+- **诉求**：用户要求「LibreDMM 加入到有码番号组的兜底刮削里」。界面口径即「设置 → 刮削网站 → 有码番号 → 编辑网站」里启用列表的 `兜底刮削：` 那一档要有 `LibreDMM`。
+- **分组机制**：`TYPE_DEFAULT_SITES[YOUMA]` = 优先组（`TYPE_PRIORITY_SITES[YOUMA]`）+ 兜底组（A-Z）。运行期刮削层用 `split_type_priority_sites` 按「启用名单里属于优先组的站 / 其余站」切两档：优先组取不到某字段时才按需请求兜底组，兜底组不进并发预取集合（`file_crawler.py` 的 `priority_set` 判定）。所以「加进兜底组」= 既进 `TYPE_DEFAULT_SITES[YOUMA]` 的启用名单，也进该组的字段优先级名单。
+- **改动清单**：`config/models.py` 的 `TYPE_DEFAULT_SITES[YOUMA]` 兜底组加 `Website.LIBREDMM`（排在 `JavLibrary` 与 `Lulubar` 之间，守住组内 A-Z）；`resources/config/default_config.json` 的 `website_youma` 同步，`type_field_configs.youma` 的 19 个字段名单里在 `LibreDMM_JSON` 之后插入 `LibreDMM`（与 `DMM_JSON`/`DMM` 的配对写法同款）；软件内使用说明（`MDCx.py` / `MDCx.ui`）的有码番号清单同步。
+- **字段优先级为何也要补**：字段名单是「这条字段向哪些站要数据」的唯一驱动（`f_sites = [s for s in type_field_config.site_prority if s in type_site_set]`），只进启用名单而不进字段名单的话，这一站永远不会被请求到（等于没加）。`Config._normalize_type_field_config` 用启用名单做交集裁剪，名单里有才留得住。
+- **存量配置**：`migrations._migrate_libredmm_youma_fallback` 补齐旧配置的 `website_youma` 与 `type_field_configs.youma`。判定条件是「名单里仍用着 `LibreDMM_JSON`」——用户把 JSON 版整个删掉即视为不要这一家，网页版也不塞回去；已经有该站则不重复插入（幂等），其余类型名单不动。之所以要迁移：出厂默认只对新建配置生效，存量配置不迁移的话这次改动对老用户等于没做。
+- **回归**：`tests/test_priority_fallback_groups.py::test_libredmm_web_sits_in_youma_fallback_group`（`LibreDMM` 在有码兜底组、不在优先组；`split_type_priority_sites` 把它切进 tail）；`tests/test_config_conversion.py` 三条（迁移补齐、幂等不重复、不动其它类型）；`tests/test_site_source_type_groups.py` 的有码名单补 `LibreDMM`，候选区站点集合补上爬虫层隐藏的 `LibreDMM`（本文件钉的是「勾选显示网页站点」时的全量候选区，隐藏网页版与官网隐藏网页版同样要进候选区）。
+
 ---
 
 ## 11. 左下角状态区图标规范
