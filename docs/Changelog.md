@@ -8,6 +8,24 @@
 
 ## 2026-12-01
 
+### AVMOO/AVSOX/1Pondo 探测地址改详情页
+
+- **连通性与刮削探测同址**：AVMOO_JSON 打 `https://avmoo.shop/cn/movies/kproord`、AVSOX_JSON 打 `https://avsox.click/cn/movie/kxzyjaw`、Official·1Pondo_JSON 打 `https://www.1pondo.tv/movies/050623_001/`，三者均与导出表「链接地址」列同址；探测走 `probe_url`（`appoint_url` 分支）由详情页路由反解 movieId 直取详情，不再走 POST 番号搜索。
+- **直连口径同步**：三站并入 `site_fields.DIRECT_PROBE_SITES`，导出表「方式」列相应显示“直连”；`tests/test_site_fields_export.py::test_probe_mode_matches_network_check_probe_urls` 同步钉死新集合。
+
+### 修复 AVMOO/AVSOX 查看JSON 连接重置
+
+- **代理路由与刮削一致**：AIO 三站「查看JSON」的取数目标改回走代理判定（`use_proxy=True`，由客户端按站点名单决定直连/代理），不再硬编码直连绕过代理软件直连被拦站点，握手即被重置的 `curl: (35) Recv failure: Connection was reset` 随之消失。
+
+### 网络检测加入 TMDB
+
+- **账号/API 组新增 TMDB**：检测项打 `{tmdb_api_base}/3/configuration?api_key=…`——200 判「API Key 有效」、401 判「API Key 无效或已过期」；未填写 Key 时只出警告行不联网。
+- **Key 不外泄**：TMDB v3 的 Key 只能走 query 参数，失败串会把完整 URL 带进检测报告；报告里的 `api_key=` 统一脱敏成 `***`（`network_check._clean_error`），复制报告与 xlsx 导出均不含明文 Key。
+
+### Cloudflare Bypass 说明文案
+
+- 外部 CF 服务已配置时的提示由「无需单独配置：已配外部CF服务，检测到Cloudflare挑战页时自动启动适配层」改为「已配置CF服务，检测到Cloudflare挑战页时自动启动适配层」。
+
 ### LibreDMM JSON 图片升级为 DMM 高清
 
 - **封面/海报/样图一并升级**：LibreDMM_JSON 刮削后把 JSON 通道给的 pics.dmm.co.jp 低清封面与海报升级为 DMM 官方 awsimgsrc 高清（pl/ps），样图按原图里的 cid 改写成同目录高清 `jp-N.jpg`；逐张校验存在性，校验失败或不是 DMM 图床的保留原图，无码番号与补齐元数据模式自动跳过。
