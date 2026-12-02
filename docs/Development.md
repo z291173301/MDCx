@@ -269,7 +269,8 @@ MVC 分层：UI → 控制器 → 核心业务 → 爬虫框架 → 基础设施
 | | `core/scrape_dirs/cleaning.py` | 文件清理设置（需清理与不清理规则、刮削时自动清理、免责确认） |
 | | `core/scrape_dirs/formats.py` | 文件格式设置（视频格式 / 字幕格式与按扩展名判定） |
 | 刮削模式 | `core/scrape_modes/threading.py` | 多线程刮削（线程数量 / 线程间隔 / JavDB 延时、并发数按任务数收敛） |
-| | `core/scrape_modes/mode.py` | 刮削模式（七种模式判定、运行时临时覆盖、分离模式与补全模式子开关） |
+| | `core/scrape_modes/mode.py` | 刮削模式分组的统一门面（转调下面七个模式模块） |
+| | `core/scrape_modes/modes/{normal,separate,video,update,read,organize,complete}.py` | 七种刮削模式各自独立、彼此零依赖的模式模块 |
 | | `core/scrape_modes/update_rules.py` | 更新模式规则（只更新C / 更新B和C / 同时更新A / 创建D 四档与 A/B/C/D 命名模板） |
 | | `core/scrape_modes/link.py` | 软链接 / 硬链接档位与「刮削中自动建链」 |
 | | `core/scrape_modes/rename.py` | 刮削成功重命名文件（分离模式取右侧开关） |
@@ -311,6 +312,30 @@ MVC 分层：UI → 控制器 → 核心业务 → 爬虫框架 → 基础设施
 **统一门面**：`core/settings.py` 按分组聚合导出全部模块，调用方只需
 `from mdcx.core import settings` 一行即可拿到所有能力，不必记住每个子模块路径。
 
+**2026-12-02 再拆一层**（七种刮削模式 → 七个独立模块）：
+
+- 「设置-刮削模式-刮削模式」里的七种模式原先都挤在一个 `core/scrape_modes/mode.py`
+  里，模式之间靠 `if 模式 == X` 互相比对——整理模式依赖读取模式、读取模式依赖
+  更新模式，改一个模式就会牵动另一个。现按模式逐个拆成独立文件。
+- **拆法**：新增 `core/scrape_modes/modes/` 包，`_base.py` 是公共底座（模式值、
+  运行时模式覆盖、模式中文名），七个模式模块**只依赖底座、彼此零 import**；
+  跨模式查询（本次是否走更新模式规则、是否走归属索引事务、扫描要不要摘掉成功
+  输出目录）统一由 `modes/__init__.py` 汇总，模式模块之间互不调用。
+- **统一接口**：每个模式都提供 `is_active()`（本次运行是不是这个模式）、
+  `is_selected()`（用户选的是不是这个模式，不受运行时覆盖影响）、
+  `rules_active()`（是否走更新模式规则）、`uses_companion_index()`（伴生文件是否
+  走归属索引事务）——同构的接口让「换模式」只是换一个模块，不是一堆 if。
+- **分层倒置的处理**：`config/extend.py` 的模式判定（`is_separate_mode` /
+  `is_read_only_mode` / `is_organize_mode` / `is_complete_mode` /
+  `is_organize_selected` / `is_complete_selected` / `is_update_rules_active` /
+  `should_*_strm` / `should_*_meta` / `eff_*`）改成**薄封装转调**，且必须用
+  **函数体内延迟导入**——core 层反过来依赖 config 层，模块级 import 直接成环。
+  旧入口与测试替身注入点因此都不受影响。
+- **一个容易踩的坑**：`core/scraper.py` 里 `from ..utils.dataclass import update`
+  已经占用了 `update` 这个名字，模式模块 `modes.update` 不能直接 import 成
+  `update`，否则会遮蔽掉 dataclass 的 `update()`。该文件统一写成
+  `modes.update.is_active()`。
+
 **2026-12-02 追加三组**（刮削目录 / 刮削模式 / 刮削网站，共 14 个分组）：
 
 - 这三页是刮削链路上**读配置最密**的地方——软硬链接判定、更新模式四档、移动 /
@@ -351,7 +376,8 @@ MVC 分层：UI → 控制器 → 核心业务 → 爬虫框架 → 基础设施
 - **回归**：`tests/core/test_settings_modules.py`（十组设置的关键行为 +
   统一门面的分组可达性）、`tests/core/test_advanced_modules.py`（「高级」四个分组）、
   `tests/core/test_scrape_settings_modules.py`（「刮削目录 / 刮削模式 / 刮削网站」
-  三组 14 个分组的关键行为，56 个用例）。
+  三组 14 个分组的关键行为，56 个用例）、
+  `tests/core/test_scrape_mode_modules.py`（七种模式各自的独立模块，43 个用例）。
 
 ---
 

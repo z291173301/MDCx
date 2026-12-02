@@ -8,6 +8,17 @@
 
 ## 2026-12-02
 
+### 软件设置-刮削模式：七种刮削模式再拆成七个独立功能模块
+
+- **口径**：「设置-刮削模式-刮削模式」里的七种模式（正常 / 分离 / 视频 / 更新 / 读取 / 整理 / 补全）各自成为一个独立的功能模块，**每种模式一个文件、彼此之间零 import**，改一个模式不会牵动另一个。
+- **新增包**（`mdcx/core/scrape_modes/modes/`）：`_base.py` 是公共底座（模式值、运行时模式覆盖、模式中文名），七个模式模块只依赖它：`normal.py`（正常）、`separate.py`（分离：STRM / 元数据 / 四枚右侧开关）、`video.py`（视频：只删不搬）、`update.py`（更新：按更新模式规则算输出路径）、`read.py`（读取：只读不改）、`organize.py`（整理：结果写进成功输出目录）、`complete.py`（补全：合并策略 / 重整分类 / 重下封面）。
+- **统一接口**：七个模式都提供 `is_active()`（本次运行是不是这个模式）、`is_selected()`（用户选的是不是这个模式，不受运行时覆盖影响）、`rules_active()`（这个模式是否走「更新模式规则」）、`uses_companion_index()`（伴生文件是否走归属索引事务）。
+- **跨模式查询只走聚合函数**：`modes/__init__.py` 负责汇总（`update_rules_active()` / `uses_companion_index()` / `scans_success_output()` / `active_mode()` / `all_modes()`），模式模块之间互不调用，问不到别的模式里去。
+- **判定下沉**：`config/extend.py` 的 `is_separate_mode` / `is_read_only_mode` / `is_organize_mode` / `is_complete_mode` / `is_organize_selected` / `is_complete_selected` / `is_update_rules_active` / `should_*_strm` / `should_*_meta` / `eff_*` 全部改成**薄封装转调**（函数体内延迟导入，避免 core 层反过来依赖 config 层成环），旧入口与测试替身注入点不受影响。
+- **接线**：`base/file.py`、`core/file.py`、`core/scraper.py`、`core/nfo.py`、`core/web.py`、`core/naming/moword.py`、`core/scrape_modes/{move_success,move_failed,rename,empty_folder,update_rules,threading}.py` 的模式判定改走对应模式模块；`core/scraper.py` 的 `COMPANION_INDEX_MODES` / `_COMPANION_MODE_LABELS` 改为直接取各模式模块的 `MODE` / `NAME`，不再另抄一份模式值。
+- **门面**：`core/scrape_modes/mode.py` 变成这七个模块的统一门面（`is_normal_mode()` 等旧入口全部转调），既有的 `mode.is_organize_mode()` 调用点不必改。
+- **回归**：`tests/core/test_scrape_mode_modules.py`（43 个用例，含「七个模式模块之间零 import」的源码级断言、门面与旧入口口径一致性断言）；`tests/core/test_advanced_page_hint_align.py` 的源码级断言改为解析 `verify_modes` 元组本身（模式常量已下沉到各模式模块），`tests/core/test_lease_release_on_cancel.py` 的替身注入点随之迁移到模式模块自身。
+
 ### 软件设置-刮削目录 / 刮削模式 / 刮削网站：三组共 14 个分组抽成独立功能模块
 
 - **口径**：「设置-刮削目录」「设置-刮削模式」「设置-刮削网站」三页的每个分组各自成为独立的功能模块，供刮削模式或其它功能（工具页、命令行脚本、其它模式）调用；同一开关的判定只有一处实现，不再散落在 `core/` / `base/` / `controllers/` 各读一次。
