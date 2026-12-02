@@ -354,7 +354,7 @@ MVC 分层：UI → 控制器 → 核心业务 → 爬虫框架 → 基础设施
 **cp315 wheel 下限清单**（改依赖务必守住）：
 
 ```
-aiohttp>=3.14.5      av>=19.0.2          lxml>=6.1.3
+aiohttp>=3.14.5      av>=19.0.2          lxml>=6.2.1
 pillow>=13.0.0       numpy>=2.5.5        pyinstaller>=6.22.3,<7
 aiofiles>=25.1.0     cffi>=2.1.1         jiter>=0.19.0
 markupsafe>=3.0.4    pydantic-core>=2.50.5  PyQt6-sip>=13.13.1
@@ -364,7 +364,7 @@ pyyaml>=6.0.4
 - `requires-python` 固定 `>=3.15`（3.15 是当前唯一构建目标），不带 upper bound。
 - **依赖升级同步军规**（真源顺序：`uv.lock` > `pyproject.toml` > `requirements.txt`；`pyproject.toml` 与 `requirements.txt` 不一致时，以 `pyproject.toml` 为准修改 `requirements.txt`，例外 cap 除外）：
   1. `pyproject.toml` 的版本要与本机保持一致：本机（`.venv`，`uv sync --locked` 之后的状态）某个包做了**升级**，`pyproject.toml` 与 `requirements.txt` 里对应包的版本下限必须同步上调到已安装版本；**降级不用理会**（不下调下限）。
-  2. 标准流程：`uv lock --upgrade-package <pkg>` → `uv sync --locked` 验证 → 同步 `requirements.txt` 镜像行 → 若涉及 cp315 wheel 起步包，同步更新 `tests/test_py314_dependency_floors.py` 的声明/锁定元组/文档 → ruff 走 `python -m scripts.sync_ruff_version`（自动同步三处声明点）→ 跑通 floors/sync 相关测试。
+  2. 标准流程：`uv lock --upgrade-package <pkg>` → `uv sync --locked` 验证 → 同步 `requirements.txt` 镜像行 → 若涉及 cp315 wheel 起步包，同步更新 `tests/test_dependency_floors.py` 的声明/锁定元组/文档 → ruff 走 `python -m scripts.sync_ruff_version`（自动同步三处声明点）→ 跑通 floors/sync 相关测试。
   3. 例外 cap 保持不动：`pyqt6<6.12`（上游 .pyi 语法问题，见 `requirements.txt` 注释）、`ruff<0.18`（由同步脚本按 lock 自动推导 upper bound）。
 （3.15 是当前唯一构建目标），不带 upper bound。
 - 112 个锁包里 109 个有 wheel（mdcx 自身除外；sdist-only：oshash/zhconv）。pyyaml 6.0.4 起提供 cp315 wheel（含 libyaml C 扩展），dev 组显式钉 `>=6.0.4`，3.15 下直接装官方 wheel，无需纯 Python 构建的兼容开关。

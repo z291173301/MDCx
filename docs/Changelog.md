@@ -323,7 +323,7 @@
 
 ### 依赖全量升级：PyYAML 6.0.4 起支持 Python 3.15
 - `uv lock --upgrade` + `uv sync --locked` 把本机 `.venv` 升到最新：10 个包更新（annotated-doc 0.0.7 / certifi 2026.11.20 / filelock 4.2.12 / librt 0.17.0 / markdown-it-py 4.3.0 / platformdirs 4.14.8 / python-discovery 1.9.6 / pyyaml 6.0.4 / soupsieve 4.1.3 / virtualenv 21.15.9）；`pyproject.toml` 里显式声明的版本下限均已是本机最新版本，无需上调。
-- PyYAML 6.0.4（2026-11-20 发布）是首个提供 cp315 wheel 的版本（含 libyaml C 扩展），`pyproject.toml` dev 组与 `requirements.txt` dev 段同步显式钉 `pyyaml>=6.0.4`，纳入 `tests/test_py314_dependency_floors.py` 的声明/锁版本守卫；`PYYAML_FORCE_LIBYAML=0` 保留为 sdist 回退保险，CI 注释、`docs/Development.md` 与两处测试说明里「无 cp315 wheel」的旧表述全部改写。
+- PyYAML 6.0.4（2026-11-20 发布）是首个提供 cp315 wheel 的版本（含 libyaml C 扩展），`pyproject.toml` dev 组与 `requirements.txt` dev 段同步显式钉 `pyyaml>=6.0.4`，纳入 `tests/test_dependency_floors.py` 的声明/锁版本守卫；`PYYAML_FORCE_LIBYAML=0` 保留为 sdist 回退保险，CI 注释、`docs/Development.md` 与两处测试说明里「无 cp315 wheel」的旧表述全部改写。
 
 ### 官方网站档放行 DMM / DMM CDN 图片（用户指定）
 - `DMM_IMAGE_ALLOWED_SCRAPING_TYPES` 补 `FixedScrapingType.OFFICIAL`，扩展上一节门禁：有码番号 / 动漫里番 / 官方网站三类可从 DMM 站与 DMM CDN 下载封面图、缩略图、剧照，其它类型仍按原口径拦截；函数注释、定序日志与兜底说明里的「非有码/动漫里番类型」同步改「非有码/动漫里番/官方网站类型」。官方网站档与日亚门禁的允许类型自此一致。
@@ -412,7 +412,7 @@
 - **校验**：新增 `tests/test_fetch_actor_names.py`（**21 例**：6/3 名顺序、JSON 优先与网页兜底、演员页限流时 API 兜底、变体上限与复位、回填信号与一张表、报表文件名、配置默认值与迁移幂等、影子值不落盘与手动编辑接管、UI 几何与文案）；`test_tool_page_text_width.py` / `test_format_number_option.py` 的复选框清单补两枚，`test_tool_page_license_gate.py` / `test_actor_missing_numbers.py` / `test_actor_number_check.py` 的 fake Ui 与 `tests/conftest.py` 的 dummy 信号补同名属性。`MDCx.py` 由 pyuic6 6.11.0 重编译 + `fix_qt_enums.py` + 锁定版 ruff format 生成。
 
 ### 全量测试回归修复（5566 例）
-- **依赖下限守卫同步**：`pyproject.toml` / `uv.lock` 的 numpy 已抬到 `>=2.5.5`、pyqt6-sip 已抬到 `>=13.13.1`，`tests/test_py314_dependency_floors.py` 的声明表与锁版本下限同步更新，不再假红；守卫注释补充「上抬依赖需同步本表」的规则。
+- **依赖下限守卫同步**：`pyproject.toml` / `uv.lock` 的 numpy 已抬到 `>=2.5.5`、pyqt6-sip 已抬到 `>=13.13.1`，`tests/test_dependency_floors.py` 的声明表与锁版本下限同步更新，不再假红；守卫注释补充「上抬依赖需同步本表」的规则。
 - **官网查缺单测补齐名字候选桩**：官网 fetcher 只搜 `_official_name_candidates` 给的日文原名，测试环境没有 `userdata/actor_database.xlsx` 时会一个请求都不发。`test_official_brand_actor_search.py` / `test_official_jp_name_fallback.py` 增加 autouse 的最小「输入名 → 日文原名」映射，让厂牌官网/MGStage/Faleno 用例重新覆盖 URL、翻页、年龄门与 REST 解析逻辑；`test_official_jp_name_fallback.py` 中显式断言候选解析的用例仍各自覆盖该桩。
 - **JavDB 预告片用例对齐 Cookie 池**：`JavDBCrawler.__init__` 会把 `manager.config.javdb` 解析成 sticky cookie 池，测试改为先配 Cookie 再实例化，断言的 `cookie` 请求头才有来源。
 - **工具页几何断言跟进 11-18 左对齐统一**：设计列 x 由 140/136 统一到 158、右缘不变，`test_symlink_button_width.py`（设计 x、右缘 509、宽态增量 43）与 `test_tool_page_right_align.py`（输入框/站点下拉 x=158）同步。
@@ -460,7 +460,7 @@
 - **配套放宽超时**：DMM_JSON 原先没进 `_SITE_TIMEOUTS`、吃 `Source.timeout` 默认 120s，大目录会在翻完前被 `_out_of_time()` 收手，缺号表现与 offset 截断一样。照 HBOX_JSON 先例给 `Website.DMM_JSON: 300`（波多野結衣 8518 条 = 86 次请求）。两万护栏是「单演员 × 单产品线」口径、不跨演员累计（多演员在 `tools/missing.py` 串行逐个查，`offset` 每线重置为 1），故未再放宽。DMM 网页版仍是 60s 且转调同一个 `_fetch_dmm_api`，本次未动。
 - **最终计数**：三上悠亜 1166→428、明日花キララ 475→212、深田えいみ 2256→1092、波多野結衣 8518→4193；四位均 `lost=0`、非标准形态番号 0。
 - **校验**：`tests/test_dmm_cid_number_2026_11_18.py` 29 → 63 例（新增 26 例标记/促销前缀归一、4 例 2 位编号防误伤、2 例含数字厂牌原样返回、1 例 total_count 翻页越过 offset 3000、1 例 DMM_JSON 超时 300s）。全量离线 5270 通过。
-- **已知无关失败**：`tests/test_py314_dependency_floors.py` 2 例（numpy 下限 2.5.5 vs 期望 2.5.4、uv.lock 缺 specifier）自 `239bd5fb` 起既存，本次未动。
+- **已知无关失败**：`tests/test_dependency_floors.py` 2 例（numpy 下限 2.5.5 vs 期望 2.5.4、uv.lock 缺 specifier）自 `239bd5fb` 起既存，本次未动。
 
 ### 工具页「格式化番号名称」独立模块 + 两枚复选框（用户指定）
 - **新增选项**：「检查缺失番号」「查询演员番号」两组各在「获取本地番号名」右侧加一枚「格式化番号名称」复选框（x=368，与另两枚同行）。勾选后**所有站点**取到的番号统一按 DMM/DMM_JSON 口径格式化（`9SSIS287`→`SSIS-287`、`4KSSNI989`→`SSNI-989`、`MIDE599BOD`→`MIDE-599`）；不勾选保持各站原展示形态，行为与改动前一字不变。
@@ -952,7 +952,7 @@
 
 - 原因：11 月 7 日新增的 13 个依赖把 Windows 一体包从 272MB 推到 321MB；其中 `babel`（30MB，经 `trafilatura→courlan` 带入）与 `yt-dlp`（20MB）最重，且都只是失败即跳过的兜底链路。
 - 改动：删 `yt-dlp`，`resolve_with_ytdlp` 保留签名恒返 `None`（播放页 trailer 不再抢救，直链/m3u8 不受影响）；删 `trafilatura`（连带 `courlan`/`babel`/`htmldate`/`justext`/`tld` 出 lock），`extract_main_text` 保留签名恒返 `""`（简介回退退化为 selectolax 快路）；`pyproject`/`requirements`/`uv.lock` 同步。
-- 测试：`tests/test_new_deps_helpers.py` 同步改为 stub 断言；`test_py314_dependency_floors` 全过。
+- 测试：`tests/test_new_deps_helpers.py` 同步改为 stub 断言；`test_dependency_floors` 全过。
 
 ### 修复 Windows 打包版启动时 curl_cffi 的 _wrapper 加载失败
 
