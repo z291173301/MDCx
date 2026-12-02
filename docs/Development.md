@@ -1205,7 +1205,7 @@ PyInstaller，入口 `main.py`。Linux 手动构建依赖见 `Install.md#linux-�
 - **重名先删后建**：公开仓库已有同 tag 或同标题的 Release 时，先 `gh release delete <tag> --cleanup-tag`，再 `gh release create`；旧 tag 没有 Release 时也要清掉残留 tag。删除发生在三平台产物核对、正文截断、资产重命名之后，构建失败不会先删线上版本。
 - 2026-10-20 起 macOS Intel 腿退役（macos-15-intel / x86_64）：**矩阵项、产物核对项、资产重命名项三处必须同删**。只删矩阵项会因核对项永远缺 `dist/MDCx-x86_64.dmg` 而 exit 1 卡死全平台。守卫 `test_macos_intel_leg_is_gone`。
 - 触发方式：push tag `2*`（如 20260928）自动发正式版，prerelease 一律 false；`workflow_dispatch` 手动补发（tag 留空取 `consts.py::LOCAL_VERSION`，prerelease 由输入决定）。
-- 2026-09-28 删除 `build-py313.yml` / `build-windows.yml` / `build-linux.yml`，2026-10-21 删除 `build-py314.yml`，2026-10-27 删除 `mirror-release.yml` → **发版路径自始至终只有一条**。
+- 2026-09-28 删除 `build-py313.yml` / `build-windows.yml` / `build-linux.yml`，2026-10-27 删除 `mirror-release.yml` → **发版路径自始至终只有一条**。
 
 ### 14.3 Python 3.15 专属
 
