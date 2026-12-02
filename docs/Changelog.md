@@ -8,6 +8,19 @@
 
 ## 2026-12-02
 
+### 软件设置-高级：四个分组抽成独立功能模块
+
+- **口径**：「设置-高级」页的四个分组各自成为独立的功能模块，供刮削模式、软件日志或其它功能调用；同一开关的判定只有一处实现。
+- **高级功能**（`core/advanced/features.py`）：任务与刮削节奏（自动开始 / 自动退出 / 退出与停止弹窗确认 / 定时刮削 / 连续刮削休息 / 任务重启续刮 / 不限次数刮削）、任务模式（本地 / 网盘存储文件）、移动文件策略（覆盖 / 保留目标文件）、关闭窗口方式、时长补全与校验、隐藏导航入口、显示网页站点与刮削兜底、界面外观（暗黑模式 / 隐藏 Dock / 隐藏菜单 / 隐藏标题 / QT 对话框 / 界面缩放）、复制网盘 NFO、ThePornDB 不用哈希、透传。
+- **调试模式**（`core/advanced/debug_mode.py`）：显示刮削过程信息 / 显示字段来源信息 / 显示字段内容信息三个开关互相独立；单文件刮削日志的拼装函数 `compose_scrape_log_output()` 从 `core/scraper.py` 移到这里，刮削模式与其它功能共用同一份拼装口径。
+- **保存日志**（`core/advanced/log_persistence.py`）：落盘判定与写盘动作收口（日志目录、按时间戳命名、句柄失效时新建文件重写），日志页的 mixin 改为调用它，其它功能也能直接落盘。
+- **检查更新**（`core/advanced/version_check.py`）：未开启「检查更新」时不发任何请求；启动自检与定时复查统一走 `check_for_update()`，版本新旧判定转调 `base/web.py` 的同一份实现。
+- **接线**：刮削模式的时长补全 / 校验开关改走 `core/advanced/features.py`；日志页与授权页的「保存日志」改走 `core/advanced/log_persistence.py`；日志页详情输出改走 `core/advanced/debug_mode.py`；界面层的字段内容块改走 `core/advanced/debug_mode.py`。
+- **互斥开关仍以配置层为口径**：移动文件策略与任务模式转调 `config/extend.py::get_file_move_policy()` 与新增的 `is_task_store_netdisk()`，两枚开关的互斥归一规则只有一份实现。
+- **兼容性**：`core/scraper.py::compose_scrape_log_output` 保留同名薄封装转调；`window_ops.py` 保留 `check_version` 注入点（启动自检与定时复查仍可替换检测实现）。
+- **回归**：`tests/core/test_advanced_modules.py`（21 个用例，覆盖四个分组的关键行为）、`tests/test_advanced_page_hint_align.py`（源码级断言改为「scraper 用到高级模块判定 + 高级模块绑定正确开关名」两段断言）。
+
+
 ### 软件设置：九组设置抽成独立功能模块（统一门面 `core/settings.py`）
 
 - **口径**：软件设置的每个开关都变成**独立的功能模块**，供刮削模式或其它功能（工具页、命令行脚本、其它模式）直接调用；同一开关的判定只有一处实现，不再散落在 `core/` / `base/` / `controllers/` / `tools/` 四层各读一次。

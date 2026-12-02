@@ -289,6 +289,10 @@ MVC 分层：UI → 控制器 → 核心业务 → 爬虫框架 → 基础设施
 | 网络 | `core/network_settings.py` | 网络设置（代理 / CF 绕过 / 超时重试）+ 配置生效 |
 | | `core/token_check.py` | API Token（ThePornDB / TMDB） |
 | | `core/site_settings.py` | 网站设置（类型站点名单、禁用名单、字段优先级、自定义网址） |
+| 高级 | `core/advanced/features.py` | 高级功能（任务与刮削节奏、任务模式、移动文件策略、时长补全/校验、入口与站点显隐、界面外观） |
+| | `core/advanced/debug_mode.py` | 调试模式（显示刮削过程信息 / 显示字段来源信息 / 显示字段内容信息） |
+| | `core/advanced/log_persistence.py` | 保存日志（日志是否落盘 + 写盘动作） |
+| | `core/advanced/version_check.py` | 检查更新（未开启时不发任何请求） |
 
 **统一门面**：`core/settings.py` 按分组聚合导出全部模块，调用方只需
 `from mdcx.core import settings` 一行即可拿到所有能力，不必记住每个子模块路径。
@@ -298,7 +302,12 @@ MVC 分层：UI → 控制器 → 核心业务 → 爬虫框架 → 基础设施
 - **纯判定 + 显式注入**：判定函数尽量是纯函数（不读全局状态），需要读配置时用
   「缺省读 `manager.config`、可显式覆盖」的参数（如
   `download_policy(..., download_files=[...])`、`translate_with_best_engine(...,
-  translate_fn=..., skip_check=...)`），便于预览未保存的设置效果与写单测。
+  translate_fn=..., skip_check=...)`、`version_check.check_for_update(check_fn=...)`），
+  便于预览未保存的设置效果与写单测。
+- **配置层仍是互斥开关的归一口径**：`core/advanced/features.py` 的「移动文件策略」
+  与「任务模式」转调 `config/extend.py::get_file_move_policy()` /
+  `is_task_store_netdisk()`——那两枚开关的互斥归一规则由配置层统一负责，业务层
+  不重复实现，避免出现两套口径。
 - **旧入口保留薄封装**：原有调用点（如 `core/file.py::_match_cd_index`、
   `controllers/main_window/cookie_checks.py::javbus_cookie_verdict`）保留同名转发，
   不破坏既有调用点与测试替身注入。
@@ -306,7 +315,7 @@ MVC 分层：UI → 控制器 → 核心业务 → 爬虫框架 → 基础设施
   （`core/actor/complete.py::auto_complete_after_scrape`）在函数体内延迟导入
   `tools`（那里会传递引入 PyQt6），`core` 层保持 Qt-free。
 - **回归**：`tests/core/test_settings_modules.py`（九组设置的关键行为 +
-  统一门面的分组可达性）。
+  统一门面的分组可达性）、`tests/core/test_advanced_modules.py`（「高级」四个分组）。
 
 ---
 
