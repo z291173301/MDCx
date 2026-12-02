@@ -1548,38 +1548,55 @@ POST {root}/{namespace}/data/api/getFilterMovies body=["star", starId, "cn", 60,
 
 ### 浏览器操作默认使用 Microsoft Edge（2026-11-16 用户定规）
 
+> **2026-12-02 更新**：浏览器自动化不再引入任何第三方驱动 SDK——Playwright 依赖与其约 110MB 的 Node driver 已彻底移除，项目里**不再保留该工具**（开发调研也不例外）。统一走**本机 Edge + CDP**（Chrome DevTools Protocol）：项目内已有可复用实现 `mdcx/controllers/main_window/html_view.py::_EdgeCdp`（aiohttp WebSocket 直连 Edge 远程调试端口），产品代码与开发调研共用同一口径。
+
 凡是需要操作浏览器的动作——联网调研站点搜索入口、打开搜索页验证参数、查看渲染后的 DOM、点选年龄门 / 翻页、核对详情页链接——**一律默认使用 Microsoft Edge**，不用 Chrome、不用系统默认浏览器、也不用 `webbrowser.open()` 的隐式默认浏览器。
 
 | 项 | 值 |
 |----|----|
-| 可执行文件 | `C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe` |
+| 可执行文件 | `C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe`（装在非标准路径时设 `MDCX_EDGE_PATH`） |
 | 本机版本 | 157.0.4341.60（2026-11-16 实测） |
-| 代理 | Playwright `proxy={"server": "http://127.0.0.1:7897"}`；命令行 `--proxy-server=http://127.0.0.1:7897` |
-| Playwright / Browser Use | 显式 `executable_path=EDGE`（或 `channel="msedge"`） |
+| 代理 | Edge 启动参数 `--proxy-server=http://127.0.0.1:7897` |
+| 自动化通道 | Edge 远程调试端口 + CDP（`aiohttp` WebSocket），项目实现见 `html_view.py::_EdgeCdp` |
 
 具体用法：
 
-- **首选（2026-11-16 本机实测可用）**：用 Playwright 驱动本机 Edge，指定 `executable_path`：
+- **首选（2026-12-02 本机实测可用）**：起本机 Edge 远程调试端口，用 CDP 取渲染后 DOM：
 
   ```python
-  from playwright.sync_api import sync_playwright
+  import asyncio
 
-  EDGE = r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
-  with sync_playwright() as p:
-      b = p.chromium.launch(
-          executable_path=EDGE,
-          headless=True,
-          proxy={"server": "http://127.0.0.1:7897"},
-          args=["--no-sandbox", "--disable-gpu", "--disable-blink-features=AutomationControlled"],
-      )
-      pg = b.new_page()
-      pg.goto(url, wait_until="domcontentloaded", timeout=25000)
-      html = pg.content()  # 渲染后 DOM
+  from mdcx.controllers.main_window.html_view import _EdgeCdp
+
+
+  async def dump_dom(url: str) -> str:
+      edge = await _EdgeCdp.launch()  # 已带 --headless=new / --remote-debugging-port=0 / 代理设置
+      try:
+          created = await edge.cmd("Target.createTarget", {"url": "about:blank"})
+          attached = await edge.cmd(
+              "Target.attachToTarget",
+              {"targetId": created["targetId"], "flatten": True},
+          )
+          sid = attached["sessionId"]
+          await edge.cmd("Page.enable", session=sid)
+          await edge.cmd("Runtime.enable", session=sid)
+          await edge.cmd("Page.navigate", {"url": url}, session=sid)
+          result = await edge.cmd(
+              "Runtime.evaluate",
+              {"expression": "document.documentElement.outerHTML", "returnByValue": True},
+              session=sid,
+          )
+          return result["result"]["value"]  # 渲染后 DOM
+      finally:
+          await edge.close()
+
+
+  html = asyncio.run(dump_dom(url))
   ```
 
   SPA（Next.js `__NEXT_DATA__` / RSC payload）站点必须走这条路，纯 curl 只能拿到空壳。
-- **命令行 headless 取 DOM 不可用（同日实测）**：`msedge.exe --headless=new --dump-dom <url>` 退出码 0 但 stdout 恒为 0 字节（`--screenshot` 也不落盘），**不要用它抓页面**；自动化一律走上一条 Playwright。
-- **人工可见验证**：`headless=False` 起真实 Edge 窗口，按页面实际呈现确认搜索框、参数、分页与入口。
+- **命令行 headless 取 DOM 不可用（2026-11-16 实测）**：`msedge.exe --headless=new --dump-dom <url>` 退出码 0 但 stdout 恒为 0 字节（`--screenshot` 也不落盘），**不要用它抓页面**；一律走上一条 CDP。
+- **人工可见验证**：去掉 `--headless=new` 起真实 Edge 窗口，按页面实际呈现确认搜索框、参数、分页与入口。
 - **不需要渲染的批量取数**：仍用项目既有的 `curl_cffi` / `httpx` 通道（爬虫与 `actor_sources` 同口径），但**「这个入口能不能用」的结论必须以 Edge 打开验证为准**，不能只凭 HTTP 200 下结论。
 - 本规则同时写入 `docs/MEMORY.md`「本机环境」段；两处口径一致，改动时同步。
 

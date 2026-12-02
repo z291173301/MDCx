@@ -8,6 +8,15 @@
 
 ## 2026-12-02
 
+### 保存HTML：移除 Playwright 依赖，改走 aiohttp + Edge CDP 直连浏览器
+
+- **背景**：「保存HTML」原先用 Playwright 驱动本机 Edge 渲染后存 MHTML，但 playwright 连同其约 110MB 的 Node driver 要随一体包分发，实际使用频率很低。
+- **改法**：后台浏览器层重写为「Edge 远程调试端口 + CDP」——`html_view.py` 自起 `--headless=new --remote-debugging-port=0` 的临时 Edge，用项目已有的 `aiohttp` WebSocket 直连 CDP：按 `Target.createTarget`/`attachToTarget` 建页、`Network.setExtraHTTPHeaders`/`setCookie` 注入目标站的请求头与 Cookie、`Security.setIgnoreCertificateErrors` 忽略证书、`Runtime.evaluate` 判 `readyState` 并滚屏触发懒加载、`Network.loadingFinished/Failed` 模拟 networkidle、`Page.captureSnapshot` 存 MHTML。
+- **行为不变**：按钮位置、单站与分组批量入口、默认保存目录与文件名、60 秒加载上限 / 15 秒静默上限 / 6 步滚屏、逐条失败提示全部照旧；批量仍复用同一个浏览器实例。Edge 可执行文件按 `MDCX_EDGE_PATH` → PATH → 平台默认路径定位，临时 user-data-dir 用完即删，不碰用户日常浏览器配置。
+- **依赖与打包**：`pyproject.toml` / `requirements.txt` 删除 playwright，`uv.lock` 同步移除 playwright 与其独有的 greenlet，`scripts/build.py` 删除 `--collect-all playwright`；一体包体积因此减少约 110MB。
+- **口径同步**：按用户定规，Playwright **不再保留为开发调研可选工具**——`docs/Development.md`「浏览器操作默认用 Edge」段与 `docs/MEMORY.md`「本机环境」段统一改成 CDP 口径，调研示例改为直接复用 `html_view._EdgeCdp`。
+- **实测**：单页与两站批量存档均正常落盘；本地 HTTP 服务验证 `X-Test` 请求头与 `session=COOKIE_OK` Cookie 都送达（MHTML 文本是 quoted-printable 编码，`=` 写作 `=3D`，直接做字符串匹配会误判）；相关 75 个用例通过，`quick_check` 全绿。
+
 ### 工具页 / 信息管理页 / 检测网络页 / 演员管理页：五页功能全部分成独立功能模块
 
 - **口径**：这四个界面的每个功能各自成为一个**独立模块**（住在 `mdcx/core/` 下的新包里），
