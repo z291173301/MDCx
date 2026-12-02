@@ -8,6 +8,17 @@
 
 ## 2026-12-02
 
+### 软件设置-刮削目录 / 刮削模式 / 刮削网站：三组共 14 个分组抽成独立功能模块
+
+- **口径**：「设置-刮削目录」「设置-刮削模式」「设置-刮削网站」三页的每个分组各自成为独立的功能模块，供刮削模式或其它功能（工具页、命令行脚本、其它模式）调用；同一开关的判定只有一处实现，不再散落在 `core/` / `base/` / `controllers/` 各读一次。
+- **刮削目录**（`core/scrape_dirs/`）：`paths.py`（待刮削 / 成功输出 / 失败输出 / 数据存放 / 链接存放目录与刮削排除目录，含 `end_folder_name` / `first_folder_name` 命名字段展开）、`scanning.py`（跳过小文件、跳过已刮削文件、记录成功文件、检查失效软链接、软链接分辨率、不排除目录、过滤文件名字符）、`cleaning.py`（需清理 / 不清理规则内容、刮削时自动清理、两个免责确认）、`formats.py`（视频格式 / 字幕格式与按扩展名判定）。
+- **刮削模式**（`core/scrape_modes/`）：`threading.py`（线程数量 / 线程间隔 / JavDB 延时与「按任务数收敛并发」）、`mode.py`（七种模式判定 + 运行时临时覆盖 + 分离模式与补全模式的子开关）、`update_rules.py`（只更新C / 更新B和C / 同时更新A / 创建D 四档与 A/B/C/D 命名模板）、`link.py`（关 / 软链接 / 硬链接三档 + 刮削中自动建链）、`rename.py`（成功后重命名）、`move_success.py`（成功后移动）、`move_failed.py`（失败时移动，含「更新 / 读取模式不搬、开关关不搬、软硬链接开不搬」三条硬限制）、`empty_folder.py`（结束删除空目录，区分视频目录侧与数据存放目录侧）。
+- **刮削网站**（`core/scrape_sites/`）：`preference.py`（字段优先 / 速度优先 / 指定网站三档、锁定刮削类型、字段优先时的两枚图片开关）、`type_sites.py`（八档类型的启用名单 / 禁用名单 / 字段优先级 / 自定义网址，并补上原先只存在于界面层的类型中文名）。
+- **接线**：`base/file.py`、`core/file.py`、`core/scraper.py` 的软硬链接判定、更新模式规则、移动 / 重命名开关、空目录清理、文件扫描 / 清理 / 格式判定改走新模块；`core/web.py` 与 `core/naming/moword.py` 的网站偏好 / 锁定类型改走 `core/scrape_sites/preference.py`；界面层的软 / 硬链接状态行改走 `core/scrape_modes/link.py`。
+- **统一门面**：`core/settings.py` 聚合导出 `scrape_dirs` / `scrape_modes` / `scrape_sites` 三个分组，调用方只需 `from mdcx.core import settings`。
+- **兼容与边界**：`config/extend.py` 的 `eff_success_file_move` / `eff_failed_file_move` / `eff_success_file_rename` / `eff_del_empty_folder` / `is_update_rules_active` 仍是低层唯一实现，模块按分组命名转调，不重复实现；`update_mode` 为空串（未设置 / 老配置）时不再被误判成「只更新C」。
+- **回归**：`tests/core/test_scrape_settings_modules.py`（56 个用例，覆盖三组 14 个分组的关键行为），`tests/core/test_settings_modules.py` 的统一门面分组可达性断言补上三个新分组。
+
 ### 软件设置-高级：四个分组抽成独立功能模块
 
 - **口径**：「设置-高级」页的四个分组各自成为独立的功能模块，供刮削模式、软件日志或其它功能调用；同一开关的判定只有一处实现。

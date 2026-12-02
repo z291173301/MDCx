@@ -258,12 +258,26 @@ MVC 分层：UI → 控制器 → 核心业务 → 爬虫框架 → 基础设施
 
 **「设置」界面的每个开关都被抽成独立的功能模块，供刮削模式与其它功能调用。**
 
-原先九组设置的判定逻辑散落在 `core/`、`base/`、`controllers/`、`tools/` 四层里，
+原先十三组设置的判定逻辑散落在 `core/`、`base/`、`controllers/`、`tools/` 四层里，
 同一个开关常被多处各读一次，改一处漏另一处就会出现「界面勾了但行为没变」。
 现在按「设置」分组拆成下列模块，**每组判定只有一处实现**：
 
 | 设置分组 | 模块 | 提供的功能 |
 |---|---|---|
+| 刮削目录 | `core/scrape_dirs/paths.py` | 刮削目录（待刮削 / 成功输出 / 失败输出 / 数据存放 / 链接存放目录与刮削排除目录） |
+| | `core/scrape_dirs/scanning.py` | 文件扫描设置（跳过小文件 / 跳过已刮削文件 / 记录成功文件 / 检查失效软链接 / 软链接分辨率 / 不排除目录 / 过滤文件名字符） |
+| | `core/scrape_dirs/cleaning.py` | 文件清理设置（需清理与不清理规则、刮削时自动清理、免责确认） |
+| | `core/scrape_dirs/formats.py` | 文件格式设置（视频格式 / 字幕格式与按扩展名判定） |
+| 刮削模式 | `core/scrape_modes/threading.py` | 多线程刮削（线程数量 / 线程间隔 / JavDB 延时、并发数按任务数收敛） |
+| | `core/scrape_modes/mode.py` | 刮削模式（七种模式判定、运行时临时覆盖、分离模式与补全模式子开关） |
+| | `core/scrape_modes/update_rules.py` | 更新模式规则（只更新C / 更新B和C / 同时更新A / 创建D 四档与 A/B/C/D 命名模板） |
+| | `core/scrape_modes/link.py` | 软链接 / 硬链接档位与「刮削中自动建链」 |
+| | `core/scrape_modes/rename.py` | 刮削成功重命名文件（分离模式取右侧开关） |
+| | `core/scrape_modes/move_success.py` | 刮削成功后移动文件（分离模式取右侧开关） |
+| | `core/scrape_modes/move_failed.py` | 刮削失败时移动文件（含模式 / 开关 / 软硬链接三条硬限制） |
+| | `core/scrape_modes/empty_folder.py` | 刮削结束删除空目录（视频目录侧走左侧、数据目录侧按模式取左右） |
+| 刮削网站 | `core/scrape_sites/preference.py` | 网站偏好（字段优先 / 速度优先 / 指定网站、锁定类型、字段优先的图片开关） |
+| | `core/scrape_sites/type_sites.py` | 类型刮削网站（八档类型的启用名单 / 禁用名单 / 字段优先级 / 自定义网址） |
 | 下载 | `core/download/files.py` | 下载 / 使用本地文件（下载与保留成对判定） |
 | | `core/download/hd_pics.py` | 下载高清图片（Amazon 源 + 大图预检 / DMM 兜底 / 封面超分） |
 | | `core/download/stills.py` | 显示剧照、创建剧照副本 |
@@ -297,6 +311,26 @@ MVC 分层：UI → 控制器 → 核心业务 → 爬虫框架 → 基础设施
 **统一门面**：`core/settings.py` 按分组聚合导出全部模块，调用方只需
 `from mdcx.core import settings` 一行即可拿到所有能力，不必记住每个子模块路径。
 
+**2026-12-02 追加三组**（刮削目录 / 刮削模式 / 刮削网站，共 14 个分组）：
+
+- 这三页是刮削链路上**读配置最密**的地方——软硬链接判定、更新模式四档、移动 /
+  重命名 / 删空目录开关、清理规则、文件扩展名名单原本散在 `base/file.py`、
+  `core/file.py`、`core/scraper.py` 三层各判一次，正是「同一开关多份口径」的
+  重灾区，因此按界面分组逐个抽成模块。
+- **拆法**：`core/scrape_dirs/`（4 个）、`core/scrape_modes/`（8 个）、
+  `core/scrape_sites/`（2 个），包名与界面 Tab 同名，`__init__.py` 聚合导出，
+  再由 `core/settings.py` 统一门面转出。
+- **低层仍是唯一实现**：`config/extend.py` 的 `eff_*` 与 `is_update_rules_active()`
+  不动，模块按分组命名转调（`move_success.should_move()` →
+  `eff_success_file_move()`），避免同一互斥规则出现两套实现。
+- **两个踩过的坑**：① `update_mode` 空串不能兜底成 `"c"`——读取模式会因此走
+  「只更新C」分支直接返回原文件夹名，`tests/core/test_name_flags.py` 立刻回归；
+  ② `thread_number` 不能夹逼到 1，旧行为是 `0` 表示不并发。
+- **与既有模块的边界**：`core/scrape_sites/type_sites.py` 转调
+  `core/site_settings.py`（站点名单 / 禁用名单 / 字段优先级的唯一实现），
+  只补上原先只在界面层存在的「八档类型中文名」；`core/site_settings.py` 本身
+  归「设置-网络」分组，两处不重复实现。
+
 约定：
 
 - **纯判定 + 显式注入**：判定函数尽量是纯函数（不读全局状态），需要读配置时用
@@ -314,8 +348,10 @@ MVC 分层：UI → 控制器 → 核心业务 → 爬虫框架 → 基础设施
 - **分层不倒置**：`core/` 不反向依赖 `tools/`——演员补全入口
   （`core/actor/complete.py::auto_complete_after_scrape`）在函数体内延迟导入
   `tools`（那里会传递引入 PyQt6），`core` 层保持 Qt-free。
-- **回归**：`tests/core/test_settings_modules.py`（九组设置的关键行为 +
-  统一门面的分组可达性）、`tests/core/test_advanced_modules.py`（「高级」四个分组）。
+- **回归**：`tests/core/test_settings_modules.py`（十组设置的关键行为 +
+  统一门面的分组可达性）、`tests/core/test_advanced_modules.py`（「高级」四个分组）、
+  `tests/core/test_scrape_settings_modules.py`（「刮削目录 / 刮削模式 / 刮削网站」
+  三组 14 个分组的关键行为，56 个用例）。
 
 ---
 
