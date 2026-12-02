@@ -254,6 +254,60 @@ MVC 分层：UI → 控制器 → 核心业务 → 爬虫框架 → 基础设施
 - 字段值也不在爬虫里单独删空格（`mgstage` / `prestige` 演员名，2026-11-12）。
 - 回归：`tests/test_nfo_write_escape.py::test_write_nfo_keeps_scraped_values_verbatim`、`tests/test_file_crawler_runtime.py::test_deal_res_keeps_scraped_text_verbatim`、`tests/test_field_value_fidelity.py`（美观类不再替换 / 解码与 Emby 兼容保留 / 反和谐保留）。
 
+### 3.9 软件设置独立功能模块（2026-12-02）
+
+**「设置」界面的每个开关都被抽成独立的功能模块，供刮削模式与其它功能调用。**
+
+原先九组设置的判定逻辑散落在 `core/`、`base/`、`controllers/`、`tools/` 四层里，
+同一个开关常被多处各读一次，改一处漏另一处就会出现「界面勾了但行为没变」。
+现在按「设置」分组拆成下列模块，**每组判定只有一处实现**：
+
+| 设置分组 | 模块 | 提供的功能 |
+|---|---|---|
+| 下载 | `core/download/files.py` | 下载 / 使用本地文件（下载与保留成对判定） |
+| | `core/download/hd_pics.py` | 下载高清图片（Amazon 源 + 大图预检 / DMM 兜底 / 封面超分） |
+| | `core/download/stills.py` | 显示剧照、创建剧照副本 |
+| | `core/download/theme_video.py` | 创建主题视频（预告片目录约定） |
+| 命名 | `core/naming/video.py` | 视频命名规则（目录名 / 文件名 / NFO 标题模板、防屏蔽字符） |
+| | `core/naming/field_rules.py` | 字段命名规则（字段改写、无演员占位、发行日期格式、后缀顺序） |
+| | `core/naming/length.py` | 长度命名规则（目录名 / 文件名 / 演员名长度上限） |
+| | `core/naming/mosaic_style.py` | 马赛克命名规则（破解 / 流出 / 无码 / 有码的识别与样式串） |
+| | `core/naming/moword.py` | 版本命名字符是否追加与拼接（原有模块） |
+| | `core/naming/episode.py` | 分集命名规则（分集识别与格式化） |
+| | `core/naming/media_names.py` | 图片命名规则、预告片命名规则 |
+| | `core/naming/quality.py` | 画质命名规则（清晰度名称、来源、写入开关） |
+| 翻译 | `core/translation/engines.py` | 翻译引擎各方式（含 LLM）的凭据检查与降级选择 |
+| | `core/translation/{title,outline,actor,tag,series,studio,publisher,director}.py` | 各字段的翻译 |
+| | `core/translation/mapping.py` | 本地映射表翻译的共用底座 |
+| 字幕 | `core/subtitle/cnword.py` | 中文字幕字符规则（判断字符、命名字符、写入开关） |
+| | `core/subtitle/attach.py` | 添加外挂字幕（字幕包查找、复制、`.chs` 同步） |
+| 水印 | `core/watermark.py` | 水印设置（打哪些）+ 位置规则（不固定 / 固定一个 / 固定不同） |
+| NFO | `core/nfo_settings.py` | 写入字段开关、标签模板、合并策略、简介格式 |
+| 演员 | `core/actor/settings.py` | Emby/Jellyfin 设置（服务器、功能开关、数据源优先级） |
+| | `core/actor/complete.py` | 补全演员信息 / 补全演员头像 / 补全 Kodi 头像 / 刮削后自动补全 |
+| Cookie | `core/cookie_check.py` | 各站 Cookie 检查（JavDB / JavBus / FC2 / FC2CMADB / AVEntertainments）+ JavDB_APP 登录与 Token |
+| 网络 | `core/network_settings.py` | 网络设置（代理 / CF 绕过 / 超时重试）+ 配置生效 |
+| | `core/token_check.py` | API Token（ThePornDB / TMDB） |
+| | `core/site_settings.py` | 网站设置（类型站点名单、禁用名单、字段优先级、自定义网址） |
+
+**统一门面**：`core/settings.py` 按分组聚合导出全部模块，调用方只需
+`from mdcx.core import settings` 一行即可拿到所有能力，不必记住每个子模块路径。
+
+约定：
+
+- **纯判定 + 显式注入**：判定函数尽量是纯函数（不读全局状态），需要读配置时用
+  「缺省读 `manager.config`、可显式覆盖」的参数（如
+  `download_policy(..., download_files=[...])`、`translate_with_best_engine(...,
+  translate_fn=..., skip_check=...)`），便于预览未保存的设置效果与写单测。
+- **旧入口保留薄封装**：原有调用点（如 `core/file.py::_match_cd_index`、
+  `controllers/main_window/cookie_checks.py::javbus_cookie_verdict`）保留同名转发，
+  不破坏既有调用点与测试替身注入。
+- **分层不倒置**：`core/` 不反向依赖 `tools/`——演员补全入口
+  （`core/actor/complete.py::auto_complete_after_scrape`）在函数体内延迟导入
+  `tools`（那里会传递引入 PyQt6），`core` 层保持 Qt-free。
+- **回归**：`tests/core/test_settings_modules.py`（九组设置的关键行为 +
+  统一门面的分组可达性）。
+
 ---
 
 ## 4. 爬虫框架

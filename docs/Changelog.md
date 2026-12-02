@@ -8,6 +8,24 @@
 
 ## 2026-12-02
 
+### 软件设置：九组设置抽成独立功能模块（统一门面 `core/settings.py`）
+
+- **口径**：软件设置的每个开关都变成**独立的功能模块**，供刮削模式或其它功能（工具页、命令行脚本、其它模式）直接调用；同一开关的判定只有一处实现，不再散落在 `core/` / `base/` / `controllers/` / `tools/` 四层各读一次。
+- **下载**（`core/download/`）：`files.py`（下载 / 使用本地文件的成对判定）、`hd_pics.py`（下载高清图片）、`stills.py`（显示剧照、创建剧照副本）、`theme_video.py`（创建主题视频）。
+- **命名**（`core/naming/`）：新增 `video.py`（视频命名规则 + 防屏蔽字符）、`field_rules.py`（字段命名规则）、`length.py`（长度命名规则）、`mosaic_style.py`（马赛克命名规则的版本识别）、`episode.py`（分集命名规则）、`media_names.py`（图片 / 预告片命名规则）、`quality.py`（画质命名规则）；原有的 `moword.py` / `fields.py` / `renderer.py` 保持不变并成为唯一口径。
+- **翻译**（`core/translation/`）：`engines.py`（六种引擎含 LLM 的凭据检查与降级选择）、`title.py` / `outline.py` / `actor.py` / `tag.py` / `series.py` / `studio.py` / `publisher.py` / `director.py`（各字段翻译）、`mapping.py`（本地映射表共用底座）。
+- **字幕**（`core/subtitle/`）：`cnword.py`（中文字幕字符规则）、`attach.py`（添加外挂字幕，无 GUI 依赖）。
+- **水印**（`core/watermark.py`）：水印设置（打哪些）与位置规则（不固定 / 固定一个 / 固定不同）拆成纯决策函数，贴图只负责执行。
+- **NFO**（`core/nfo_settings.py`）：写入字段开关、标签模板、合并策略、简介格式。
+- **演员**（`core/actor/`）：`settings.py`（Emby/Jellyfin 设置）、`complete.py`（补全演员信息 / 补全演员头像 / 补全 Kodi 头像 / 刮削后自动补全）。
+- **Cookie**（`core/cookie_check.py`）：各站 Cookie 有效性检查 + JavDB_APP 登录与 Token 校验，从界面层下沉为无 GUI 依赖的独立函数。
+- **网络**：`core/network_settings.py`（代理 / CF 绕过 / 超时重试 + 配置生效）、`core/token_check.py`（ThePornDB / TMDB Token）、`core/site_settings.py`（类型站点名单、禁用名单、字段优先级、自定义网址）。
+- **统一门面**：`core/settings.py` 按分组聚合导出全部模块，调用方只需 `from mdcx.core import settings`。
+- **消除反向依赖**：`core/scraper.py` 不再直接 import `tools` 里的演员补全，改走 `core/actor/complete.py::auto_complete_after_scrape()`（函数体内延迟导入，`core` 层保持 Qt-free）。
+- **兼容性**：旧入口全部保留薄封装转调（如 `core/file.py::_match_cd_index`、`core/file.py::_has_leak_suffix_marker`、`controllers/main_window/cookie_checks.py::javbus_cookie_verdict`），既有调用点与测试替身注入点不受影响。
+- **回归**：`tests/core/test_settings_modules.py`（九组设置的关键行为 + 统一门面的分组可达性，43 个用例）。
+
+
 ### 预告片探测与下载：只在勾选「下载预告片」时发生
 
 - **口径**：软件设置-下载-下载里没勾「预告片」时，任何情况下都不探测也不下载预告片。
