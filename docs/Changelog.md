@@ -6,6 +6,15 @@
 > 原先逐条重复的「校验：…门禁通过」已收敛到此处，条目里只保留新增用例名、用例数、例外与实测结论。
 > 三份文档分工：本文件只记「做了什么」，`docs/Development.md` 记原因与过程，`docs/MEMORY.md` 记长期规则。
 
+## 2026-12-02
+
+### 预告片画质探测：DMM 流量只在 DMM 系来源时产生
+
+- **修的漏洞**：`core/web.py::trailer_download()` 原来对**任何**来源的预告片都无条件跑 `get_dmm_trailer()`，去 dmm.co.jp 逐个探测 `_4k_w` / `_hhb_w` / `_mhb_w` 等更高画质变体。指定单站（如 ThePornDB）刮削时，这层探测与所选站点无关：候选画质几乎全是 404，却要打满一屏「检测链接失败」。
+- **404 被当成失败重试**：`base/web.py::check_url()` 里「404 不打日志」的判断写在重试分支之后，而 `web_async.request()` 对所有 >=300 一律返回 `(None, error)`，404 永远到不了那个分支 → 每个候选重试 3 次、每次退避 1~2 秒，整轮几十秒。改为在重试之前按错误串识别 404，且只对 DMM 预告片探测链接（`freepv` / `pv` 目录下的 mp4）静默返回；正式预告片的下载前校验仍保留失败日志。
+- **来源门控**：预告片来源站点不在 `config/models.py::DMM_TRAILER_SITES`（DMM / DMM_JSON / LibreDMM / LibreDMM_JSON / FreeJavBT / Jav321）时不再做画质探测，其它站点不再产生 DMM 流量。
+- **回归**：`tests/test_base_web.py`（DMM 探测 404 静默且不重试、非 DMM 链接 404 仍上报、DMM 系站点集合不含 ThePornDB、非 DMM 来源不触发探测）。
+
 ## 2026-12-01
 
 ### 时长补全与校验：独立模块 + 单位统一到分钟
