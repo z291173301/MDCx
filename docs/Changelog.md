@@ -8,6 +8,38 @@
 
 ## 2026-12-02
 
+### 工具页 / 信息管理页 / 检测网络页 / 演员管理页：五页功能全部分成独立功能模块
+
+- **口径**：这四个界面的每个功能各自成为一个**独立模块**（住在 `mdcx/core/` 下的新包里），
+  供其它功能（刮削模式、命令行脚本、其它页面）调用，也供界面按钮直接使用；
+  **彼此直接相互独立、互不影响**（模块之间零 import，源码级断言守着）。
+- **软件工具页**（`mdcx/core/tool_page/`）：九个功能各一模块——`actor_db`（演员库维护）、
+  `single_file`（单文件刮削）、`image_crop`（裁剪图片）、`cover_backfill`（补全封面图）、
+  `symlink`（软链接助手）、`movie_move`（移动视频字幕）、`actor_numbers`（查询演员番号 /
+  检查缺失番号）、`scrape_cache`（刮削缓存管理），门面 `core/tool_page/__init__.py`。
+- **信息管理页**（`mdcx/core/nfo_library/`）：`batch`（批量保存）、`save`（保存当前nfo文件）、
+  `crop`（裁剪封面）三个模块 + 门面。
+- **检测网络页**（`mdcx/core/net_check/`）：`site_filter`（下拉选项）、`selection`（全选/全不选）、
+  `retry`（重试失败项）、`report`（复制结果）、`runner`（开始检测）五个模块 + 门面；
+  站点分组常量与成员名单从界面层搬到 `mdcx/core/site_groups.py`（core 层不该反向依赖
+  controllers），`json_view` / `html_view` 原位置保留同名再导出，调用点不必改。
+- **演员管理页**（`mdcx/core/actor/`）：`connection`（连接Emby/Jellyfin）、`fetch`（获取演员列表）、
+  `sync`（开始全部同步更新）、`source_test`（数据源测试）、`cache`（清空缓存目录）、
+  `settings_panel`（设置）六个模块；**八个获取模式**（`fetch_modes/`：仅缺失简介 / 仅缺失头像 /
+  头像和简介都缺 / 缺失头像或缺失简介 / 重新获取所有演员详情 / 重新获取所有演员简介 /
+  重新获取所有演员头像 / 重新获取所有演员头像和简介）**与四个数据工具**（`data_tools/`：
+  数据获取 / 数据清洗 / 数据导出 / 数据导入）各自再拆成独立模块，彼此零依赖。
+- **共用判定收口**：「缺头像 / 缺简介」的口径从三处（数据层、UI 线程、统计栏）收进
+  `mdcx/core/actor/missing.py` 一份；数据源展示文案目录搬到 `mdcx/core/actor/source_catalog.py`。
+- **分层纪律**：core 层**不引入 PyQt6 GUI**（回归里源码级断言），进度与日志一律回调注入；
+  `tools` 层与 `scripts` 层的重依赖一律在函数体内延迟导入。
+- **回归**：新增 `tests/core/test_tool_page_modules.py`、`test_nfo_library_modules.py`、
+  `test_net_check_modules.py`、`test_actor_manager_modules.py`（含「模块之间零 import」、
+  「core 层不引 Qt」、「下拉项与聚合一一对应且同序」三类断言）。
+- **踩坑**：新写的测试里推导式的循环变量取名 `module` 会与 `ast` 里的 `module` 属性
+  撞名，pytest 改写后报「module 'xxx' has no attribute 'FETCH_MODES'」这种指向不明 的错——
+  看到这类报错先查**同名遮蔽**，别急着怀疑被测代码。
+
 ### 回归测试归位：同一行为的断言只留一份，分散在三个归属文件里
 
 - **问题**：`tests/test_companion_index_scope.py` 里把「无索引时安全降级为少搬」「删除失败不中断整轮」两处断言各写了一份，而这两条行为真正的归属地是 `tests/test_normal_mode_association.py`（`deal_old_files`）与 `tests/test_video_move_companions.py`（`delete_companion_files`）——同一个行为两处断言，改一处忘另一处就会互相打架。

@@ -1206,6 +1206,58 @@ miru 逐名复验使用 DMM_JSON 与 JavDB_JSON。关闭获取演员名时 702 �
 - **实测（用户代理 127.0.0.1:7897，走应用自身链路）**：检测项 LibreDMM 判「连接正常，刮削正常」（约 1 秒内）；真实刮削取到番号 IPX-535、标题「3・2・1 GO！いきなり追撃ピストンSEX…」、演员「桜空もも」、片商「アイデアポケット」。
 - **回归**：`tests/test_libredmm_web_restored.py` 五组（爬虫重新注册、JSON↔网页双向配对、双按钮与目标详情页、下拉行提示含两个按钮、检测项 url/probe_url 同址）；`tests/crawlers/test_libredmm.py` 恢复爬虫字段与图片候选用例；`tests/crawlers/test_crawler.py` 回补 9 条同步用例 + 2 条异步用例。
 
+### 10.37 工具页 / 信息管理页 / 检测网络页 / 演员管理页：功能模块化（2026-12-02）
+
+**背景**：软件设置九组、刮削模式七种已经各自拆成独立模块，但**另外四个界面**
+（软件工具页、信息管理页、检测网络页、演员管理页）的功能仍与界面代码混在一起，
+业务逻辑要么躺在控制器里（工具页「移动视频字幕」的搬移本体就在
+`controllers/main_window/tool_page.py`），要么埋在 7000 行的 Qt 模块里
+（演员管理页 `tools/emby_actor_manager_ui.py`）。
+
+**分层纪律**（与 §10.36 同源，写在这里是为了四页一致）：
+
+1. **core 层不引 PyQt6 GUI**：界面胶水（读控件、发信号、弹窗）一律留在
+   `controllers/` 与 `tools/`；core 模块的进度与日志走**回调注入**。
+2. **模块之间零 import**：同一页的各功能模块彼此不 import，跨模块查询只走聚合
+   门面（`__init__.py`）。回归里用 AST 做源码级断言守着。
+3. **重依赖延迟导入**：`tools/` 层（会带入 Qt 信号）、`scripts/` 层（爬虫依赖）
+   一律在函数体内导入，模块导入期保持轻量。
+4. **底层数据层允许反向引用**：core 层调 tools 层的纯函数时用**延迟导入**
+   （`core/actor/complete.py` 是先例），不做模块级 import。
+
+**模块清单**：
+
+| 界面 | 包 | 模块 |
+| --- | --- | --- |
+| 软件工具页 | `mdcx/core/tool_page/` | `actor_db`、`single_file`、`image_crop`、`cover_backfill`、`symlink`、`movie_move`、`actor_numbers`、`scrape_cache` |
+| 信息管理页 | `mdcx/core/nfo_library/` | `batch`、`save`、`crop` |
+| 检测网络页 | `mdcx/core/net_check/` | `site_filter`、`selection`、`retry`、`report`、`runner` |
+| 演员管理页 | `mdcx/core/actor/` | `connection`、`fetch`、`sync`、`source_test`、`cache`、`settings_panel` |
+| 演员管理页·八个获取模式 | `mdcx/core/actor/fetch_modes/` | `missing_info`、`missing_image`、`missing_both`、`missing_all`、`force_info`、`force_overview`、`force_image`、`force_all` |
+| 演员管理页·四个数据工具 | `mdcx/core/actor/data_tools/` | `fetch`、`clean`、`export`、`import_data` |
+
+**搬动时守住的几条口径**：
+
+- **移动视频字幕**：目标同名时先把旧文件改名保留（`_conflict_1`、`_conflict_2`…），
+  `shutil.move` 会静默覆盖同名目标，不做这一步等于丢文件。
+- **裁剪图片**：选中的是 poster 本身时**不得先删**（`save` 失败会丢原图）；
+  「封面替换缩略图」的判据是 poster 的**宽和高都严格大于**当前图，不能用像素面积代替。
+- **软链接助手**：本地已存在文件或有效符号链接时**跳过**，不覆盖；无效符号链接先删再重建。
+- **单文件刮削**：网址认不出站点就**不发起刮削**，不猜。
+- **批量保存 / 保存当前 nfo**：写盘一律 `update=True, preserve_tag_order=True`（**覆盖**，
+  不合并）；表单没有但写盘会读的字段必须从原数据继承。
+- **检测网络页**：报告里的**代理地址必须脱敏**（报告会直接贴到公开 issue 上）；
+  「重试失败项」只重测失败与警告，成功项不重测。
+- **演员管理页**：「缺头像 / 缺简介」的判定只有一份实现（`core/actor/missing.py`）；
+  占位简介按缺处理；八个获取模式的下拉项与 `mode_map` **一一对应且同序**。
+
+**顺带修掉的重复**：演员管理页的「设置」窗与「快速设置面板」原本各写一份
+「从 config 填列表 / 从列表写回」，现在统一走 `core/actor/settings_panel.py`。
+
+**踩坑（写测试时）**：推导式的循环变量别取名 `module`——`ast` 节点有 `.module` 属性，
+pytest 改写断言后报出来的错会指向不明（`module 'xxx' has no attribute 'FETCH_MODES'`）。
+看到这类报错先查**同名遮蔽**，别急着怀疑被测代码。
+
 ### 10.36 归属索引的适用条件、降级方向与视频模式删除失败（2026-12-02）
 
 **背景**：七种模式抽成独立模块后复查「归属索引事务」的覆盖面，发现三处问题。
