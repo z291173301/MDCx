@@ -6,6 +6,14 @@
 > 原先逐条重复的「校验：…门禁通过」已收敛到此处，条目里只保留新增用例名、用例数、例外与实测结论。
 > 三份文档分工：本文件只记「做了什么」，`docs/Development.md` 记原因与过程，`docs/MEMORY.md` 记长期规则。
 
+## 2026-12-03
+
+### 依赖对齐本机版本 + 版本日期同步
+
+- **本机版本对齐**：`pyproject.toml` / `requirements.txt` 的 `openai` 下限抬到本机 3.15 环境的 `3.62.2`；`uv.lock` 同步更新 openai、playwright（随后随依赖移除一起删除）、filelock、platformdirs、python-discovery、soupsieve、virtualenv 至本机已装版本。
+- **Playwright 清理**：按用户要求彻底移除 playwright 依赖，`pyproject.toml` / `requirements.txt` / `uv.lock` 与 `.venv` 均已删除该包及其独有传递依赖 greenlet；相关功能沿用 Edge + CDP 方案（见 2026-12-02 段）。
+- **版本日期**：`LOCAL_VERSION` 20261202 → 20261203。
+
 ## 2026-12-02
 
 ### 保存HTML：移除 Playwright 依赖，改走 aiohttp + Edge CDP 直连浏览器
