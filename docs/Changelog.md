@@ -8,6 +8,11 @@
 
 ## 2026-12-03
 
+### 「下载高清图片」组三条设置项文案微调
+
+- **文案**：「启用 Amazon 查找高清封面」→「启用Amazon查找高清封面图」、「跳过前置Poster大小校验」→「跳过前置封面图片大小校验」（`Config.amazon_skip_poster_size_precheck.title` 同步）、「小尺寸海报图片超分辨率」→「1000像素以下海报超分辨率」；`MDCx.ui` / `MDCx.py` / `docs/Features.md` 同源同步。
+- **回归**：`test_ui_structure.py` 12 例通过（含 pyuic6 重编译 + ruff format 同步校验）。
+
 ### 「下载高清图片」组三条设置项文案再调整
 
 - **文案**：「启用Amazon查找高清封面图」→「启用 Amazon 查找高清封面」、「官方图源兜底（DMM/MGStage）」→「DMM/MGStage官方图源兜底」（`Config.dmm_fallback_enabled.title` 同步）、「海报超分辨率，实验性」→「小尺寸海报图片超分辨率」；「跳过前置Poster大小校验」不变；`MDCx.ui` / `MDCx.py` / `docs/Features.md` 同源同步。
