@@ -1690,10 +1690,17 @@ POST {root}/{namespace}/data/api/getFilterMovies body=["star", starId, "cn", 60,
 
 | 项 | 值 |
 |----|----|
-| 可执行文件 | `C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe`（装在非标准路径时设 `MDCX_EDGE_PATH`） |
+| 可执行文件 | `C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe`；用户级安装另认 `%LOCALAPPDATA%\Microsoft\Edge\Application\msedge.exe`（装在非标准路径时设 `MDCX_EDGE_PATH`） |
 | 本机版本 | 157.0.4341.60（2026-11-16 实测） |
 | 代理 | Edge 启动参数 `--proxy-server=http://127.0.0.1:7897` |
 | 自动化通道 | Edge 远程调试端口 + CDP（`aiohttp` WebSocket），项目实现见 `html_view.py::_EdgeCdp` |
+
+> **2026-12-03 补充（`_EdgeCdp` 已加固）**：`_EdgeCdp.launch()` 现在会**绕过系统代理**做 CDP 握手
+> （否则代理会把 `127.0.0.1:<port>` 也发出去、握手超时误报「Edge 启动失败」），
+> `DevToolsActivePort` 按行容错读取（Edge 先建文件再写内容），等待上限 30 秒；
+> `edge.close()` 会**按进程树整体结束 Edge 及其渲染器/GPU/工具子进程**
+> （只 terminate 主进程会残留一整批子进程、临时 profile 删不掉）。
+> 复用该实现做调研时无需自己再处理这几处。
 
 具体用法：
 

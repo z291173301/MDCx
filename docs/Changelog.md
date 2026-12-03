@@ -8,6 +8,35 @@
 
 ## 2026-12-03
 
+### 保存HTML：后台浏览器存档层加固，修掉 Edge 起不来 / 进程残留 / 落盘不完整等实测问题
+
+- **提示文案**：成功提示去掉括号后缀——`✅ DMM HTML 已保存到：D:\DMM 2026-12-03 11-37-28.mhtml`（原为 `…（浏览器渲染快照）`）。
+- **Edge 定位**：候选路径补上**用户级安装** `%LOCALAPPDATA%\Microsoft\Edge\Application\msedge.exe`。
+  早期只认 Program Files，免管理员装法的机器一律报「找不到本机 Microsoft Edge」，后台浏览器根本起不来。
+- **CDP 握手绕过系统代理**：`/json/version` 改用显式不走代理的 opener。
+  本机开着代理时 `urllib.request` 会把 `http://127.0.0.1:<port>` 也发给代理，代理连不上环回地址 →
+  握手超时、误报「Edge 启动失败」，而 Edge 其实已经起来了。
+- **端口文件容错读取**：`DevToolsActivePort` 是 Edge **先建文件再写内容**，读到空文件是常态，
+  原先 `read_text().splitlines()[0]` 会 IndexError。改为按行容错解析并重试；进程退出时也先给
+  端口文件一次机会（Edge 可能已写好端口才退出），再判启动失败。等待上限从 10 秒放宽到 30 秒。
+- **进程树整体清理**：原先只 `terminate()` 主进程，Edge 的渲染器 / GPU / 工具进程**整批残留**
+  （实测 terminate 后仍有 8 个 `msedge.exe` 活着），它们占着 profile 目录句柄导致临时目录删不掉。
+  Windows 改用 `taskkill /T /F` 按进程树强杀，POSIX 走进程组信号；删除临时目录带重试。
+- **MHTML 原子写 + 写后回验**：先写同目录临时文件再 `os.replace`，避免留下半截文件（半截 MHTML
+  用浏览器打开会报错，用户却以为存档成功）；写后校验文件真实存在且大小一致，
+  目标盘静默吞写时抛错，**绝不假报成功**。空快照直接判失败，不再写出一个 0 字节文件。
+- **网络静默判定修正**：在途请求改按 `requestId` 集合去重计数。
+  原先纯加减计数有两个错：重定向时同一 id 发两次 `requestWillBeSent` 而 `loadingFinished` 只发一次，
+  pending 永远降不回 0，**每站都白等满 15 秒静默上限**；命中缓存的请求既发 `requestServedFromCache`
+  又发 `loadingFinished`，两处都减会把 pending 减成负数、提前判空闲，快照拿到没加载完的页面。
+- **竞态容错**：导航过程中旧执行上下文被销毁，`Runtime.evaluate` 报 "Cannot find context" 是竞态
+  而非真失败，原先直接抛出会把整站存档判失败；改为继续等。批量存档时单站异常不再带崩后续站点。
+- **其它**：CDP 事件缓冲加 500 条上限（长页面滚动不再无界增长）；Windows 下抑制子进程弹黑框；
+  补 `--disable-background-networking` 等启动参数减少后台流量。
+- **回归**：新增 `tests/test_html_save_browser.py`（28 个用例，覆盖 Edge 定位、端口文件容错、
+  代理绕过、进程树清理、原子写与回验、pending 计数、文案）；反向验证有效——
+  回退生产文件后 24 个用例转红。
+
 ### 图片去重：自实现感知哈希，移除 imagehash/scipy 依赖，并补上 SHA1 精确去重
 
 - **背景（依赖瘦身）**：剧照去重用 `imagehash.phash`，而 imagehash 依赖 scipy。PyInstaller 静态分析会把整个 scipy 及其用不到的子包（stats/optimize/sparse/spatial 等）连同 `scipy.libs` 一起收进产物（scipy 87MB + scipy.libs 20MB），显著推高 onefile 包体积与启动时的解压/杀毒扫描耗时。
