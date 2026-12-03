@@ -8,6 +8,14 @@
 
 ## 2026-12-03
 
+### 字段优先首选站点改为开关门控：网站偏好新增「优先从首选站点刮削」勾选框
+
+- **需求**：首选站点行为不再随字段优先模式自动生效，改为显式开关——「软件设置 → 刮削网站 → 网站偏好」中「优先从Amazon、DMM、官方网站下载图片」水平右侧新增勾选框**「优先从首选站点刮削」**；勾选后按首选站点 → 优先刮削 → 兜底刮削获取字段数据（六类番号首选站点表 + 自动判断路由分组后同套，逻辑不变）；**未勾选时保持首选站点逻辑加入之前的刮削逻辑**（整组优先刮削站并发预取、按「优先刮削 → 兜底刮削」网站排序获取字段）。
+- **实现**：`Config.field_priority_first_sites`（`bool`，出厂默认不勾，存量配置缺键同样按不勾处理）；`file_crawler._call_crawlers` 的 `field_first_set` 计算由「字段优先模式」追加「且勾选该开关」门控——未勾选时首选站点层、预取收窄、`image_fallback_sites` 口径全部回到原路径；`preference.field_first_sites()` 辅助取值。
+- **UI 接线**：`MDCx.ui` / `MDCx.py` 网站偏好行新增 `checkBox_field_priority_first_sites`（与另两个字段优先勾选框同排、同款 24px 高度）；`load_config` 读回勾选态、`save_config` 保存、`result_actions.update_field_priority_try_all_images_state` 仅字段优先模式可勾（速度优先/指定网站禁用）、`premium_gate` 刮削网站控件名单收编（未授权也可改）、`resources/config/default_config.json` 出厂默认。
+- **文档/文案**：软件内使用说明改为「字段优先且勾选开关时…；未勾选时按优先刮削、兜底刮削的网站排序刮削」（`MDCx.py` / `MDCx.ui` 同源）；`docs/Features.md` 首选站点小节改写为开关门控口径；`docs/MEMORY.md` / `docs/Development.md` §10.36 同步。
+- **回归**：`test_priority_fallback_groups.py` 四个首选站行为用例显式勾选开关后原样通过；新增 `test_field_first_switch_off_keeps_priority_group_prefetch`——未勾选时优先组整组预取（AVMOO_JSON 仍被请求）、字段来源按优先组序、兜底站留给下载层补图源；`test_license_buttons.py` 两例授权/未授权联动断言补第三个勾选框。
+
 ### 字段优先模式：六类番号各自先从首选站点取字段，取到即不再请求其他网站
 
 - **需求**：网站偏好为「字段优先」时——有码番号先从 AVBase.net（AVBase_JSON）取字段数据、无码番号先从 AVSOX（AVSOX_JSON）、个摄番号先从 FC2/FC2CMADB（FC2_JSON → FC2CMADB_JSON）、欧美番号先从 ThePornDB（ThepornDB_JSON）、国产传媒先从 Madou.club/Madouqu（Madou.club → Madouqu_JSON）、动漫里番先从 DMM_JSON；首选站点已获取到的字段不再尝试其他网站，首选站点没获取到的字段按该类型「优先刮削、兜底刮削」的网站排序从其他站点获取，字段数据获取到即停止。
