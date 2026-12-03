@@ -1665,6 +1665,41 @@ Edge 的 stdout/stderr 直接丢 `DEVNULL`，报错也不带退出码，用户�
 6. `self.Ui.<控件名>`（controllers 各处）与 `views/ui/` 片段里的 objectName 对应；
    片段里 objectName 是拆分的唯一分组依据，新增控件务必命名。
 
+## 八页面界面与功能逻辑分离（2026-12-03）
+
+八个页面均已按「**界面装配**（视图）→ **控制器胶水**（信号连接与状态编排）→
+**功能逻辑**（core/tools 功能模块）」三层分离，改功能逻辑不碰界面、改界面不碰逻辑：
+
+| 页面 | 界面装配 | 功能逻辑（判定/持久化/网络） | 控制器胶水（controllers/main_window/） |
+| --- | --- | --- | --- |
+| 软件界面 | `views/mdcx_ui/page_main.py` | `core/main_page/`（刮削控制/成功列表/自动刮削/结果树等） | `scrape_control.py` `success_list.py` `auto_scrape.py` `result_tree.py` `result_actions.py` `folder_select.py` |
+| 软件日志 | `views/mdcx_ui/page_log.py` | `core/log_page/` | `logs.py` |
+| 演员管理 | `tools/emby_actor_manager_ui.py` | `core/actor/*` + `tools/emby_actor_manager.py`（批量取数/同步）`emby_actor_worker_threads.py`（六根工作线程）`emby_actor_edit_state.py`（行内编辑状态）`emby_actor_clean_rules.py`（清洗规则）`emby_actor_export.py` `emby_actor_image.py` `emby_actor_info.py` `emby_actor_threads.py`（线程基座） | `actor_db.py` `actor_info.py` + UI 内信号连接 |
+| 信息管理 | `views/mdcx_ui/page_nfo_library.py` | `core/nfo_library/` | `nfo_library.py` `nfo_library_handlers.py` `nfo_lib_layout.py` |
+| 软件设置 | `views/mdcx_ui/page_setting/`（13 分组子模块） | `core/settings.py` 门面 + 各分组功能模块（`scrape_dirs/` `scrape_modes/` `scrape_sites/` `download/` `naming/` `translation/` `subtitle/` `watermark/` `nfo_settings/` `actor/` `network_settings/` `advanced/` 等） | `load_config.py` `save_config.py` `settings_actions.py` |
+| 网络检测 | `views/mdcx_ui/page_net.py` | `core/net_check/` | `net_check.py` |
+| 使用说明 | `views/mdcx_ui/page_about.py` | 纯静态文案，无逻辑 | 无 |
+| 赞助作者 | `views/donate_window.py` | `tools/bill_import.py`（榜单数据读取，窗口内延迟导入） | 无（弹窗自足） |
+
+**本轮收尾（演员管理器残留逻辑下沉）**：`tools/emby_actor_manager_ui.py` 此前还
+留有六根业务工作线程（取数/预览/同步/清洗/详情回写/数据源测试）与行内编辑状态
+函数——业务编排混在界面文件里。现抽至两个独立功能模块，UI 文件只留薄壳 re-export
+（`from mdcx.tools.emby_actor_manager_ui import FetchActorsThread` 等既有导入不变）：
+
+- `tools/emby_actor_worker_threads.py`：`FetchActorsThread` `PreparePreviewThread`
+  `SyncThread` `CleanDataThread` `DetailSyncThread` `ActorSourceTestThread` +
+  `_future_result_or` + `_actor_source_test_execute`——全部继承
+  `emby_actor_threads._CancellableWorkerThread`，线程内只做业务编排（调
+  `emby_actor_manager` / `core.actor` 功能模块），经 Signal 回传界面。
+- `tools/emby_actor_edit_state.py`：`_split_list_text` `_inline_edited_fields`
+  `_mark_inline_edited` `_clear_inline_edited` `_effective_pending`
+  `_pending_info_fields`——纯业务无 Qt，与 `update_person_info` 的「有值才写」
+  口径共置一处。
+
+守护测试：`tests/test_actor_manager_close_threads.py` 与
+`tests/test_actor_detail_sync_thread.py` 的 AST 断言改为指向
+`emby_actor_worker_threads.py`；运行期导入仍走 UI 薄壳路径。
+
 ## 11. 左下角状态区图标规范
 
 实现文件：`mdcx/controllers/main_window/layout_actor.py`。
