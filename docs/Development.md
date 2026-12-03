@@ -1604,6 +1604,7 @@ Edge 的 stdout/stderr 直接丢 `DEVNULL`，报错也不带退出码，用户�
 - **诉求**：网站偏好为字段优先时，六类番号各自先从指定首选站点取字段数据（有码=AVBase、无码=AVSOX、个摄=FC2/FC2CMADB、欧美=ThePornDB、国产传媒=Madou.club/Madouqu、动漫里番=DMM_JSON）；首选站已取到的字段不再请求其他网站，缺失字段按该类型「优先刮削、兜底刮削」的网站排序获取，取到即停。
 - **改动**：`models.TYPE_FIELD_FIRST_SITES` 六组常量（均为对应 `TYPE_PRIORITY_SITES` 子集）；`file_crawler._priority_first` 增加 `first_set` 参数（首选层 → 优先组 → 兜底组）；`_call_crawlers` 字段优先模式（`scrape_like == "info"`）下预取集合收窄到首选站点（+官网路由 primary），字段循环与 RUNTIME 特殊排序同套首选层；`image_fallback_sites` 排除口径改为 `field_first_set or priority_set`（其余优先组站点不再预取后仍留给下载层补图源）。速度优先/指定网站与图片候选排序不动。
 - **回归**：`tests/test_priority_fallback_groups.py` 新增 5 例——`test_field_first_sites_definition_contract_matrix`（常量矩阵 + 优先组子集）、`test_priority_first_puts_field_first_sites_before_priority_group`（个摄排序）、`test_field_first_hit_never_requests_other_sites`（首选站命中后其余优先组/兜底组零请求）、`test_missing_field_first_requests_priority_rest_on_demand`（缺失字段按优先组序按需请求）、`test_field_first_orders_fc2_sites_ahead_of_avsox`（FC2 首选层越过 AVSOX_JSON + RUNTIME 排序）。
+- **自动判断同样套用**（用户 2026-12-03 追加确认）：`classify_auto_scrape_task` 的分组分类返回的就是具体分组类型，字段优先层按 `classification.scraping_type` 查首选站点表，无需为自动判断另设一套；官网路由兜底与级联兜底的分类同样是具体分组。回归 `test_auto_classification_applies_type_field_first_sites`。
 
 ---
 
