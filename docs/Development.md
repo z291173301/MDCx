@@ -1229,10 +1229,10 @@ miru 逐名复验使用 DMM_JSON 与 JavDB_JSON。关闭获取演员名时 702 �
 
 | 界面 | 包 | 模块 |
 | --- | --- | --- |
-| 软件工具页 | `mdcx/core/tool_page/` | `actor_db`、`single_file`、`image_crop`、`cover_backfill`、`symlink`、`movie_move`、`actor_numbers`、`scrape_cache` |
-| 信息管理页 | `mdcx/core/nfo_library/` | `batch`、`save`、`crop` |
+| 软件工具页 | `mdcx/core/tool_page/` | 九个工具各自成模块（多个已包化拆子功能）：`actor_db`（十枚按钮各一模块）、`single_file/`（请求组装 / 发起）、`image_crop/`（源图选择 / 几何 / 落盘）、`cover_backfill/`（解析 / 执行）、`symlink/`（规则 / 建链）、`movie_move/`（冲突 / 扫描 / 搬移）、`actor_numbers/`（选项 / 检查缺失番号 / 查询演员番号）、`scrape_cache/`（统计 / 导出 / 写操作） |
+| 信息管理页 | `mdcx/core/nfo_library/` | `batch/`（修改器 / 批量机制）、`save`、`crop` |
 | 检测网络页 | `mdcx/core/net_check/` | `site_filter`、`selection`、`retry`、`report`、`runner` |
-| 演员管理页 | `mdcx/core/actor/` | `connection`、`fetch`、`sync`、`source_test`、`cache`、`settings_panel` |
+| 演员管理页 | `mdcx/core/actor/` | `connection`、`fetch`、`sync`、`source_test`、`cache`、`settings_panel/`（数据源优先级 / 获取过滤） |
 | 演员管理页·八个获取模式 | `mdcx/core/actor/fetch_modes/` | `missing_info`、`missing_image`、`missing_both`、`missing_all`、`force_info`、`force_overview`、`force_image`、`force_all` |
 | 演员管理页·四个数据工具 | `mdcx/core/actor/data_tools/` | `fetch`、`clean`、`export`、`import_data` |
 
@@ -1252,7 +1252,7 @@ miru 逐名复验使用 DMM_JSON 与 JavDB_JSON。关闭获取演员名时 702 �
   占位简介按缺处理；八个获取模式的下拉项与 `mode_map` **一一对应且同序**。
 
 **顺带修掉的重复**：演员管理页的「设置」窗与「快速设置面板」原本各写一份
-「从 config 填列表 / 从列表写回」，现在统一走 `core/actor/settings_panel.py`。
+「从 config 填列表 / 从列表写回」，现在统一走 `core/actor/settings_panel/`。
 
 **踩坑（写测试时）**：推导式的循环变量别取名 `module`——`ast` 节点有 `.module` 属性，
 pytest 改写断言后报出来的错会指向不明（`module 'xxx' has no attribute 'FETCH_MODES'`）。
