@@ -1665,7 +1665,7 @@ Edge 的 stdout/stderr 直接丢 `DEVNULL`，报错也不带退出码，用户�
 6. `self.Ui.<控件名>`（controllers 各处）与 `views/ui/` 片段里的 objectName 对应；
    片段里 objectName 是拆分的唯一分组依据，新增控件务必命名。
 
-## 八页面界面与功能逻辑分离（2026-12-03）
+## 八页面界面与功能逻辑分离（2026-12-04）
 
 八个页面均已按「**界面装配**（视图）→ **控制器胶水**（信号连接与状态编排）→
 **功能逻辑**（core/tools 功能模块）」三层分离，改功能逻辑不碰界面、改界面不碰逻辑：
@@ -1683,12 +1683,17 @@ Edge 的 stdout/stderr 直接丢 `DEVNULL`，报错也不带退出码，用户�
 
 **本轮收尾（演员管理器残留逻辑下沉）**：`tools/emby_actor_manager_ui.py` 此前还
 留有六根业务工作线程（取数/预览/同步/清洗/详情回写/数据源测试）与行内编辑状态
-函数——业务编排混在界面文件里。现抽至两个独立功能模块，UI 文件只留薄壳 re-export
+函数——业务编排混在界面文件里。现抽至独立功能模块，UI 文件只留薄壳 re-export
 （`from mdcx.tools.emby_actor_manager_ui import FetchActorsThread` 等既有导入不变）：
 
-- `tools/emby_actor_worker_threads.py`：`FetchActorsThread` `PreparePreviewThread`
-  `SyncThread` `CleanDataThread` `DetailSyncThread` `ActorSourceTestThread` +
-  `_future_result_or` + `_actor_source_test_execute`——全部继承
+- `tools/emby_actor_worker_threads/` 包：**每根线程一个模块、彼此零 import**——
+  `fetch_actors.py`（FetchActorsThread 拉取演员名单）、`prepare_preview.py`
+  （PreparePreviewThread 按获取模式并发取头像/简介）、`sync_batch.py`
+  （SyncThread 批量同步）、`clean_data.py`（CleanDataThread 存量清洗）、
+  `detail_sync.py`（DetailSyncThread 详情回写）、`source_test.py`
+  （ActorSourceTestThread + `_actor_source_test_execute` 数据源测试），
+  共享的 `_future_result_or` 单独放 `future_utils.py`；`__init__.py` 聚合门面
+  re-export 全部线程类与工具。全部线程统一继承
   `emby_actor_threads._CancellableWorkerThread`，线程内只做业务编排（调
   `emby_actor_manager` / `core.actor` 功能模块），经 Signal 回传界面。
 - `tools/emby_actor_edit_state.py`：`_split_list_text` `_inline_edited_fields`
@@ -1698,7 +1703,7 @@ Edge 的 stdout/stderr 直接丢 `DEVNULL`，报错也不带退出码，用户�
 
 守护测试：`tests/test_actor_manager_close_threads.py` 与
 `tests/test_actor_detail_sync_thread.py` 的 AST 断言改为指向
-`emby_actor_worker_threads.py`；运行期导入仍走 UI 薄壳路径。
+`emby_actor_worker_threads/` 包内各模块；运行期导入仍走 UI 薄壳路径。
 
 ## 11. 左下角状态区图标规范
 
