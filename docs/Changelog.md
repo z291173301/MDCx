@@ -8,6 +8,18 @@
 
 ## 2026-12-03
 
+### 「下载高清图片」组设置项文案修正与勾选框左对齐
+
+- **文案**：「下载高清图片」组四条设置项文案修正——「启用 Amazon 查找高清封面图」→「启用Amazon查找高清封面图」、「跳过前置 Poster 大小校验」→「跳过前置Poster大小校验」、「官方图源兜底（DMM / MGStage）」→「官方图源兜底（DMM/MGStage）」、「海报超分，实验性」→「海报超分辨率，实验性」；`MDCx.ui` / `MDCx.py` / `Config.amazon_skip_poster_size_precheck.title` / `Config.dmm_fallback_enabled.title` / `docs/Features.md` 同源同步。
+- **布局**：「启用Amazon查找高清封面图」「跳过前置Poster大小校验」两行整体左移，勾选框与「官方图源兜底（DMM/MGStage）」上下对齐（两组布局容器 x 由 86/100 调整为 60，宽度等量补偿，官方图源兜底与海报超分辨率两行位置不变）。
+- **回归**：`test_ui_structure.py` 12 例通过（含 pyuic6 重编译 + ruff format 同步校验）。
+
+### 三枚字段优先勾选框解除档位联动禁用；开关改名回「优先从首选站点刮削」
+
+- **档位联动解除**：删除 `result_actions.update_field_priority_try_all_images_state` 方法及其全部挂接（`init.py` 的 `radioButton_scrape_info.toggled.connect`、`load_config` 调用、`premium_gate.update_scrape_site_lock` 内的 updater 回调）——「尝试下载所有图片」「优先从Amazon、DMM、官方网站下载图片」「优先从首选站点刮削」三枚勾选框与是否选择字段优先**再无 UI 联动**，任何网站偏好档位都可自由勾选/取消，点击保存正常写入配置文件。生效口径不变：只有网站偏好为字段优先且勾选时才参与刮削行为（三枚模块的 `enabled()` 内置档位判定），非字段优先模式一律不生效。
+- **改名**：「优先从首选网站刮削」改回「**优先从首选站点刮削**」——`Config.field_priority_first_sites.title`、迁移提示文案（`_migrate_first_sites_default_enabled`）、`field_priority.first_sites.TITLE`、`MDCx.py` / `MDCx.ui` 勾选框文案与使用说明、`docs/Features.md` / `docs/MEMORY.md` / `docs/Development.md` 同源同步（历史 changelog 条目保留原样）。
+- **回归**：`test_license_buttons.py` 两例断言由「两枚图片勾选框随字段优先单选框禁用」改为「三枚勾选框任何档位始终可勾」；`test_field_priority_modules_switches`（速度优先下 `enabled()` 全 False）钉死「可勾但不生效」口径。
+
 ### 「优先从首选网站刮削」默认勾选 + 旧配置自动升级，三枚字段优先开关拆成独立功能模块
 
 - **改名与默认值**：网站偏好勾选框「优先从首选站点刮削」改名「**优先从首选网站刮削**」（`Config.field_priority_first_sites.title` / `MDCx.py` / `MDCx.ui` 同源），并改为**默认勾选**（`default_config.json` 同步）。
