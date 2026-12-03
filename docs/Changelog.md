@@ -8,6 +8,17 @@
 
 ## 2026-12-03
 
+### 「下载 / 下载高清图片 / 使用本地文件」三组十九枚勾选框拆成独立功能模块
+
+- **模块拆分**：新增 `mdcx/core/download/switches/` 包，把「软件设置-下载」三个分组下的每枚勾选框各拆成一个独立模块，共 19 枚，彼此零 import、互不影响，供用户选择和其他功能调用——
+  - 「下载高清图片」4 枚：`amazon_hd_pic`（启用Amazon查找高清封面图）/ `skip_poster_size_precheck`（跳过前置封面图片大小校验）/ `dmm_fallback`（DMM/MGStage官方图源兜底）/ `poster_super_resolution`（1000像素以下海报超分辨率）；
+  - 「下载」7 枚：`poster` / `thumb` / `fanart` / `extrafanart` / `trailer` / `nfo`（六项均按 `download_files` 成员判定）+ `compress`（压缩下载图片，bool 开关）；
+  - 「使用本地文件」8 枚：`local_poster` / `local_thumb` / `local_fanart` / `local_extrafanart` / `local_trailer` / `local_nfo` / `extrafanart_copy` / `theme_videos`（均按 `keep_files` 成员判定）。
+- **同形 API**：每枚模块统一提供 `SWITCH_FIELD` / `MEMBER_FIELD` + `MEMBER`（列表成员开关）+ `CHECKBOX_NAME`（界面勾选框 objectName）+ `TITLE`（界面文案）+ `switch_on(config=None)`（勾选态）/ `enabled(config=None)`（生效态，`config=None` 读 `manager.config`、传入对象按传入判定，测试桩友好）；「跳过前置封面图片大小校验」的 `enabled` 内联 Amazon 数据源勾选联动（读 `download_hd_pics` 字段，不依赖其他模块）。
+- **收口委托**：`core/download/hd_pics.py` 的 `amazon_skip_poster_size_precheck()` / `dmm_fallback_enabled()` / `poster_super_resolution_enabled()` 改为委托对应开关模块（口径唯一）；`core/super_resolution.py` 的超分护栏改走 `switches.poster_super_resolution.enabled()`，不再直接 `getattr`；`core/download/__init__.py` 与统一门面 `core/settings.py` 文档表补 `switches`。「下载 / 保留 / 删除旧文件」的成对判定机制不动，仍由 `core.download.files`（`ResourcePolicy`）统一处理。
+- **顺带同步**：重编译 `MDCx.py` 同步工作区既有的 `MDCx.ui` 布局与说明文案调整（下载高清图片组行高/位置与 Amazon 说明分行），按测试规范走 pyuic6 + ruff format。
+- **回归**：新增 `tests/core/test_download_switches_modules.py` 24 例——三组开关勾选态/生效态（含 Amazon 联动与配置桩）、成员型枚举映射、`hd_pics` 委托口径一致、19 枚模块零互相 import 契约、统一门面可达；`test_super_resolution.py` / `test_scrape_settings_modules.py` / `test_ui_structure.py` 全量通过。
+
 ### 「下载高清图片」组三条设置项文案微调
 
 - **文案**：「启用 Amazon 查找高清封面」→「启用Amazon查找高清封面图」、「跳过前置Poster大小校验」→「跳过前置封面图片大小校验」（`Config.amazon_skip_poster_size_precheck.title` 同步）、「小尺寸海报图片超分辨率」→「1000像素以下海报超分辨率」；`MDCx.ui` / `MDCx.py` / `docs/Features.md` 同源同步。
