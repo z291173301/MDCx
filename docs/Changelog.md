@@ -8,6 +8,22 @@
 
 ## 2026-12-03
 
+### 图片去重：自实现感知哈希，移除 imagehash/scipy 依赖，并补上 SHA1 精确去重
+
+- **背景（依赖瘦身）**：剧照去重用 `imagehash.phash`，而 imagehash 依赖 scipy。PyInstaller 静态分析会把整个 scipy 及其用不到的子包（stats/optimize/sparse/spatial 等）连同 `scipy.libs` 一起收进产物（scipy 87MB + scipy.libs 20MB），显著推高 onefile 包体积与启动时的解压/杀毒扫描耗时。
+- **自实现感知哈希**：新增 `mdcx/utils/perceptual_hash.py`，纯 numpy 实现同一算法，只依赖既有的 numpy + pillow，不引入新包。输出与 `imagehash.phash` **逐位一致**：611 个用例（随机图/纯色/1×1/RGB/RGBA/真实图片）比对零差异，二维 DCT 相对误差 7.9e-17，常量输入 `array_equal` 为 True。
+  - **实现要点**：DCT-II 走 FFT 路径（镜像延拓 + 实部提取）而非基矩阵相乘。基矩阵写法数学上等价，但纯色等退化输入会残留 ~1e-10 浮点噪声，而 `scipy.fftpack.dct` 对这类输入给出精确 0；噪声会翻转「与中位数比较」的布尔结果，使退化图片的哈希与原实现不一致。FFT 路径与 scipy 走同一套浮点运算顺序。
+- **依赖清理**：`pyproject.toml` / `requirements.txt` / `uv.lock` 移除 imagehash，`.venv` 同步卸载；连带移除 scipy、pywavelets（imagehash 的传递依赖），一体包体积减少约 107MB。
+- **SHA1 精确去重（本次新增）**：新增通用模块 `mdcx/utils/image_dedupe.py`，提供两层口径供剧照去重及其它可能用到去重的功能复用——
+  - **SHA1 层**：文件字节完全相同才判为重复。判据确定、零误判，只读一遍字节流、不解码图像，开销最小。
+  - **phash 层**：内容不同但视觉上是同一张图（同图不同尺寸 / 不同 JPEG 质量）判为重复，判据是汉明距离 ≤ 阈值（默认 2）。
+  - 两层按「先 SHA1 后 phash」串联：SHA1 命中的必然也是感知重复，先剔掉能让 phash 少算一部分哈希。`find_duplicates()` 返回的重复项里 SHA1 命中的排在前面，便于调用方分别提示。
+  - **通用性**：模块只依赖标准库 + 项目内既有的感知哈希实现，不反向依赖任何业务模块，不做删除动作——只把「哪些是重复的」算出来，删不删由调用方决定。
+- **剧照去重接入两层**：`core/image.py::prune_duplicate_extrafanart()` 改用 `find_duplicates()`，字节重复与视觉相似现在都会删；两层计算都在线程里跑（SHA1 需读字节、phash 还要解码 + DCT，均不宜占 UI 线程）。原有重命名为 `fanart1..N.jpg` 保持序号连续的行为不变。
+- **判定以下标为准**：调用方可能把同一路径传进来多次（硬链接、重复收集等），按路径值建集合会把保留项误判成重复——所有判定改走下标，返回的两份列表都保持传入顺序。
+- **删除死代码**：`field_parse.py::contents_duplicate()` 生产代码无调用方（仅测试引用），一并删除；`hash_distance_hex` / `_hamming_hex` 保留（剧照去重要用）。
+- **回归**：新增 `tests/test_image_dedupe.py`（9 个用例，覆盖两层口径各自行为、串联顺序、单层开关、读不到的文件按保留处理、同一路径重复传入、输入顺序保持、剧照去重端到端）。
+
 ### 依赖对齐本机版本 + 版本日期同步
 
 - **本机版本对齐**：`pyproject.toml` / `requirements.txt` 的 `openai` 下限抬到本机 3.15 环境的 `3.62.2`；`uv.lock` 同步更新 openai、playwright（随后随依赖移除一起删除）、filelock、platformdirs、python-discovery、soupsieve、virtualenv 至本机已装版本。
