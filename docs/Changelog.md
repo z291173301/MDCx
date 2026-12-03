@@ -8,6 +8,16 @@
 
 ## 2026-12-03
 
+### 字段优先模式：六类番号各自先从首选站点取字段，取到即不再请求其他网站
+
+- **需求**：网站偏好为「字段优先」时——有码番号先从 AVBase.net（AVBase_JSON）取字段数据、无码番号先从 AVSOX（AVSOX_JSON）、个摄番号先从 FC2/FC2CMADB（FC2_JSON → FC2CMADB_JSON）、欧美番号先从 ThePornDB（ThepornDB_JSON）、国产传媒先从 Madou.club/Madouqu（Madou.club → Madouqu_JSON）、动漫里番先从 DMM_JSON；首选站点已获取到的字段不再尝试其他网站，首选站点没获取到的字段按该类型「优先刮削、兜底刮削」的网站排序从其他站点获取，字段数据获取到即停止。
+- **实现**：`models.TYPE_FIELD_FIRST_SITES` 新增六组首选站点常量（均为对应 `TYPE_PRIORITY_SITES` 优先刮削组的子集；官方网站/国产短剧/自动判断不设首选）；`file_crawler._priority_first` 增加 `first_set` 参数——每字段的站点序强制为「首选站点 → 其余优先组 → 兜底组」（官网优先路由 primary_site 仍视同首选排最前），覆盖用户自定义字段序（个摄组默认序 AVSOX_JSON 在 FC2_JSON 之前，字段优先时首选站点越过它）。
+- **预取收窄**：字段优先模式下并发预取集合由「整个优先组」收窄到「首选站点 + 官网路由站点」，其余优先组站点降级为字段循环按需请求——首选站已给出的字段不会再产生任何网络请求（「字段数据获取到即停止从其他网站获取」落到请求层面）；速度优先 / 指定网站模式不套用首选站点，行为不变。
+- **联动修正**：其余优先组站点不再预取后，`image_fallback_sites` 的排除口径由 `priority_set` 改为 `field_first_set or priority_set`——未请求成功的站点（含其余优先组）仍留给图片下载层在候选全部下载失败时按需补图源，图片候选丰富度不因预取收窄而减少；封面/海报/剧照候选排序、马赛克采信序、RUNTIME 之外的图片特性（Amazon>DMM>官网档位等）均不动。
+- **时长字段**：RUNTIME 的类型特殊排序键插入首选层（primary → 首选站点 → 其余按时长站点序），个摄时长不再先问 AVSOX_JSON。
+- **文案/文档同步**：软件内使用说明「四、网站选择」段落补首选站点行为说明（`MDCx.py` / `MDCx.ui` 两处同源）；`docs/Features.md`「多网站结果合并」下新增「类型首选站点」小节；`docs/Development.md` 新增 §10.36；`docs/MEMORY.md` 追加长期口径条目。
+- **回归**：`tests/test_priority_fallback_groups.py` 新增 5 例——常量矩阵与优先组子集校验、`_priority_first` 首选层排序（个摄 AVSOX_JSON 让位）、首选站命中后其余优先组与兜底组零请求、首选站缺字段按优先组序按需请求、FC2 首选层 + RUNTIME 排序（AVSOX_JSON 未被请求）；原有 26 例中字段优先行为用例（优先组命中不请求兜底、缺字段按需兜底、图片候选优先组在前等）全部原样通过。
+
 ### 文件扫描：修掉「behind the scenes」子串匹配漏扫整个影片目录（88 个番号只找到 87 个）
 
 - **现象**：`K:\CloudMedia\@测试电影` 下明明有 88 个番号，扫描只报「完成！找到 87 个」，补全模式预扫描

@@ -1599,6 +1599,12 @@ Edge 的 stdout/stderr 直接丢 `DEVNULL`，报错也不带退出码，用户�
 - **存量配置**：`migrations._migrate_libredmm_youma_fallback` 补齐旧配置的 `website_youma` 与 `type_field_configs.youma`。判定条件是「名单里仍用着 `LibreDMM_JSON`」——用户把 JSON 版整个删掉即视为不要这一家，网页版也不塞回去；已经有该站则不重复插入（幂等），其余类型名单不动。之所以要迁移：出厂默认只对新建配置生效，存量配置不迁移的话这次改动对老用户等于没做。
 - **回归**：`tests/test_priority_fallback_groups.py::test_libredmm_web_sits_in_youma_fallback_group`（`LibreDMM` 在有码兜底组、不在优先组；`split_type_priority_sites` 把它切进 tail）；`tests/test_config_conversion.py` 三条（迁移补齐、幂等不重复、不动其它类型）；`tests/test_site_source_type_groups.py` 的有码名单补 `LibreDMM`，候选区站点集合补上爬虫层隐藏的 `LibreDMM`（本文件钉的是「勾选显示网页站点」时的全量候选区，隐藏网页版与官网隐藏网页版同样要进候选区）。
 
+### 10.36 字段优先模式的类型首选站点（2026-12-03 用户要求）
+
+- **诉求**：网站偏好为字段优先时，六类番号各自先从指定首选站点取字段数据（有码=AVBase、无码=AVSOX、个摄=FC2/FC2CMADB、欧美=ThePornDB、国产传媒=Madou.club/Madouqu、动漫里番=DMM_JSON）；首选站已取到的字段不再请求其他网站，缺失字段按该类型「优先刮削、兜底刮削」的网站排序获取，取到即停。
+- **改动**：`models.TYPE_FIELD_FIRST_SITES` 六组常量（均为对应 `TYPE_PRIORITY_SITES` 子集）；`file_crawler._priority_first` 增加 `first_set` 参数（首选层 → 优先组 → 兜底组）；`_call_crawlers` 字段优先模式（`scrape_like == "info"`）下预取集合收窄到首选站点（+官网路由 primary），字段循环与 RUNTIME 特殊排序同套首选层；`image_fallback_sites` 排除口径改为 `field_first_set or priority_set`（其余优先组站点不再预取后仍留给下载层补图源）。速度优先/指定网站与图片候选排序不动。
+- **回归**：`tests/test_priority_fallback_groups.py` 新增 5 例——`test_field_first_sites_definition_contract_matrix`（常量矩阵 + 优先组子集）、`test_priority_first_puts_field_first_sites_before_priority_group`（个摄排序）、`test_field_first_hit_never_requests_other_sites`（首选站命中后其余优先组/兜底组零请求）、`test_missing_field_first_requests_priority_rest_on_demand`（缺失字段按优先组序按需请求）、`test_field_first_orders_fc2_sites_ahead_of_avsox`（FC2 首选层越过 AVSOX_JSON + RUNTIME 排序）。
+
 ---
 
 ## 11. 左下角状态区图标规范
