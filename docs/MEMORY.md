@@ -109,6 +109,7 @@ Qt 生命周期 · 崩溃与内存 · UI 排错 · 并发与网络库 · 站点�
 - WinError 123 先实测真实失败串：常因云盘/映射盘文件名超长，出路是降 `folder_name_max` 或先刮本地盘；番号识别第一锚点是日志 `[number]` 行。
 - 「开关组合不生效」先画清每个开关的写入端与读取端。
 - 测试耗时诊断：`--durations=15` → 单测 profile → 打桩计数；两大真凶 = 生产节流真实 sleep、单测偷跑网络。
+- **pytest 临时目录别落在仓库里**（2026-12-03 定规）：pytest 9 的临时根由 `--basetemp` / `PYTEST_DEBUG_TEMPROOT` 决定，**给相对路径时按 cwd 解析**——cwd 就是仓库根，于是会在仓库里建出 `.pytest_tmp*` 目录；而 pytest 只清理 temproot 下的**编号目录**，**显式指定的 basetemp 本身不删**，跑完就一直留着污染 `git status`。本仓库已在 `tests/conftest.py::pytest_configure` 把相对 basetemp 重定向到系统临时目录（`mdcx-pytest*`），`.gitignore` 也加了 `.pytest_tmp*` 兜底。**改法要选在 `pytest_configure` 而不是收尾时删目录**：收尾删除会撞上 xdist——worker 的 basetemp 是 master basetemp 的子目录，master 收尾时删掉它，正在跑的 worker 随即拿不到自己的 tmp_path，**直接把用例跑红**（实测挂 3 个）。
 - 大范围撤回用 `git revert --no-commit <多提交>` 合并成单撤销提交；同域测试文件归一。
 - 打包布局与启动脚本入口假设必须端到点对账（发版前用解压后的真实布局实测一次启动）。
 - cmd/bat 在 chcp 65001 下中文注释会字节错位，注释用 `rem`。
