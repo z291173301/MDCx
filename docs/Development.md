@@ -1229,6 +1229,7 @@ miru 逐名复验使用 DMM_JSON 与 JavDB_JSON。关闭获取演员名时 702 �
 
 | 界面 | 包 | 模块 |
 | --- | --- | --- |
+| 软件界面页 | `mdcx/core/main_page/` | `scrape_stop`（停止确认 / 停止统计文案）、`success_list`（列表解析 / 排序拼串 / 状态栏文案）、`auto_scrape`（定时与启动自动刮削判定 / 循环文案）、`result_text`（删除预览 / 文案截断 / 错误归一 / 批量统计） |
 | 软件工具页 | `mdcx/core/tool_page/` | 九个工具各自成模块（多个已包化拆子功能）：`actor_db`（十枚按钮各一模块）、`single_file/`（请求组装 / 发起）、`image_crop/`（源图选择 / 几何 / 落盘）、`cover_backfill/`（解析 / 执行）、`symlink/`（规则 / 建链）、`movie_move/`（冲突 / 扫描 / 搬移）、`actor_numbers/`（选项 / 检查缺失番号 / 查询演员番号）、`scrape_cache/`（统计 / 导出 / 写操作） |
 | 软件日志页 | `mdcx/core/log_page/` | `colored`（彩色行校验与渲染）、`queue`（队列裁剪 / 批量刷送 / 清屏阈值）、`failed_export`（另存失败列表路径）、`failed_retry`（一键重刮） |
 | 信息管理页 | `mdcx/core/nfo_library/` | `batch/`（修改器 / 批量机制）、`save`、`crop` |
