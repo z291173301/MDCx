@@ -102,6 +102,10 @@ Qt 生命周期 · 崩溃与内存 · UI 排错 · 并发与网络库 · 站点�
 - Emby/Jellyfin 同步：`UpdateItem` 对缺省 `Genres`/`Tags`/`ProviderIds` 空引用，payload 三者恒非 null，日期/年份归一化收口在模型层。**`Taglines` ≠ `Tags`**：UI 的「标签」列一律指 `Taglines`。
 - 持久化快照三必备：原子写（tmp + `os.replace`）、按快照比对才清 dirty、停止/退出路径强制落盘；传 `Flags` 全局列表一律 `list(...)` 快照。
 - 「日志说成功但文件不存在」第一嫌疑 = 写后无回验；模板：replace 后 exists 校验，不过退直写，仍不落则抛错。
+- **起外部浏览器进程一律按进程树收尾**：只 `terminate()` 主进程会留下一整批子进程（实测 Edge 残留 8 个 `msedge.exe`），它们占着 profile 目录句柄导致临时目录删不掉、内存句柄一路堆积。Windows 用 `taskkill /PID <pid> /T /F`，POSIX 用 `start_new_session=True` + 杀进程组；子进程被杀后文件句柄释放有延迟，删临时目录要带重试。
+- **连本机环回地址（127.0.0.1）的请求也要显式绕代理**：`urllib.request` 默认读环境里的 `http_proxy`，会把 `http://127.0.0.1:<port>` 也发给代理，代理连不上环回地址 → 握手超时、误报「浏览器启动失败」，而进程其实已经起来了。须显式挂 `urllib.request.build_opener(urllib.request.ProxyHandler({}))`。同理，**CDP 这类本地调试端口不要从系统代理环境里推导配置**。
+- **多进程协议的「在途计数」按 id 去重，不做加减**：重定向时同一 `requestId` 会发两次 `requestWillBeSent` 而 `loadingFinished` 只发一次，纯加减会永久算多、等空闲永远等不满；命中缓存的请求既发 `requestServedFromCache` 又发 `loadingFinished`，两处都减会算少、提前判空闲。两种错都表现为「每站白等满静默上限」或「快照拿到没加载完的页面」，用 `set` 记 id 才对。
+- **导航期的执行上下文销毁是竞态不是失败**：页面跳转会销毁旧执行上下文，此时 `Runtime.evaluate` 报 "Cannot find context" 属正常，直接抛出会把整站存档判失败；改成继续等。批量任务里单站的这类异常也不该带崩后续站点。
 - WinError 123 先实测真实失败串：常因云盘/映射盘文件名超长，出路是降 `folder_name_max` 或先刮本地盘；番号识别第一锚点是日志 `[number]` 行。
 - 「开关组合不生效」先画清每个开关的写入端与读取端。
 - 测试耗时诊断：`--durations=15` → 单测 profile → 打桩计数；两大真凶 = 生产节流真实 sleep、单测偷跑网络。
