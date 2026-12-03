@@ -1325,8 +1325,59 @@ SHA1 只能抓「字节完全一致」，站点返回的剧照常是同一张图
    必然也是感知重复，先剔掉能让 phash 少算一部分哈希。
 2. **零误判**：判据确定，没有阈值可调。
 
-`mdcx/utils/image_dedupe.py` 因此做成**通用模块**（其它功能要用可直接调），
-只算「哪些是重复的」，不删文件——删不删由调用方决定。
+**3.1 两层拆成两个独立模块（2026-12-03 用户要求）**
+
+初版把两层放在同一个 `utils/image_dedupe.py` 里（`find_duplicates()` 内部串联）。
+用户要求拆开：SHA1 精确去重与 phash 感知去重各写一个模块，剧照去重在调用处按
+「先 SHA1 后 phash」两阶段串联。落地：
+
+- `utils/exact_dedupe.py` —— 精确层：`sha1_of_bytes` / `sha1_of_file` /
+  `exact_digests` / `dedupe_by_sha1`。
+- `utils/perceptual_hash.py` —— 感知层：原有 phash 计算之外补上 `hamming_distance` /
+  `phash_digests` / `dedupe_by_phash`，模块自包含感知哈希的完整能力。
+- `utils/image_dedupe.py` 删除（合并模块不再需要）。
+- `core/image.py::prune_duplicate_extrafanart()` 改成显式两阶段：
+
+```python
+survivors, sha1_duplicates = await asyncio.to_thread(dedupe_by_sha1, files)
+survivors, phash_duplicates = await asyncio.to_thread(dedupe_by_phash, survivors, threshold=threshold)
+```
+
+**3.2 实测收益（这个数字要会读）**
+
+42 张图（其中 24 张字节重复），预热后取 7 次中位数：
+
+| 方案 | 耗时 |
+| --- | --- |
+| 仅 phash（处理全部 42 张） | 22.0ms |
+| 串联（SHA1 → phash，只处理剩余 18 张） | **13.7ms** |
+
+省 37.8%。
+
+**注意第一次测的时候得到了「开销增加 116%」的相反结论**——那是**冷启动噪声**：
+numpy / PIL 的首次初始化被算进了第一次测量里。基准测试必须**先预热再计时**，
+并取多次中位数，别用单次结果下结论。分解测量（42 张图）：
+
+- 仅读字节 + SHA1：0.1ms
+- 读字节 + 解码 + DCT（冷）：53.0ms
+- 读字节 + 解码 + DCT（预热后）：15.0ms
+
+**3.3 踩坑：测试素材不能用随机噪声**
+
+写感知去重的测试时，最初用随机噪声图当素材，断言「同图不同质量判为重复」失败
+（只删了 1 张而非 2 张）。查下去发现**随机噪声对 JPEG 压缩极敏感**：
+
+| 素材 | q95 vs q60 的感知距离 |
+| --- | --- |
+| 随机噪声 | 4（超出阈值 2） |
+| 平滑渐变 | 2（命中） |
+
+而且距离随 quality 参数波动（q75/q60 为 2，q70/q65/q55 为 4）——**「同图不同质量
+必然落在阈值内」本身就不是可靠假设**。修法两条：
+
+1. 素材换成**有视觉结构的图像**（平滑渐变 + 色块），低频特征稳定；
+2. **阈值断言直接用构造的哈希**（`0000000000000000` vs `0000000000000003`），
+   不依赖 JPEG 压缩的偶然距离。
 
 **4. 踩坑：按路径值判定会误伤保留项**
 
