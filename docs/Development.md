@@ -1230,8 +1230,9 @@ miru 逐名复验使用 DMM_JSON 与 JavDB_JSON。关闭获取演员名时 702 �
 | 界面 | 包 | 模块 |
 | --- | --- | --- |
 | 软件工具页 | `mdcx/core/tool_page/` | 九个工具各自成模块（多个已包化拆子功能）：`actor_db`（十枚按钮各一模块）、`single_file/`（请求组装 / 发起）、`image_crop/`（源图选择 / 几何 / 落盘）、`cover_backfill/`（解析 / 执行）、`symlink/`（规则 / 建链）、`movie_move/`（冲突 / 扫描 / 搬移）、`actor_numbers/`（选项 / 检查缺失番号 / 查询演员番号）、`scrape_cache/`（统计 / 导出 / 写操作） |
+| 软件日志页 | `mdcx/core/log_page/` | `colored`（彩色行校验与渲染）、`queue`（队列裁剪 / 批量刷送 / 清屏阈值）、`failed_export`（另存失败列表路径）、`failed_retry`（一键重刮） |
 | 信息管理页 | `mdcx/core/nfo_library/` | `batch/`（修改器 / 批量机制）、`save`、`crop` |
-| 检测网络页 | `mdcx/core/net_check/` | `site_filter`、`selection`、`retry`、`report`、`runner` |
+| 检测网络页 | `mdcx/core/net_check/` | `site_filter`（下拉选项）、`selection`（全选全不选）、`retry`（重试失败项）、`report`（复制结果）、`runner`（开始检测） |
 | 演员管理页 | `mdcx/core/actor/` | `connection`、`fetch`、`sync`、`source_test`、`cache`、`settings_panel/`（数据源优先级 / 获取过滤） |
 | 演员管理页·八个获取模式 | `mdcx/core/actor/fetch_modes/` | `missing_info`、`missing_image`、`missing_both`、`missing_all`、`force_info`、`force_overview`、`force_image`、`force_all` |
 | 演员管理页·四个数据工具 | `mdcx/core/actor/data_tools/` | `fetch`、`clean`、`export`、`import_data` |
