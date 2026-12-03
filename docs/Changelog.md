@@ -8,6 +8,15 @@
 
 ## 2026-12-03
 
+### 「优先从首选网站刮削」默认勾选 + 旧配置自动升级，三枚字段优先开关拆成独立功能模块
+
+- **改名与默认值**：网站偏好勾选框「优先从首选站点刮削」改名「**优先从首选网站刮削**」（`Config.field_priority_first_sites.title` / `MDCx.py` / `MDCx.ui` 同源），并改为**默认勾选**（`default_config.json` 同步）。
+- **旧配置自动升级**：新增迁移 `_migrate_first_sites_default_enabled`（标记键 `first_sites_default_enabled_migrated`，Config 新增同名 bool 字段，出厂配置含该标记）——存量配置（缺键或显式 False）首次加载时一次性升级为 True 并弹迁移提示；之后用户手动取消勾选再保存的 False 不会被再次勾上（幂等判定走标记键）。
+- **勾选框解除档位禁用**：「优先从首选网站刮削」在任何网站偏好档位（字段优先/速度优先/指定网站）都可勾选/取消，点击保存正常写入配置文件（`save_config.get_checkbox` 原样保存）；`result_actions.update_field_priority_try_all_images_state` 的模式联动只剩两枚图片勾选框。三枚开关的**实际生效**口径不变：都只在字段优先模式下参与刮削行为（`field_priority.*.enabled()` 内置档位判定），速度优先/指定网站下勾选了也不生效。
+- **三枚开关拆成独立功能模块**：新增 `core/scrape_sites/field_priority/` 包——`try_all_images.py`（尝试下载所有图片）/ `image_source_priority.py`（优先从Amazon、DMM、官方网站下载图片）/ `first_sites.py`（优先从首选网站刮削），同形 API：`switch_on(config=None)` 勾选态、`enabled(config=None)` 实际生效态（字段优先且勾选）；`first_sites` 另有 `first_site_set(scraping_type, type_site_set, config=None)` 供刮削层直接取首选集合。三模块彼此零 import 互不影响，供用户使用或其他功能调用。消费点接入：`file_crawler`（try_all_images / first_sites）、`core/web.py`（try_all_images / image_source_priority）改走模块 API；`preference.py` 移除三枚开关的重复收口（模块表 `__init__` 聚合三模块，包文档说明分工）。
+- **缓存键修正**：`_crawl_request_signature` 补入 `field_priority_first_sites`——切换该开关后同番号不会命中旧缓存（此前漏加，勾选状态翻转可能复用旧刮削结果）。
+- **回归**：`tests/core/test_scrape_settings_modules.py` 新增 `test_field_priority_modules_switches`（三枚开关勾选态/生效态 + 速度优先不生效）、`test_field_priority_modules_are_independent`（三模块零 import 契约）、`test_field_priority_first_site_set`（交集与空集口径）；`tests/test_config_conversion.py` 新增迁移三例（升级 / 尊重手动取消 / 缺键补齐）；`test_priority_fallback_groups.py` 未勾选用例改为显式置 False（默认值翻转后语义不变）；`test_license_buttons.py` 两例联动断言改为「两枚图片勾选框随档位禁用、首选网站勾选框始终可勾」。
+
 ### 字段优先首选站点改为开关门控：网站偏好新增「优先从首选站点刮削」勾选框
 
 - **需求**：首选站点行为不再随字段优先模式自动生效，改为显式开关——「软件设置 → 刮削网站 → 网站偏好」中「优先从Amazon、DMM、官方网站下载图片」水平右侧新增勾选框**「优先从首选站点刮削」**；勾选后按首选站点 → 优先刮削 → 兜底刮削获取字段数据（六类番号首选站点表 + 自动判断路由分组后同套，逻辑不变）；**未勾选时保持首选站点逻辑加入之前的刮削逻辑**（整组优先刮削站并发预取、按「优先刮削 → 兜底刮削」网站排序获取字段）。
