@@ -289,21 +289,21 @@ MVC 分层：UI → 控制器 → 核心业务 → 爬虫框架 → 基础设施
 | | `core/naming/mosaic_style/` | 马赛克命名规则（包：样式字符 / 追加开关 / 版本识别三个子功能模块） |
 | | `core/naming/moword.py` | 版本命名字符是否追加与拼接（原有模块） |
 | | `core/naming/episode/` | 分集命名规则（包：分集识别 / 分集格式化两个子功能模块） |
-| | `core/naming/media_names.py` | 图片命名规则、预告片命名规则 |
-| | `core/naming/quality.py` | 画质命名规则（清晰度名称、来源、写入开关） |
+| | `core/naming/media_names/` | 图片 / 预告片命名规则（包：图片命名 / 预告片命名两个子功能模块） |
+| | `core/naming/quality/` | 画质命名规则（包：清晰度名称 / 清晰度来源 / 写入开关三个子功能模块） |
 | 翻译 | `core/translation/engines.py` | 翻译引擎各方式（含 LLM）的凭据检查与降级选择 |
 | | `core/translation/{title,outline,actor,tag,series,studio,publisher,director}.py` | 各字段的翻译 |
 | | `core/translation/mapping.py` | 本地映射表翻译的共用底座 |
 | 字幕 | `core/subtitle/cnword.py` | 中文字幕字符规则（判断字符、命名字符、写入开关） |
 | | `core/subtitle/attach.py` | 添加外挂字幕（字幕包查找、复制、`.chs` 同步） |
-| 水印 | `core/watermark.py` | 水印设置（打哪些）+ 位置规则（不固定 / 固定一个 / 固定不同） |
-| NFO | `core/nfo_settings.py` | 写入字段开关、标签模板、合并策略、简介格式 |
-| 演员 | `core/actor/settings.py` | Emby/Jellyfin 设置（服务器、功能开关、数据源优先级） |
+| 水印 | `core/watermark/` | 水印（包：水印设置 / 打哪些水印 / 位置规则 / 图标资源四个子功能模块） |
+| NFO | `core/nfo_settings/` | NFO（包：写入字段 / 标签 / 合并策略 / 简介格式 / 是否写五个子功能模块） |
+| 演员 | `core/actor/settings/` | Emby/Jellyfin 设置（包：服务器 / 功能开关 / 数据源 / 演员库 / Kodi 头像五个子功能模块） |
 | | `core/actor/complete.py` | 补全演员信息 / 补全演员头像 / 补全 Kodi 头像 / 刮削后自动补全 |
-| Cookie | `core/cookie_check.py` | 各站 Cookie 检查（JavDB / JavBus / FC2 / FC2CMADB / AVEntertainments）+ JavDB_APP 登录与 Token |
-| 网络 | `core/network_settings.py` | 网络设置（代理 / CF 绕过 / 超时重试）+ 配置生效 |
-| | `core/token_check.py` | API Token（ThePornDB / TMDB） |
-| | `core/site_settings.py` | 网站设置（类型站点名单、禁用名单、字段优先级、自定义网址） |
+| Cookie | `core/cookie_check/` | Cookie（包：公共类型 / 会话清理 / JavDB / JavBus / FC2 / FC2CMADB / AVE / JavDB_APP 八个子功能模块） |
+| 网络 | `core/network_settings/` | 网络设置（包：代理 / Cloudflare 绕过 / 请求参数 / 生效动作四个子功能模块） |
+| | `core/token_check/` | API Token（包：ThePornDB / TMDB 两个子功能模块） |
+| | `core/site_settings/` | 网站设置（包：类型名单 / 自定义网址 / 字段优先级 / 落盘四个子功能模块） |
 | 高级 | `core/advanced/features.py` | 高级功能（任务与刮削节奏、任务模式、移动文件策略、时长补全/校验、入口与站点显隐、界面外观） |
 | | `core/advanced/debug_mode.py` | 调试模式（显示刮削过程信息 / 显示字段来源信息 / 显示字段内容信息） |
 | | `core/advanced/log_persistence.py` | 保存日志（日志是否落盘 + 写盘动作） |
