@@ -283,12 +283,12 @@ MVC 分层：UI → 控制器 → 核心业务 → 爬虫框架 → 基础设施
 | | `core/download/hd_pics.py` | 下载高清图片（Amazon 源 + 大图预检 / DMM 兜底 / 封面超分） |
 | | `core/download/stills.py` | 显示剧照、创建剧照副本 |
 | | `core/download/theme_video.py` | 创建主题视频（预告片目录约定） |
-| 命名 | `core/naming/video.py` | 视频命名规则（目录名 / 文件名 / NFO 标题模板、防屏蔽字符） |
-| | `core/naming/field_rules.py` | 字段命名规则（字段改写、无演员占位、发行日期格式、后缀顺序） |
-| | `core/naming/length.py` | 长度命名规则（目录名 / 文件名 / 演员名长度上限） |
-| | `core/naming/mosaic_style.py` | 马赛克命名规则（破解 / 流出 / 无码 / 有码的识别与样式串） |
+| 命名 | `core/naming/video/` | 视频命名规则（包：目录名 / 文件名 / 标题 / 排序标题模板、防屏蔽字符五个子功能模块） |
+| | `core/naming/field_rules/` | 字段命名规则（包：字段改写 / 无演员占位 / 发行日期格式 / 后缀顺序四个子功能模块） |
+| | `core/naming/length/` | 长度命名规则（包：目录名长度 / 文件名长度 / 演员名截断三个子功能模块） |
+| | `core/naming/mosaic_style/` | 马赛克命名规则（包：样式字符 / 追加开关 / 版本识别三个子功能模块） |
 | | `core/naming/moword.py` | 版本命名字符是否追加与拼接（原有模块） |
-| | `core/naming/episode.py` | 分集命名规则（分集识别与格式化） |
+| | `core/naming/episode/` | 分集命名规则（包：分集识别 / 分集格式化两个子功能模块） |
 | | `core/naming/media_names.py` | 图片命名规则、预告片命名规则 |
 | | `core/naming/quality.py` | 画质命名规则（清晰度名称、来源、写入开关） |
 | 翻译 | `core/translation/engines.py` | 翻译引擎各方式（含 LLM）的凭据检查与降级选择 |
