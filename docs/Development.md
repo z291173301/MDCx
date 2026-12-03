@@ -510,7 +510,7 @@ pyyaml>=6.0.4
 - CI 分工：Linux 跑 ruff/mypy/完整离线测试/数据库检查/线程安全检查；Windows（`windows-2025`）跑同一组离线 pytest + PyInstaller 冒烟构建；Release 在 macOS/Windows/Ubuntu 分别构建 DMG/EXE/Linux 单文件。
 - `CI Pipeline.yaml` **只监听 `pull_request`（目标 main），不监听 push** → 直推 main 无 CI 门禁，改为两道：提交前 `uv run quick-check`，推送前 `uv run check --skip-hook-install`（守卫 `tests/test_ci_workflow_triggers.py`）。
 - 主要测试文件：
-  - `tests/test_ui_structure.py`：groupBox 不重叠、无负间距、objectName 唯一、`MDCx.py` 与 `.ui` 同步（pyuic6 重编译 + ruff format 后与仓库版逐字节比对）。
+  - `tests/test_ui_structure.py`：groupBox 不重叠、无负间距、objectName 唯一、界面文件构建流水线同步（跑 `scripts/build_ui.py all` 后 git 工作区无变化）。
   - `tests/test_actor_clean.py`、`tests/test_check_actor_db.py`（jp 重复/tmdbid 重复/url 错配/孤儿 hyperlink）。
   - `tests/test_actor_db_button_consistency.py`：`_ACTOR_DB_IDLE_TEXT_MAP` ↔ `.ui` 控件 ↔ `MyMainWindow` 顶层 pyqtSignal ↔ `actor_db_finished` 四层一致。
   - `tests/test_window_state_matrix.py`：窗口状态矩阵、滚动条厚度、统计栏/NFO 各处对齐。
@@ -1611,6 +1611,59 @@ Edge 的 stdout/stderr 直接丢 `DEVNULL`，报错也不带退出码，用户�
 - **三枚开关拆成独立功能模块**（用户 2026-12-03 追加）：「尝试下载所有图片 / 优先从Amazon、DMM、官方网站下载图片 / 优先从首选站点刮削」各自拆成 `core/scrape_sites/field_priority/` 包下的独立模块（`try_all_images` / `image_source_priority` / `first_sites`），同形 API：`switch_on(config=None)` 勾选态、`enabled(config=None)` 实际生效态（字段优先且勾选），`first_sites` 另有 `first_site_set(scraping_type, type_site_set, config=None)` 供 `file_crawler` 直接取首选集合。三模块彼此零 import 互不影响（契约测试 `test_field_priority_modules_are_independent`）；消费点 `file_crawler`（try_all_images / first_sites）与 `core/web.py`（try_all_images / image_source_priority）已改走模块 API，`preference.py` 不再收口三枚开关；`_crawl_request_signature` 缓存键补入 `field_priority_first_sites`（切换勾选不会命中旧缓存）。回归 `tests/core/test_scrape_settings_modules.py` 的三例模块测试与 `test_config_conversion.py` 的三例迁移测试。
 
 ---
+
+## 界面文件拆分（2026-12-03）
+
+「软件界面」曾集中在一个 3 万行的 `MDCx.ui` 与一个 1.6 万行的编译产物 `MDCx.py`
+里，管理麻烦。现按页面拆成多个模块/文件，彼此独立、互不影响：
+
+**源片段（人工编辑的对象）**——`mdcx/views/ui/`：
+
+| 片段 | 对应页面 |
+| --- | --- |
+| `common.ui` | 主窗口框架 + 左侧导航 + `stackedWidget` 壳 |
+| `page_main.ui` | 软件界面 |
+| `page_log.ui` | 软件日志 |
+| `page_net.ui` | 网络检测 |
+| `page_tool.ui` | 软件工具 |
+| `page_setting.ui` + `setting_tabs/*.ui` | 软件设置外壳 + 十三个分组（刮削目录 / 刮削模式 / 刮削网站 / 下载 / 命名 / 翻译 / 字幕 / 水印 / NFO / 演员 / Cookie / 网络 / 高级，各一个片段） |
+| `page_about.ui` | 使用说明 |
+| `page_nfo_library.ui` | 信息管理 |
+| `manifest.json` | 页/tab 顺序与「控件名 → 所属片段」映射 |
+
+演员管理与赞助作者不在 `MDCx.ui` 里：演员管理器是独立窗口（`tools/emby_actor_manager_ui.py`），
+赞助窗是 `views/donate_window.py`，二者各自独立文件。
+
+**构建产物（脚本生成，禁止手工编辑）**：
+
+- `mdcx/views/MDCx.ui`：由片段合并的完整设计视图（语义与拆分前一致，Qt Designer
+  可直接打开，既有测试直接用它）。
+- `mdcx/views/MDCx.py`：兼容门面（re-export `Ui_MDCx` 与 CustomClass 定制控件），
+  `from mdcx.views.MDCx import Ui_MDCx` 的既有引用不变。
+- `mdcx/views/mdcx_ui/`：编译产物按页面拆成的 Python 包——`window.py`（`Ui_MDCx`
+  编排：common → 七页 → post 跨片段语句 → 尾部编排）、`common.py`、`page_*.py`
+  （七页）、`post.py`（跨片段语句）、`page_setting/__init__.py` + 十三个分组子模块
+  （`page_setting/naming.py` 等）。控件属性全部挂载在同一个 `Ui_MDCx` 实例上，
+  `self.Ui.<控件名>` 的既有引用方式不变。
+
+**构建流水线**：`python scripts/build_ui.py all`——
+
+1. `merge-ui`：片段合并出 `MDCx.ui`（语义等价校验：逐控件 class/name/属性全文/子序）；
+2. `pyuic6` 编译 → `scripts/fix_qt_enums.py` 枚举迁移 → `ruff format`；
+3. `split-py`：按 manifest 把 setupUi/retranslateUi 的每条语句归到所属片段模块
+   （无 self 引用的局部变量块跟随下一使用语句；跨片段语句进 post）。
+
+**编辑规约（新增/修改界面一律照此）**：
+
+1. 改界面先改 `views/ui/` 里对应页面的 .ui 片段；
+2. 跑 `python scripts/build_ui.py all` 重新生成 MDCx.ui、MDCx.py 与 mdcx_ui 包；
+3. **禁止手工编辑** `MDCx.py` / `mdcx_ui/` 的任何生成文件——一切改动先改片段再跑流水线；
+4. 新增页面/分组：在 `scripts/build_ui.py` 的 `PAGE_ORDER` / `SETTING_TAB_FILES` 登记
+   片段与模块，新增对应 .ui 片段与 mdcx_ui 子模块，再跑流水线；
+5. 流水线同步由 `tests/test_ui_structure.py` 的 `generated-source-sync` 用例守护：
+   跑 `all` 后 git 工作区必须无变化。
+6. `self.Ui.<控件名>`（controllers 各处）与 `views/ui/` 片段里的 objectName 对应；
+   片段里 objectName 是拆分的唯一分组依据，新增控件务必命名。
 
 ## 11. 左下角状态区图标规范
 
