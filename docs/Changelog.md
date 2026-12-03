@@ -8,6 +8,42 @@
 
 ## 2026-12-03
 
+### 演员库维护：十枚功能按钮各自拆成独立功能模块，彼此零 import 互不影响
+
+- **背景**：「软件工具 → 演员库维护」的十枚功能按钮（补全演员中文姓名 / 补全LibreDMM链接 /
+  打开演员数据表格 / 删除所有男性演员 / Minnano-AV补全 / 校验TMDB ID字段 / 检查用户演员数据 /
+  更新TMDB ID字段 / 补全别名 / JavDB演员中文名）此前共用一个单文件门面
+  `core/tool_page/actor_db.py` + 控制器侧的跑批模式分发表（`_run_actor_db_tool` 的
+  button_map/busy_text 两张字典），任何一枚按钮改参数都要动共享分发器。
+- **拆分**：core 层升级为包 `mdcx/core/tool_page/actor_db/`，每枚按钮一个独立模块：
+  - `translate` / `link` / `sync_aliases` / `fill_minnano` / `fill_zh_javdb`：五枚跑批按钮，
+    各自提供 `run()` 协程；按钮专属的界面参数组装收进各自模块——别名来源下拉文案→内部值映射
+    与「全量并入/仅补缺 + 起始行/限量」日志文案进 `sync_aliases.SyncAliasParams`、
+    分片提示与开始日志进 `fill_zh_javdb.slice_hint/start_log`。
+  - `open_db`：系统默认程序打开 xlsx（存在性检查 + 后台线程打开 + 成败日志）。
+  - `clean_male`（TMDB gender 校验剔男优）/ `verify_tmdbid`（404 失效 id 清除）：存量清洗入口。
+  - `check_db`：异常检查 + 自动修复入口；弹窗渲染口径（分类展示名 / 可自动修分类 /
+    需人工分类 / 修复项展示名）从控制器字典收口为模块常量。
+  - `update_nfo`：nfo id 回填；目录文本校验与统一报错文案收进 `resolve_dir`。
+  - `common` 为公共底座：演员库路径、别名来源文案↔值互转、跑批模式注册表、
+    统一「库不存在」提示文案；十枚按钮模块**彼此零 import**，唯一共用底座就是它。
+  - 门面 `__init__` 聚合按钮模块清单并保留旧名兼容（`run_actor_db_tool` 改为按模式名
+    分发到对应按钮模块，仅作过渡入口）。
+- **控制器瘦身**：`tool_handlers.py` 与 `actor_db.py` mixin 删掉模式分发表与四个中间
+  runner 方法（`_run_actor_db_tool` / `_run_actor_db_clean_male` / `_run_actor_db_verify_tmdbid`
+  / `_run_actor_db_update_nfo`），每枚按钮槽直接调用自己的模块；检查结果弹窗 / 自动修复
+  弹窗等 Qt 胶水留在 controllers，渲染口径一律取自 `check_db` 常量。文案逐字未变。
+- **顺手修掉 Minnano 按钮大小写漂移**：`_ACTOR_DB_IDLE_TEXT_MAP` / `_ACTOR_DB_SCRAPE_MANAGED`
+  原用全小写键 `actor_db_fill_minnano`，而 Ui objectName 是 `pushButton_actor_db_fill_Minnano`
+  （`getattr` 大小写敏感）——该按钮的防重入与任务完成后的文案恢复/启用恢复一直没生效；
+  统一为 `actor_db_fill_Minnano`，`test_actor_db_button_consistency.py` 的键提取正则相应放宽。
+- **回归**：新增 `tests/core/test_actor_db_button_modules.py` 14 例：十模块齐备、彼此零 import、
+  不引 Qt、docstring 齐备、BTN_ATTR 与 `_ACTOR_DB_IDLE_TEXT_MAP` 一一对齐（含 Minnano 大小写）、
+  NAME 与按钮文案一致、别名参数组装 / JavDB 分片日志 / nfo 目录校验 / check_db 常量、
+  兼容名导出与 `run_actor_db_tool` 分发；`test_tool_page_modules.py` 的文件级断言改为
+  单文件模块集合（`actor_db` 转由新文件覆盖包结构），反向验证有效。
+- **门禁**：ruff format/check、mypy（mdcx 489 文件）全部通过；全量离线 pytest 串行并行均零失败。
+
 ### 保存HTML：修掉「Edge 启动失败（进程已退出）」误报，并把残留的无头 Edge 收干净
 
 - **现象**：点「保存HTML」整批失败，每站都报 `❌ xxx 浏览器存档失败：RuntimeError: Edge 启动失败（进程已退出）`。
