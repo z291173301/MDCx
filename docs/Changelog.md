@@ -8,6 +8,27 @@
 
 ## 2026-12-03
 
+### 文件扫描：修掉「behind the scenes」子串匹配漏扫整个影片目录（88 个番号只找到 87 个）
+
+- **现象**：`K:\CloudMedia\@测试电影` 下明明有 88 个番号，扫描只报「完成！找到 87 个」，补全模式预扫描
+  却能索引到全部 88 个视频/STRM——两个扫描口径差 1 个文件。
+- **根因**：`base/file.py` 的 `movie_lists()` 遍历目录时按**子串**跳过目录名含
+  `behind the scenes` 的目录（本意是跳过 MDCx 生成的剧照附加目录，`base/video.py` 会把
+  extrafanart 的视频副本复制进固定全小写的 `behind the scenes` 目录，避免重复刮削）。
+  用户自建的真实影片目录 `2011-02-23 - Awesome Threesome - behind the scenes` 也命中了该
+  子串，整个目录连同正片 `X-Art 2011-02-23 bts threesome.strm` 被一起跳过——不多不少正好少 1 个。
+- **修复**：过滤条件由子串匹配 `d` 改为整名精确匹配 `d.strip() == "behind the scenes"`：
+  生成的剧照附加目录（固定全小写整名）依旧跳过，用户自建的
+  「xxx - behind the scenes」「Behind The Scenes」等目录及其中的正片正常扫描。
+- **顺手澄清**：补全模式预扫描里「88 个视频/STRM、87 个番号」不是 bug——
+  `X-Art 2011-02-23 Sex with a Supermodel` 与 `X-Art 2011-02-23 bts threesome` 同日期，
+  X-Art 按日期提取番号，二者番号同为 `X-art.11.02.23`，属命名规则的自然结果。
+- **回归**：新增 `test_movie_lists_only_skips_generated_behind_the_scenes_folder`
+  （`tests/test_review_regressions.py`）：生成的全小写整名目录被跳过、
+  短语结尾目录与大写「Behind The Scenes」目录里的真影片均被扫到。
+- **实测**：用真实库 `K:\CloudMedia\@测试电影` 模拟新旧规则对比：旧规则 87 个、新规则 88 个，
+  补回的正是 `X-Art 2011-02-23 bts threesome.strm`。
+
 ### 演员库维护：十枚功能按钮各自拆成独立功能模块，彼此零 import 互不影响
 
 - **背景**：「软件工具 → 演员库维护」的十枚功能按钮（补全演员中文姓名 / 补全LibreDMM链接 /
