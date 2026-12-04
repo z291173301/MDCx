@@ -8,6 +8,14 @@
 
 ## 2026-12-04
 
+### 功能：演员库维护新增「一键运行演员维护」——十枚维护按钮按依赖链一键编排
+
+- **需求**：在「JavDB演员曾用名」正下方新增「一键运行演员维护」按钮，点击后依次运行除「打开演员名数据表」（纯打开文件）与自身之外的十枚功能按钮。执行顺序由功能依赖链确定（用户确认）：①检查用户演员数据（体检+自动修复，数据卫生先行）→②校验TMDB ID字段（清失效 id，是补中文名/删男优/更新NFO 的前置）→③删除所有男性演员（按已校验 id 瘦身）→④补全演员中文姓名（TMDB）→⑤JavDB演员中文名（兜底）→⑥JavDB演员曾用名（第一轮吃④⑤中文名红利，且只补缺别名必须先于⑦⑧）→⑦Minnano-AV补全→⑧补全别名（按界面所选来源兜底）→⑨补全LibreDMM链接（独立）→⑩更新TMDB ID字段（最新 id 回写 NFO 收尾）。
+- **编排器**：新增 `core/tool_page/actor_db/run_all.py`（`BTN_ATTR=actor_db_run_all`，无 MODE 不进跑批分发表）。`RUN_ALL_STEPS` 十步常量即依赖逻辑；步骤间检查停止标志（「停止当前维护任务」中止剩余步骤并日志提示）、单步异常记日志继续下一步不断链；check/auto_fix 同步重 IO 走 `asyncio.to_thread`，一键模式下**日志汇报不弹窗**（弹窗会阻塞流程，详情仍可单独点「检查用户演员数据」查看）；更新NFO 目录无效时日志跳过该步不中断；补全别名来源/全量并入跟随界面下拉与复选框（编排器入口对来源标签防御性归一），各步全量跑（忽略分片框）。
+- **界面/接线**：按钮位于 (480,148)（行4 右列，曾用名正下方，功能按钮 11→12 枚）；layout_actor 设计字典与最大化分支同步；`CustomClass._MANUAL_WIDGET_NAMES` 登记；一键运行期间 `SUB_BUTTON_ATTRS` 十枚子按钮禁用防并发，完成后由 `_on_actor_db_finished` 对 `actor_db_run_all` 特判统一恢复（该特判同时兼容空 task_id 全量恢复分支）；mixin/信号/IDLE_MAP/SCRAPE_MANAGED/init 连接/主刮削禁用全链接入；manifest 登记后 `build_ui.py all` 重新生成 mdcx_ui。按钮模块「零 import」硬规矩新增唯一例外：run_all 编排器天然引用全部兄弟模块，包 docstring 与测试同步豁免。
+- **顺带修复既有 bug**：`common.database_path()` 相对导入误写三级 `...`（落到不存在的 `mdcx.core.config`，函数一调用即 ModuleNotFoundError，「检查用户演员数据」按钮实际不可用），修正为四级 `....`。
+- **验证**：`test_actor_db_button_modules` 同步十二枚断言（run_all 豁免零 import 检查）并新增 `test_run_all_orchestration_order`（十步顺序=依赖逻辑、子按钮清单一一对应）；`test_actor_db_button_gap` 断言表加新按钮 (480,148)；离线桩端到端 8 项全过（十步顺序与参数透传 / NFO 目录为空跳过第10步不断链 / 检查步日志汇报 / 单步异常继续 / 停止标志中止剩余步骤）；布局回归 14 项 + 功能模块回归 46 项全过。
+
 ### 功能：演员库维护新增「JavDB演员曾用名」按钮——JavDB 两轮补抓别名/曾用名写入别名列
 
 - **需求**：在「JavDB演员中文名」正下方新增「JavDB演员曾用名」按钮：利用 JavDB_JSON 刮削器、JavDB 网页版刮削器，读取高级-配置目录下的 `userdata/actor_database.xlsx`，优先按「中文名」列的中文名搜演员别名/曾用名，搜不到的暂时跳过该演员；第一轮所有任务完成后，再按「日文原名」列的日文原名补抓，结果写入「别名」列。
