@@ -8,6 +8,31 @@
 
 ## 2026-12-04
 
+### 文案：一键维护第 1 步完成行去补充说明、需人工处理行括号改逗号
+
+- **文案**：①`run_all` 步骤完成行只展示步骤主体名——display 里「：」后的补充说明省去，第 1 步「✅ [一键维护 1/10] 完成：检查用户演员数据：体检+自动修复」→「…完成：检查用户演员数据」（开始/停止/异常行仍用完整 display）；②「⚠️ 需人工处理 N 项（口径同「检查用户演员数据」弹窗）」→「…项，口径同「检查用户演员数据」弹窗」。
+- **验证**：定向 pytest 64 例全过（test_actor_db_button_modules / test_actor_db_tool / test_actor_db_check_fix）；完成行截断离线实证「检查用户演员数据」；ruff format/check、mypy 通过。
+
+### 文案：一键维护检查结果行去掉「/」两侧空格
+
+- **文案**：`run_all._run_check_step`「🔍 检查结果：N 项错误 / M 项警告」→「🔍 检查结果：N项错误/M项警告」。
+- **验证**：tests 无该文案断言；ruff format/check、mypy 通过。
+
+### 文案：演员数据库初始化成功日志「(路径: …)」改「，路径: …」
+
+- **文案**：`resources.py` 演员数据库初始化成功日志「已加载 N 条记录 (路径: …)」→「已加载 N 条记录，路径: …」，括号补注改为逗号引出。
+- **验证**：tests 无该文案断言；ruff format/check、mypy 通过。
+
+### 文案：校验tmdbid/剔除男演员开始日志改「共 C 个并发校验 N 个 TMDB ID 字段」、校验完成行逗号全角化
+
+- **文案**：①「[校验tmdbid]/[剔除男演员] 开始校验 N 个 tmdbid (并发 C)」→「共 C 个并发校验 N 个 TMDB ID 字段」（并发数前置、口径对齐按钮文案「校验TMDB ID字段」）；②「[校验tmdbid] 完成: 校验 …, 失效清除 …, 有效 …, 失败 …」分隔逗号半角→全角，与停止行既有全角口径一致。
+- **验证**：演员库相关定向 pytest 78 例全过（test_actor_db_tool / test_actor_db_filter_male / test_check_actor_db / test_clean_actor_db_non_actors / test_actor_db_button_modules）；ruff format/check、mypy 通过。
+
+### 文案：一键运行演员维护开始日志前加空行、第一步展示名括号说明改冒号
+
+- **文案**：①「一键运行演员维护」开始日志首行前加一个前导空行，与自检/上一段日志隔开，标题更醒目（`run_all.start_log` join 列表首项加空串）；②步骤展示名「检查用户演员数据（体检+自动修复）」→「检查用户演员数据：体检+自动修复」（`RUN_ALL_STEPS[0][1]`，日志步骤清单同步）。
+- **验证**：`test_actor_db_button_modules.py` 17 例全过（编排顺序断言只查模块名，不受展示名影响）；`start_log` 离线打印实证前导空行与新文案；ruff format/check、mypy 通过。
+
 ### 番号提取：@刮削归档 全库验证——修掉自录视频编造番号、FansDB 括号命名、-U 版本标记拆键三处缺陷
 
 - **验证口径**：`K:\CloudMedia\@刮削归档`（223858 文件 / 15373 部 STRM，按用户口径排除 国产直播 / 明星换脸 / 网红视频 / 写真归档 四目录）与 `K:\CloudMedia\@欧美系列`（35618 文件 / 5115 部 STRM）复跑归属索引 + 全库番号形态审计；并用 git HEAD 旧版 number_parser 双版本并排对账，逐条核对全部番号变化。
