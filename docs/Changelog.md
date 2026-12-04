@@ -80,6 +80,16 @@
 - **文档**：`docs/Development.md`「界面文件拆分」与 `docs/MEMORY.md` 对应定规更新为新流程（片段 → 临时合并 → 编译 → 拆包），`.gitignore` 补登记两个构建临时文件。
 - **兼容性**：`tests/test_ui_structure.py` 的 `generated-source-sync` 守护用例口径不变（跑 `all` 后 git 工作区无变化），删除失去意义的 pyuic6 编译对比用例工具；流水线同步状态由幂等验证确认，提交后守护用例恢复通过。
 
+### 重构：软件工具页九个功能组拆分为独立 UI 片段与界面装配子模块
+
+- **UI 拆分**：`views/ui/page_tool.ui` 保留外壳（page_tool 页 + CustomScrollArea 滚动区 + 空滚动容器），九个功能组各拆为独立片段 `views/ui/tool_groups/`——`scrape_single`（单文件刮削）/ `poster_cut`（裁剪图片）/ `actor_numbers`（查询演员番号）/ `missing_numbers`（检查缺失番号）/ `movie_move`（移动视频字幕）/ `symlink`（软链接助手）/ `actor_db`（演员库维护）/ `cover_backfill`（补全封面图）/ `scrape_cache`（刮削缓存管理），语义名与 `core/tool_page/` 的功能包一一对应；`build_ui.py` 新增 `TOOL_GROUP_FILES` 登记并在 merge 时按原序挂回滚动容器（照 page_setting 十三 tab 先例）。
+- **PY 拆分**：`mdcx_ui/page_tool.py` 单模块（802 行）拆为 `page_tool/` 包——`__init__.py` 外壳装配（滚动区自身语句 + 九子模块调用链，自足补提升控件 CustomScrollArea 导入）+ 九个分组子模块（`page_tool/scrape_single.py` 等），split-py 按 manifest 归属把每条语句归到所属分组模块。
+- **两处拆分时序坑（split-py 规则补强）**：
+  1. 控件创建语句（`self.X = QtWidgets.Y(parent=self.Z)`）归属改为被创建控件 X 自身的片段——parent 容器归外壳片段（滚动容器归 page_tool、功能组归 tool_*），原按全部 refs 归桶会把九个 groupBox 创建语句跨桶进 post，子模块 setup 先于控件创建引用它导致运行时序错误；
+  2. `setWidget` 收尾语句从外壳段挪到九子模块调用链之后——CustomScrollArea 在 setWidget 时刻按容器当时子控件登记宽幅设计几何（`_register_design_geometry`），拆分后外壳语句先于组执行会让登记空表、宽幅拉伸永久失效（九组宽度停在设计值 701 不随窗口拉伸、工具页右缘对齐回归失败）。
+- **逻辑层核验**：九个功能的业务逻辑已在 `core/tool_page/` 九个功能包三层分离（单文件刮削 `single_file/`、裁剪图片 `image_crop/`、查询演员番号与检查缺失番号共用 `actor_numbers/`、移动视频字幕 `movie_move/`、软链接助手 `symlink/`、演员库维护 `actor_db/`、补全封面图 `cover_backfill/`、刮削缓存管理 `scrape_cache/`），本轮核验各功能包之间零互相 import、界面装配层（`mdcx_ui/page_tool/`）与功能层零 import（`test_tool_import_boundaries` 守护通过），控制器胶水仅信号连接与状态编排。
+- **完整性验证**：拆包前后 setup/retranslate 语句集合 AST 级逐条一致（792 条控件语句零缺失零多出；结构性差异仅九条子模块装配调用链与各子模块自足的 `_translate` 定义），28 个片段模块写入、setup 语句总数 11919 与拆分前一致、流水线幂等；工具页右缘对齐（两窗宽与设置页齐平）、启动冒烟、演员库/补图/缓存管理/单文件刮削等 60+ 用例全部通过。
+
 ## 2026-12-03
 
 ### 「下载 / 下载高清图片 / 使用本地文件」三组十九枚勾选框拆成独立功能模块
