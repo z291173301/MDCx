@@ -8,6 +8,20 @@
 
 ## 2026-12-04
 
+### 版本日期改定 20261204，发布正文取本文件 12-04 区段
+
+- **版本日期**：`LOCAL_VERSION` 20261203 → 20261204（`mdcx/consts.py`），本次发布 tag=20261204，Release 正文由 publish-release 按 tag 折出的日期从本文件 `## 2026-12-04` 区段提取。
+- **区段恢复**：`80eaf02e` 曾把本文件 `## 2026-12-03` 标题误改成 12-04（昨日 14 个小节被记到今日名下），`fd6c79e6` 已恢复 12-03 区段；本区段补齐今日全部提交条目。
+
+### 依赖：构建后端迁移到 hatchling 并钉住本机版本
+
+- **构建后端**：`[build-system]` 由 `setuptools>=84.2.1` 迁移到 `hatchling>=1.33.0`（1.33.0 为本机 uv 构建缓存实际使用版本）——setuptools 的 egg_info 步骤会在源码树反复生成 `mdcx.egg-info/`，hatchling 全程在临时目录构建；wheel 打包范围由 `[tool.hatch.build.targets.wheel] packages = ["mdcx", "scripts"]` 等价声明，资源目录仍由 `scripts/build.py` 显式收集。
+- **结论**：至此 37 项主依赖、12 项 dev 依赖与构建后端全部与本机版本一致，`uv lock --check` 确认 107 个包全部满足，`uv build --wheel` 实际构建验证通过。
+
+### 依赖：版本下限抬升到本机版本
+
+- **下限抬升**：版本下限统一抬升到本机环境实际安装版本——`openai >=3.62.2 → >=3.63.0`、`httpx2 >=2.17.0 → >=2.17.1`（连带其传输层 `httpcore2` 同步 2.17.1）；`requirements.txt` / `pyproject.toml` / `uv.lock` 三处同步，`uv lock` 重解析确认 107 个包全部满足新下限；其余 38 项主依赖、12 项 dev 依赖与 `setuptools >=84.2.1` 逐一比对均已与本机版本一致，无需改动。
+
 ### 启动自检改回按序并发执行；JavDB Cookie 文案与提示文字微调
 
 - **按序并发**：各站连通性检测改回并发执行（上一版串行等完成太耗时），但线程按固定顺序依次 start（FC2 → JavBus → FC2CMADB → ThePornDB → AVEntertainments → JavDB Cookie×3 → JavDB_APP Token），启动顺序确定、非随机并发；数据库自检（本地 sqlite，毫秒级）回到版本检查线程先行完成，日志行最先落页。JavDB Cookie 前置校验仍在主线程做（读/清 UI 控件），调度收口到 `window_ops.py::_start_startup_checks`。
@@ -20,6 +34,36 @@
 - **JavDB Cookie 检查不再冒名 JavDB_APP**：`_check_javdb_cookie` 原先成功时把日志前缀换成 `JavDB_APP`，而文案里的「账号：…」是 JavDB Cookie 解析出的**网站用户名**（如手机号形式），不是 JavDB_APP 账号——日志页因此出现「✅ JavDB_APP登录正常！账号：18007901006」这类错误归属（用户配置的 JavDB_APP 真实账号是 c291173301 等）。现前缀恒为 `JavDB`（「✅ JavDB登录正常！账号：…」），JavDB_APP 登录信息只由 Token 自检打印。
 - **JavDB_APP Token 自检补日志**：`startup_check_javdb_app_token` 原先 Token 有效时只更新状态栏、日志页静默，真正的 JavDB_APP 登录信息从未出现在日志页。现 valid 分支补打印「✅ JavDB_APP登录正常！账号：<javdb_app_username>」（无账号名时打印 Token 提示原文），自动登录成功分支日志也带上账号名（「✅ 登录成功！账号：…，已保存Token！」）。
 - **回归**：`tests/test_javdb_app_startup_token.py` 补断言 valid 分支日志页出现带账号名的 JavDB_APP 行；`test_javbus_cookie_check.py` 启动跳过 JavBus 探测用例适配串行结构（同步执行线程 + 桩掉网络依赖）；JavDB / 启动自检 / 日志对齐相关测试全量通过。
+
+### 界面：全库术语统一「编辑NFO」，软硬链接菜单括号改逗号
+
+- **术语统一**：「编辑 NFO」40 处全部改为「编辑NFO」（代码注释 / 测试文档 / 更新日志含本文件历史条目，与此前四处用户可见文本同一口径）。
+- **菜单文案**：右键菜单「在指定位置创建软链接（按文件名建目录）」「在指定位置创建硬链接（按文件名建目录）」的括号注释改为逗号分隔「在指定位置创建软链接，按文件名建目录」「在指定位置创建硬链接，按文件名建目录」。
+
+### 界面：「隐藏到托盘」快捷键提示 Q / Esc 改为 Q/ESC
+
+- **文案**：主界面右键菜单「隐藏到托盘」的快捷键提示「Q / Esc」改为「Q/ESC」（去空格、Esc 统一大写）；托盘右键菜单本就只写功能名不带后缀，不受影响。
+
+### 界面：「编辑NFO」功能名四处用户可见文本统一
+
+- **功能名**：主界面「编辑NFO」按钮的功能名显示统一去空格改为「编辑NFO」——右键菜单项（`window_ops.menu_nfo`）、按钮悬停提示（`init.py` tooltip）、未保存修改弹窗标题（`result_tree.py`）、未授权提示的功能名（`tools/premium_gate.py` GUARDED_ACTIONS）四处用户可见文本同步修改；.ui 片段里按钮文字本为空（纯图标）无需改动，代码注释与历史日志中的描述性「编辑NFO」保持不变。
+
+### 界面：主界面标题右界延伸到「编辑NFO」按钮左缘，两态统一按宽度动态省略
+
+- **右界规则**：软件界面页「标题：」值行的右界改为「编辑NFO」按钮左缘，最大化/还原两态同一条规则——此前右界钉死设计值 417，显示宽度恒为 341px、最大化也不加长；现按钮组右缘钉在缩略图框右边界，编辑NFO 左缘随窗口拉伸（还原态 427 → 1920 窗宽时 1047），标题显示宽度跟着加长到按钮左缘；仍与结果树左缘-30 取 min、下限 390/341 保底，极窄窗不压结果树、不与按钮重叠。
+- **动态省略**：「标题：」值行文本由按字符数硬截（>27 字符截到前 25 + "……"）改为按标签像素宽度单行省略——右缘越宽容纳越多，最大化自然比还原显示更多；宽度变化（最大化/还原切换、拉伸窗口）后由 `_refresh_main_title` 按暂存全文（`_main_title_text`）重算省略文本，与议题 #154 简介/标签的两行省略同一机制，tooltip 仍显示完整标题。
+- **兼容性**：`tests/test_main_action_row_align.py` 的「编辑NFO 按钮不压标题值行」断言改为——严格对齐档（缩略图右缘 ≥ 587）标题右缘 == 编辑NFO 按钮左缘（恰好相切）、下限夹取档（极窄窗）允许被钳得更窄但不得重叠；`_refresh_main_title` 挂在 `_sync_page_layouts` 标题 resize 之后与 `set_main_info` 两处，空标题/清空场景直接早退不回写。
+
+### 重构：演员管理器业务工作线程按子功能拆包；界面与功能逻辑分离定规写入文档
+
+- **线程拆包**：六根业务工作线程（获取演员 / 预览准备 / 同步 / 数据清洗 / 详情回写 / 数据源测试）与 Future 结果工具抽至 `tools/emby_actor_worker_threads/` 包，统一继承 `_CancellableWorkerThread`，线程内只做业务编排、经 Signal 回传界面；行内编辑状态与待提交字段判定（`_split_list_text` 等 6 个函数）抽至 `tools/emby_actor_edit_state.py`（纯业务无 Qt）；`emby_actor_manager_ui.py` 只留薄壳 re-export，既有导入不变。
+- **零互相 import**：包内每根线程一个模块、彼此零 import——`fetch_actors.py`（拉取演员名单）、`prepare_preview.py`（按获取模式并发取头像/简介）、`sync_batch.py`（批量同步）、`clean_data.py`（存量清洗）、`detail_sync.py`（详情回写）、`source_test.py`（数据源测试）、`future_utils.py`（共享工具），`__init__.py` 聚合门面 re-export 全部线程类与工具；改某根线程只动自己的模块，互不影响。
+- **兼容性**：`test_actor_manager_close_threads.py` / `test_actor_detail_sync_thread.py` / `test_actor_source_test_executor.py` 的 AST 断言改指包内各模块，`test_emby_fetch_targets.py` / `test_emby_actor_role_filter_158.py` 的 patch 目标改打定义模块；mypy 豁免按包通配 `emby_actor_worker_threads.*`。
+- **定规**：界面代码与功能、逻辑代码分离，六个独立维度写入 `docs/MEMORY.md`「协作与质量」与 `docs/Development.md`「八页面界面与功能逻辑分离」。
+
+### 重构：八页面界面与功能逻辑三层分离
+
+- **三层落位**：八个页面（软件界面 / 软件日志 / 演员管理 / 信息管理 / 软件设置 / 网络检测 / 使用说明 / 赞助作者）的界面装配（`views/mdcx_ui/` 各页模块、`tools/emby_actor_manager_ui.py`、`views/donate_window.py`）、控制器胶水（`controllers/main_window/` 各页 mixin，仅信号连接与状态编排）、功能逻辑（`core/` 各页功能包 + tools 演员功能模块）三层分离；对照表写入 `docs/Development.md`「八页面界面与功能逻辑分离」章节。
 
 ## 2026-12-03
 
