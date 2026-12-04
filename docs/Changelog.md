@@ -8,6 +8,15 @@
 
 ## 2026-12-04
 
+### 功能：演员库维护新增「JavDB演员曾用名」按钮——JavDB 两轮补抓别名/曾用名写入别名列
+
+- **需求**：在「JavDB演员中文名」正下方新增「JavDB演员曾用名」按钮：利用 JavDB_JSON 刮削器、JavDB 网页版刮削器，读取高级-配置目录下的 `userdata/actor_database.xlsx`，优先按「中文名」列的中文名搜演员别名/曾用名，搜不到的暂时跳过该演员；第一轮所有任务完成后，再按「日文原名」列的日文原名补抓，结果写入「别名」列。
+- **功能模块**：新增 `core/tool_page/actor_db/fill_alias_javdb.py`（`BTN_ATTR=actor_db_fill_alias_javdb` / `MODE=fill_alias_javdb` / `NAME=JavDB演员曾用名`，遵守按钮模块零 import 规约，功能按钮 10→11 枚），跑批本体在 `tools/actor_db_tool.py`：新增 `_fetch_actor_aliases_javdb`（JavDB_JSON `fetch_javdb_aliases` 优先，未命中走网页版 `resolve_jp_names_via_javdb` 网页搜索+`/actors/{id}` 别名块解析；resolve 传 `fetch_json=None` 跳过 JSON 通道，避免同一名字重复请求）与 `_run_fill_alias_javdb` 两轮跑批（并发 5、连续失败降并发/连续成功恢复、每 10% 进度、支持停止按钮，独立于通用 aiohttp 流水线提前分派）。
+- **两轮编排**：第一轮按「中文名」列搜索（中文名为空或==日文原名的行没有可用中文名，直接归入第二轮种子），命中即写、未命中的暂时跳过；第二轮一律改用「日文原名」搜索 = 无可用中文名的种子行 + 第一轮未命中行。写入时与「别名」列现有值 casefold 去重合并（已有别名优先），只排除日文原名与本次搜索名——中文名不排除（第二轮返回的别名里中文名本身就是有效别名，与 sync_aliases javdb 来源口径一致）。仅处理「别名列空」的行，未命中行绝不写入，已有别名不被破坏。
+- **分片与豁免**：沿用「起始行/单次限制」分片推进与停止按钮；按演员名搜索不要求 tmdbid（加入 `run_actor_db_xlsx` 的 tmdbid 豁免清单）。
+- **界面/接线**：按钮位于 (480,118)（行3 右列，中文名按钮正下方），layout_actor 设计字典与最大化分支（third_x 列）同步；`CustomClass._MANUAL_WIDGET_NAMES` 登记防通用逻辑右缘锚定；控制器 mixin/信号/`_ACTOR_DB_IDLE_TEXT_MAP`/`_ACTOR_DB_SCRAPE_MANAGED`/init 连接/主刮削禁用全链接入；manifest 登记后 `build_ui.py all` 重新生成 mdcx_ui。
+- **验证**：`test_actor_db_button_modules` 同步十一枚模块齐备/零 import/NAME 与 BTN_ATTR 对齐断言并新增 `test_fill_alias_javdb_start_log`；`test_actor_db_button_gap` 断言表加新按钮 (480,118)；离线桩脚本端到端验证两轮编排全过（第一轮中文名命中写入 / 中文名搜不到第二轮换日文原名命中写入且中文名保留为别名 / 两轮未命中不写 / 已有别名不被破坏 / 两轮搜索名顺序正确）；布局回归 13 项 + 功能模块回归 46 项全过。
+
 ### 界面：演员库维护十按钮重排 4 行（3/3/2/2），组框收窄 36px、组外各组整链上移
 
 - **需求**：①「打开演员名数据表」右移到「补全LibreDMM链接」右侧，间距与「补全演员中文姓名」↔「补全LibreDMM链接」相同（20px）；②「删除所有男性演员」上移一行与「停止当前维护任务」水平对齐，顶替「打开演员名数据表」旧位；③「JavDB演员中文名」上移一行与「停止当前维护任务」水平对齐（停止按钮自身不动；初版排在与「Minnano-AV补全」同行的行3，审核后改为行2）；④「校验TMDB ID字段」「更新TMDB ID字段」各上移一行，分别与「Minnano-AV补全」「检查用户演员数据」水平对齐；行5 空出后下方 NFO/别名区与组外各组同步上移、组框收窄。
