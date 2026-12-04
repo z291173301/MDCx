@@ -65,6 +65,21 @@
 
 - **三层落位**：八个页面（软件界面 / 软件日志 / 演员管理 / 信息管理 / 软件设置 / 网络检测 / 使用说明 / 赞助作者）的界面装配（`views/mdcx_ui/` 各页模块、`tools/emby_actor_manager_ui.py`、`views/donate_window.py`）、控制器胶水（`controllers/main_window/` 各页 mixin，仅信号连接与状态编排）、功能逻辑（`core/` 各页功能包 + tools 演员功能模块）三层分离；对照表写入 `docs/Development.md`「八页面界面与功能逻辑分离」章节。
 
+### 界面：番号/演员显示区对齐缩略图框并随窗口等比拉伸，文本改像素省略
+
+- **演员左缘对齐**：软件界面页「演员：」标签左缘改为随窗口宽度等比右移（取缩略图框实际左缘 x，两态严格上下对齐，还原态 250→252 修正既有的 2px 偏差）——番号区与演员区之间的间距因此等比放大（还原态 252 → 1920 窗宽 524 → 2560 窗宽 721）。
+- **显示宽度拓展**：「番号：」值行右缘拓展到演员标签左缘（贴合不留白，还原态宽 161→172）；「演员：」值行右缘拓展到缩略图框右边界（还原态宽 161→278，最大化随 ×scale 拉伸），与统计标签（同在 y70 行）恒留 10px 间隙防窄窗重叠，161px 保底不塌陷；对齐基准取缩略图实际左缘/右缘而非 `int(580*scale)`，避免两处取整的 1px 偏差。
+- **像素省略**：番号/演员文本由按字符数硬截（番号 >11 截 10、演员 >10 截 9 + "……"）改为按标签像素宽度单行省略（与标题/简介同一机制）——显示区加宽后右缘越宽容纳越多，最大化自然显示更多字符；全文暂存 `_main_number_text` / `_main_actor_text`，宽度变化后由新增的 `_refresh_main_number_actor` 重算，tooltip 仍显示完整内容。
+- **兼容性**：`tests/test_window_state_matrix.py` 的上区行断言改为四条（演员标签左缘==缩略图左缘、演员值左缘==标签右缘、番号右缘==演员左缘、演员右缘==缩略图右缘）；设计几何同步进 `views/ui/page_main.ui` 片段并跑流水线重新生成。
+
+### 重构：删除合并视图 MDCx.ui 与门面 MDCx.py，构建流水线改临时合并
+
+- **背景**：界面按页面拆分到 `views/ui/` 片段后，仓库里的合并视图 `MDCx.ui` 与门面 `MDCx.py` 是纯冗余产物（合并结果可随时由片段重建、门面只剩一行 re-export），删除二者。
+- **流水线改造**（`scripts/build_ui.py`）：`all` 改为合并片段（`common.ui` 壳 + 各页/各 tab 片段，新 API `merge_fragments()`）→ 写临时文件 `MDCx.generated.ui` → pyuic6 编译 → fix_qt_enums → ruff format → `split-py` 按 manifest 拆出 mdcx_ui 包 → finally 清理两个临时文件（`.gitignore` 登记防异常残留入库）；删除 `merge-ui` / `split-ui` 子命令、语义等价校验（失去对比对象）与门面生成，`split-py` 直接读编译临时文件。改造前后 mdcx_ui 包逐字节一致（流水线幂等，连续两轮产物 hash 不变）。
+- **运行时引用**：`main_window.py` 的 `Ui_MDCx` 导入改自 `mdcx.views.mdcx_ui`（门面删除后唯一运行时引用点）；测试需要完整 .ui 语义的改用新增的 `tests/ui_source.py` 合并基准（`merged_ui_text()` / `merged_ui_path()` / `merged_ui_root()`，进程内缓存，与删除前的 MDCx.ui 语义一致），共 26 个测试文件切换；`scripts/check_ui_layout.py` 无参数时自动合并片段扫描；删除临时脚本 `scripts/tmp_check_rows.py`。
+- **文档**：`docs/Development.md`「界面文件拆分」与 `docs/MEMORY.md` 对应定规更新为新流程（片段 → 临时合并 → 编译 → 拆包），`.gitignore` 补登记两个构建临时文件。
+- **兼容性**：`tests/test_ui_structure.py` 的 `generated-source-sync` 守护用例口径不变（跑 `all` 后 git 工作区无变化），删除失去意义的 pyuic6 编译对比用例工具；流水线同步状态由幂等验证确认，提交后守护用例恢复通过。
+
 ## 2026-12-03
 
 ### 「下载 / 下载高清图片 / 使用本地文件」三组十九枚勾选框拆成独立功能模块

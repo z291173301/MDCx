@@ -1615,7 +1615,10 @@ Edge 的 stdout/stderr 直接丢 `DEVNULL`，报错也不带退出码，用户�
 ## 界面文件拆分（2026-12-03）
 
 「软件界面」曾集中在一个 3 万行的 `MDCx.ui` 与一个 1.6 万行的编译产物 `MDCx.py`
-里，管理麻烦。现按页面拆成多个模块/文件，彼此独立、互不影响：
+里，管理麻烦。现按页面拆成多个模块/文件，彼此独立、互不影响。拆分过渡期曾保留
+合并视图 `MDCx.ui` 与门面 `MDCx.py` 两个文件，2026-12-04 起二者已删除：完整 .ui
+只在构建时临时合并（`MDCx.generated.ui`，用后即删），`Ui_MDCx` 直接从
+`mdcx.views.mdcx_ui` 导入。
 
 **源片段（人工编辑的对象）**——`mdcx/views/ui/`：
 
@@ -1631,24 +1634,23 @@ Edge 的 stdout/stderr 直接丢 `DEVNULL`，报错也不带退出码，用户�
 | `page_nfo_library.ui` | 信息管理 |
 | `manifest.json` | 页/tab 顺序与「控件名 → 所属片段」映射 |
 
-演员管理与赞助作者不在 `MDCx.ui` 里：演员管理器是独立窗口（`tools/emby_actor_manager_ui.py`），
+演员管理与赞助作者不在主窗口界面里：演员管理器是独立窗口（`tools/emby_actor_manager_ui.py`），
 赞助窗是 `views/donate_window.py`，二者各自独立文件。
 
 **构建产物（脚本生成，禁止手工编辑）**：
 
-- `mdcx/views/MDCx.ui`：由片段合并的完整设计视图（语义与拆分前一致，Qt Designer
-  可直接打开，既有测试直接用它）。
-- `mdcx/views/MDCx.py`：兼容门面（re-export `Ui_MDCx` 与 CustomClass 定制控件），
-  `from mdcx.views.MDCx import Ui_MDCx` 的既有引用不变。
 - `mdcx/views/mdcx_ui/`：编译产物按页面拆成的 Python 包——`window.py`（`Ui_MDCx`
   编排：common → 七页 → post 跨片段语句 → 尾部编排）、`common.py`、`page_*.py`
   （七页）、`post.py`（跨片段语句）、`page_setting/__init__.py` + 十三个分组子模块
   （`page_setting/naming.py` 等）。控件属性全部挂载在同一个 `Ui_MDCx` 实例上，
-  `self.Ui.<控件名>` 的既有引用方式不变。
+  `self.Ui.<控件名>` 的既有引用方式不变；运行时 `from mdcx.views.mdcx_ui import Ui_MDCx`。
+- 合并出的完整 .ui 与 pyuic6 编译产物只落在临时文件（`MDCx.generated.ui` /
+  `MDCx.generated.py`），构建结束即删除，不进仓库。需要完整 .ui 语义的测试用
+  `tests/ui_source.py` 的 `merge_fragments()` 基准（与删除前的 MDCx.ui 语义一致）。
 
 **构建流水线**：`python scripts/build_ui.py all`——
 
-1. `merge-ui`：片段合并出 `MDCx.ui`（语义等价校验：逐控件 class/name/属性全文/子序）；
+1. 合并：`common.ui` 壳 + 各页片段 → 完整 .ui（临时文件）；
 2. `pyuic6` 编译 → `scripts/fix_qt_enums.py` 枚举迁移 → `ruff format`；
 3. `split-py`：按 manifest 把 setupUi/retranslateUi 的每条语句归到所属片段模块
    （无 self 引用的局部变量块跟随下一使用语句；跨片段语句进 post）。
@@ -1656,8 +1658,8 @@ Edge 的 stdout/stderr 直接丢 `DEVNULL`，报错也不带退出码，用户�
 **编辑规约（新增/修改界面一律照此）**：
 
 1. 改界面先改 `views/ui/` 里对应页面的 .ui 片段；
-2. 跑 `python scripts/build_ui.py all` 重新生成 MDCx.ui、MDCx.py 与 mdcx_ui 包；
-3. **禁止手工编辑** `MDCx.py` / `mdcx_ui/` 的任何生成文件——一切改动先改片段再跑流水线；
+2. 跑 `python scripts/build_ui.py all` 重新生成 mdcx_ui 包；
+3. **禁止手工编辑** `mdcx_ui/` 的任何生成文件——一切改动先改片段再跑流水线；
 4. 新增页面/分组：在 `scripts/build_ui.py` 的 `PAGE_ORDER` / `SETTING_TAB_FILES` 登记
    片段与模块，新增对应 .ui 片段与 mdcx_ui 子模块，再跑流水线；
 5. 流水线同步由 `tests/test_ui_structure.py` 的 `generated-source-sync` 用例守护：
