@@ -21,6 +21,8 @@
 - **JavDB_APP Token 自检补日志**：`startup_check_javdb_app_token` 原先 Token 有效时只更新状态栏、日志页静默，真正的 JavDB_APP 登录信息从未出现在日志页。现 valid 分支补打印「✅ JavDB_APP登录正常！账号：<javdb_app_username>」（无账号名时打印 Token 提示原文），自动登录成功分支日志也带上账号名（「✅ 登录成功！账号：…，已保存Token！」）。
 - **回归**：`tests/test_javdb_app_startup_token.py` 补断言 valid 分支日志页出现带账号名的 JavDB_APP 行；`test_javbus_cookie_check.py` 启动跳过 JavBus 探测用例适配串行结构（同步执行线程 + 桩掉网络依赖）；JavDB / 启动自检 / 日志对齐相关测试全量通过。
 
+## 2026-12-03
+
 ### 「下载 / 下载高清图片 / 使用本地文件」三组十九枚勾选框拆成独立功能模块
 
 - **模块拆分**：新增 `mdcx/core/download/switches/` 包，把「软件设置-下载」三个分组下的每枚勾选框各拆成一个独立模块，共 19 枚，彼此零 import、互不影响，供用户选择和其他功能调用——
