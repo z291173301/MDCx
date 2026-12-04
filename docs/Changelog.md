@@ -6,7 +6,14 @@
 > 原先逐条重复的「校验：…门禁通过」已收敛到此处，条目里只保留新增用例名、用例数、例外与实测结论。
 > 三份文档分工：本文件只记「做了什么」，`docs/Development.md` 记原因与过程，`docs/MEMORY.md` 记长期规则。
 
-## 2026-12-03
+## 2026-12-04
+
+### 启动自检串行化并按指定顺序输出；JavDB Cookie / JavDB_APP 日志归属修正
+
+- **启动自检串行执行**：原先数据库 / ThePornDB / JavDB Cookie×3 / FC2 / JavBus / FC2CMADB / AVEntertainments / JavDB_APP Token 各自起线程并行跑，日志顺序随网络快慢漂移；现收拢到 `window_ops.py::_startup_checks_serial` 单线程按用户指定顺序逐项执行（数据库 → FC2 → JavBus → FC2CMADB → ThePornDB → AVEntertainments → JavDB Cookie×3 → JavDB_APP Token×3），前一项日志落定后再开始下一项。主线程（`_on_version_check_done`）先读齐各站输入并做 JavDB Cookie 前置校验再交给后台线程，串行线程不触碰 UI 控件；JavDB_APP Token 自检从首帧并行线程移入串行队尾。各站空 Cookie 只提示不发请求的原口径不变。
+- **JavDB Cookie 检查不再冒名 JavDB_APP**：`_check_javdb_cookie` 原先成功时把日志前缀换成 `JavDB_APP`，而文案里的「账号：…」是 JavDB Cookie 解析出的**网站用户名**（如手机号形式），不是 JavDB_APP 账号——日志页因此出现「✅ JavDB_APP登录正常！账号：18007901006」这类错误归属（用户配置的 JavDB_APP 真实账号是 c291173301 等）。现前缀恒为 `JavDB`（「✅ JavDB登录正常！账号：…」），JavDB_APP 登录信息只由 Token 自检打印。
+- **JavDB_APP Token 自检补日志**：`startup_check_javdb_app_token` 原先 Token 有效时只更新状态栏、日志页静默，真正的 JavDB_APP 登录信息从未出现在日志页。现 valid 分支补打印「✅ JavDB_APP登录正常！账号：<javdb_app_username>」（无账号名时打印 Token 提示原文），自动登录成功分支日志也带上账号名（「✅ 登录成功！账号：…，已保存Token！」）。
+- **回归**：`tests/test_javdb_app_startup_token.py` 补断言 valid 分支日志页出现带账号名的 JavDB_APP 行；`test_javbus_cookie_check.py` 启动跳过 JavBus 探测用例适配串行结构（同步执行线程 + 桩掉网络依赖）；JavDB / 启动自检 / 日志对齐相关测试全量通过。
 
 ### 「下载 / 下载高清图片 / 使用本地文件」三组十九枚勾选框拆成独立功能模块
 
