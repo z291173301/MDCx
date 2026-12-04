@@ -8,6 +8,12 @@
 
 ## 2026-12-04
 
+### 启动自检改回按序并发执行；JavDB Cookie 文案与提示文字微调
+
+- **按序并发**：各站连通性检测改回并发执行（上一版串行等完成太耗时），但线程按固定顺序依次 start（FC2 → JavBus → FC2CMADB → ThePornDB → AVEntertainments → JavDB Cookie×3 → JavDB_APP Token），启动顺序确定、非随机并发；数据库自检（本地 sqlite，毫秒级）回到版本检查线程先行完成，日志行最先落页。JavDB Cookie 前置校验仍在主线程做（读/清 UI 控件），调度收口到 `window_ops.py::_start_startup_checks`。
+- **文案**：JavDB Cookie 检查成功文案「✅ 登录正常！账号：…」→「✅ 连接正常！账号：…」（Cookie 检查口径是连通性，与 JavDB_APP 登录区分）。
+- **提示文字**：「启动自检」提示恢复原文案「启动自检：数据库/ThePornDB/JavDB/JavBus/FC2CMADB/AVEntertainments连通性，检测全部站点到左侧「检测网络」页点击开始检测」；wiki FAQ 第 12 条同步。
+
 ### 启动自检串行化并按指定顺序输出；JavDB Cookie / JavDB_APP 日志归属修正
 
 - **启动自检串行执行**：原先数据库 / ThePornDB / JavDB Cookie×3 / FC2 / JavBus / FC2CMADB / AVEntertainments / JavDB_APP Token 各自起线程并行跑，日志顺序随网络快慢漂移；现收拢到 `window_ops.py::_startup_checks_serial` 单线程按用户指定顺序逐项执行（数据库 → FC2 → JavBus → FC2CMADB → ThePornDB → AVEntertainments → JavDB Cookie×3 → JavDB_APP Token×3），前一项日志落定后再开始下一项。主线程（`_on_version_check_done`）先读齐各站输入并做 JavDB Cookie 前置校验再交给后台线程，串行线程不触碰 UI 控件；JavDB_APP Token 自检从首帧并行线程移入串行队尾。各站空 Cookie 只提示不发请求的原口径不变。
