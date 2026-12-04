@@ -8,6 +8,13 @@
 
 ## 2026-12-04
 
+### 番号提取：欧美番号文件名尾部带数字不再顶替日期段（Brigham Field 真实库 370 部全量验证）
+
+- **验证**：用 `K:\CloudMedia\@欧美系列\Brigham Field`（X-Art 全站 2593 文件 / 370 部 STRM）复跑修复后的归属索引——370 媒体 → 370 个唯一番号键，7 组「同站同日」重复（正片 vs 花絮/预告片：11.02.23 / 12.04.01 / 12.08.13 / 12.10.17 / 12.11.02 / 12.12.25 / 13.05.16）全部按 `#2` 独立拆分，0 组同键、0 未归属、0 空番号。
+- **发现的问题一（欧美番号尾部数字顶替日期段）**：`X-Art 2010-03-19 1969.strm` 被提取成 `X-art-2010.03.19.19`——欧美分支 `[A-Z0-9-]{2,}` 贪婪回溯让站点名吃掉四位年、日期段被尾号顶替成 `03-19-19`，提出的番号网站查不到。修复：日期段后加 `(?!\d)` 负向前瞻挡掉该切分，回溯退回 `站点名.年.月.日`（`X-art.10.03.19`）；预判与实际两处 findall 模式同步加前瞻。修复后该库 370 个番号形态 100% 为 `站名.YY.MM.DD`。
+- **发现的问题二（format_number 与 get_file_number 空格口径不一致）**：番号矩阵的共享格式化器一致性断言暴露 `format_number` 没做 `get_file_number` 同款的空格→连字符转换，对同一欧美 stem 提出 `2010-03`（落到纯数字段分支）。修复：`format_number` 补 `replace(" ", "-")`，两条链路对同一 stem 同键。
+- **回归**：`test_number_definition.py` 欧美番号矩阵补 5 例（1969 尾号 / 1080p 尾号 / BTS 连字符标题 / Naughty & Nice / SexArt 点分日期）；番号链路相关测试全过；全量并行 3622 passed（1 个并行漂移 UI 用例串行复核通过）。
+
 ### UI 几何：修掉演员库「校验TMDB ID字段」按钮 .ui 固化坐标与「更新TMDB ID字段」同位重叠
 
 - **现象**：`test_ui_geometry.py::test_absolutely_positioned_children_no_overlap` 报 `groupBox_actor_db_maintenance` 内 `pushButton_actor_db_verify_tmdbid` 与 `pushButton_actor_db_update_nfo_tmdbid` 完全同位重叠（另有两枚说明标签与右列按钮矩形相交）。
