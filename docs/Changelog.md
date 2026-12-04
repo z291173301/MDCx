@@ -8,6 +8,14 @@
 
 ## 2026-12-04
 
+### 地址：AVSOX 默认地址 avsox.click → avsox.shop，json_view 地址构造收拢进爬虫类
+
+- **域名迁移**：AVSOX 站点默认地址由 `https://avsox.click/cn` 改为 `https://avsox.shop/cn`（爬虫 `fallback_domain` 唯一来源），刮削、查看JSON、浏览器按钮、站点检测、导出表链接地址全部跟随；出厂「使用代理网站」名单同步换域并在迁移存一代旧名单快照（未自定义的存量配置整体升级）。
+- **旧地址残留清理**：存量配置 `site_configs[AVSOX_JSON].custom_url` 里指向旧默认域名的残留（旧版保存设置时写入）会以「自定义网址优先」压住新默认，导致查看JSON、浏览器按钮继续打开失效旧站——`migrations._LEGACY_SITE_DEFAULT_HOSTS` 新增迁移表，加载配置时自动清空指向旧域名的 custom_url 回到新默认，指向新域名等有效自定义不动。
+- **json_view 地址收拢（定规：刮削器改地址所有入口自动跟随）**：查看JSON、浏览器按钮此前散落的手拼路径与硬编码 ID 全部收进爬虫类方法——`R18ApiCrawler.build_probe_url`、`JavFreeJsonCrawler`/`MadouquJsonCrawler`/`MyWifeJsonCrawler.build_probe_url`、`AVBaseJsonCrawler`/`HboxJsonCrawler`/`MmtvJsonCrawler`/`AiravJsonCrawler.build_probe_url`、`DmmApiCrawler.build_detail_url`、`TheJavdbApiCrawler.PROBE_PUBLIC_ID`、`XcityCrawler.build_probe_detail_url`、`PacopacomamaApiCrawler`/`TenmusumeApiCrawler.build_detail_url`，1Pondo/Heyzo/Caribbeancom 改用已有类方法；json_view 只 import 爬虫类调用，不再自拼地址。
+- **known_hosts 补全**：`JavdbAppCrawler` 补 javdb580.com（App 库与网页版同源）、`ThepornDB_JSONCrawler` 补 theporndb.net（probe_web_url 网页主域）。
+- **回归**：新增 `tests/test_site_default_url_migration.py`（旧地址残留清理 3 例）与 `test_json_view_urls_are_derived_from_crawlers`（逐站断言查看JSON/浏览器地址 host 必须在爬虫 known_hosts 内，json_view 再现手拼域名直接红）；地址相关测试与文档站点表同步换 avsox.shop；tests/crawlers 全目录 + 网络检测/导出表/迁移相关测试 419 例全过；ruff format/check 通过。文档同步：Development.md 新增「站点默认地址变更同步清单」小节、MEMORY.md 新增「改默认地址必须同步所有入口并在迁移表清残留」定规。
+
 ### 文案：一键维护第 1 步完成行去补充说明、需人工处理行括号改逗号
 
 - **文案**：①`run_all` 步骤完成行只展示步骤主体名——display 里「：」后的补充说明省去，第 1 步「✅ [一键维护 1/10] 完成：检查用户演员数据：体检+自动修复」→「…完成：检查用户演员数据」（开始/停止/异常行仍用完整 display）；②「⚠️ 需人工处理 N 项（口径同「检查用户演员数据」弹窗）」→「…项，口径同「检查用户演员数据」弹窗」。

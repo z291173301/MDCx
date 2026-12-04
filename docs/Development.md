@@ -1895,7 +1895,7 @@ v2.2.1 起。
 
 ### AIO 三站（AVMOO / AVSOX / AVHeat）的错误信封与重试（2026-11-16）
 
-tellme.pw AIO 平台（avmoo.shop / avsox.click / avheat.shop）是一套 Yii2 后端，三站接口形状一致：
+tellme.pw AIO 平台（avmoo.shop / avsox.shop / avheat.shop）是一套 Yii2 后端，三站接口形状一致：
 
 ```
 POST {root}/{namespace}/data/api/search          body=[{"search": 番号, "lang": "cn"}, 60, 1]
@@ -1929,7 +1929,27 @@ POST {root}/{namespace}/data/api/getFilterMovies body=["star", starId, "cn", 60,
 
 **实测特性**：AIO 平台被并发打满时会直接掐 TLS（`curl: (35) BoringSSL SSL_connect: Connection closed abruptly`），单站顺序请求稳定返回 `code=200`。所以「Official·JSON」批量点「查看JSON」一次开二十多个窗口时，这三站最容易翻车——**别把并发度当成无成本的事**。
 
-**域名**：三站固定使用内置直连地址（avmoo.shop / avsox.click / avheat.shop），用户自定义网址优先。2026-11-30 起不再从 tellme.pw 导航页解析动态域名——该页在部分网络下 TLS 直连即被断开，每次刮削/查看JSON 都要为其重试与 bypass 兜底白耗时间；域名真变了直接改爬虫的 `fallback_domain`。
+**域名**：三站固定使用内置直连地址（avmoo.shop / avsox.shop / avheat.shop），用户自定义网址优先。2026-11-30 起不再从 tellme.pw 导航页解析动态域名——该页在部分网络下 TLS 直连即被断开，每次刮削/查看JSON 都要为其重试与 bypass 兜底白耗时间；域名真变了直接改爬虫的 `fallback_domain`（AVSOX 于 2026-12-04 由 avsox.click 迁移到 avsox.shop）。
+
+### 站点默认地址变更同步清单（2026-12-04 用户定规）
+
+改任何站点的默认地址（爬虫 `fallback_domain` / `base_url_()`）时，以下入口全部派生自它，没有第二份硬编码，改完默认地址必须逐项核对：
+
+| 入口 | 地址来源 |
+|------|----------|
+| 查看JSON | `controllers/main_window/json_view.py::json_view_target` → 各爬虫 `build_probe_url(base)` / `build_json_url(number)` 等类方法 |
+| 查看JSON 弹窗「浏览器」按钮 | `json_view.py::json_browser_url` → 各爬虫 `build_detail_url` / `build_probe_detail_url` / `probe_web_url` |
+| 站点下拉网址列 + 点击跳浏览器 | `init.py::_resolve_site_url`（`crawler.base_url_()`） |
+| 网络检测探测地址 | `network_check._build_site_specs`（与 `base_url_()` 同源） |
+| 导出表「链接地址」列 | `site_fields.number_link` |
+
+**json_view 不得自拼地址**（2026-12-04 用户定规）：查看JSON、浏览器按钮的 URL 拼接一律收在爬虫类方法里（`R18ApiCrawler.build_probe_url`、`HeyzoJsonCrawler.build_detail_url`、`DmmApiCrawler.build_detail_url`、`JavdbAppCrawler.PROBE_PUBLIC_ID`、`XcityCrawler.build_probe_detail_url` 等），json_view 只 import 爬虫类调用，站内 ID 不透明就写成爬虫类常量（`PROBE_CID`、`PROBE_DETAIL_ID` 这类）。`tests/crawlers/test_json_channels.py::test_json_view_urls_are_derived_from_crawlers` 逐站断言 URL host 必须在爬虫 `known_hosts()` 里，json_view 里再出现手拼域名/路径该测试会红。
+
+除了改 `fallback_domain`，还必须做三件事，否则查看JSON、浏览器按钮会继续打开旧地址：
+
+1. **清理旧域名残留**：存量配置 `site_configs[*].custom_url` 里可能存着旧默认地址（旧版保存设置时写入的），它以「自定义网址优先」压住新默认。在 `migrations._LEGACY_SITE_DEFAULT_HOSTS` 补「站点值 → 旧域名」一条，迁移自动清空该站指向旧域名的 custom_url 回到新默认（AVSOX 已按此清 avsox.click 残留）。
+2. **同步出厂代理名单**：`models.Config.proxy_sites` 默认值里的域名要换，并在 `migrations.py` 存一代旧名单快照，未自定义的存量配置整体升级。
+3. **同步测试与文档**：`tests/test_site_default_urls.py`（默认地址契约）、`tests/crawlers/test_json_channels.py`（查看JSON/探测地址）、`tests/test_site_fields_export.py`（导出表链接）、`docs/Scraper.md` 站点表。
 
 ### 浏览器操作默认使用 Microsoft Edge（2026-11-16 用户定规）
 
