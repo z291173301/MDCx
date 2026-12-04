@@ -1041,13 +1041,13 @@
 ### 分集信息覆盖补齐 + 绿提示可选中 + NFO 分集开关归位（用户指定）
 - 文案：「排序标题名」说明改为「指在nfo中的排序标题(sorttitle)，默认与视频标题名一致，留空则与标题相同」。
 - 分集字符识别：`core/file.py` 把 `get_file_info_v2` 内联的识别抽成 `_match_cd_index` / `_match_explicit_cd_index` / `format_cd_part` / `detect_cd_part`，格式仍由「设置-命名-分集命名规则」的 `cd_name` 决定（-cd1 / -CD1 / -1），视频文件名继续沿用；新增指定番号、软链接/STRM 原身名两个辅助候选（只认 -cdN/-partN/-hdN，避免番号尾部数字误判）。`nfo_library._make_file_info` 不再把 `cd_part` 写死为空，改从 NFO / 同名视频文件名识别，NFO 库表单编辑保存不再丢分集信息。
-- 标题分集口径不变：`<title>` / `<sorttitle>` 继续由 NFO 页「标题末尾写入分集信息」开关控制，格式保持「空格 + 去掉横线后大写」（如 ` CD1`），不改成分集文件名的 `-CD1`；抽出 `nfo.title_cd_suffix()` 供两个字段共用，编辑 NFO 窗口 `title_override` 所见即所得保存时也补齐后缀，反复保存不叠加。
+- 标题分集口径不变：`<title>` / `<sorttitle>` 继续由 NFO 页「标题末尾写入分集信息」开关控制，格式保持「空格 + 去掉横线后大写」（如 ` CD1`），不改成分集文件名的 `-CD1`；抽出 `nfo.title_cd_suffix()` 供两个字段共用，编辑NFO 窗口 `title_override` 所见即所得保存时也补齐后缀，反复保存不叠加。
 - 界面：软件工具页 13 处绿色提示词补 `TextSelectableByMouse`（信息管理页 / NFO 编辑页 4 处原本已可选中）；设置-NFO-写入NFO的字段里「标题末尾写入分集信息」归位到「原简介(originalplot)」正上方，`_sync_nfo_title_plot_align` 按实测位移加宽 row 1 空白占位，最小化/最大化两态精确同列、原简介位置不变。
 - 校验：新增 `tests/test_cd_part_naming.py`、`test_ui_structure.py::test_non_settings_green_hints_are_selectable`、`test_window_state_matrix.py::test_nfo_title_cd_sits_above_originalplot`
 ### NFO 排序标题名独立设置（用户指定）
 - 新增配置 `naming_sorttitle`（设置-命名-视频命名规则-排序标题名）：输入框排在「视频标题名」下方、「防屏蔽字符」上方，标签/输入框与上下两行同列对齐并附说明文字；`MDCx.ui` 改后由 pyuic6 重编译 `MDCx.py`（ruff format 整理），`load_config`/`save_config` 同步读写，`resources/config/default_config.json`、根目录 `default.json`、`config/v1.py` 补齐字段。
 - 默认值与旧配置升级：`Config.naming_sorttitle` 默认与 `naming_media`（视频标题名，即 NFO `<title>` 模板）一致；`migrations._migrate_sorttitle_template` 在老配置缺键时复制用户现有 `naming_media`（取 Jinja2 转换后的值），显式设置过（含留空）的不覆盖，升级后 `<sorttitle>` 与 `<title>` 立即统一。
-- `<sorttitle>` 改模板渲染：`core/nfo.py` 删除写死的「番号 + 原标题 / CD 后缀」分支，新增 `nfo_sorttitle_template()` 与 `build_nfo_sorttitle()`，复用 `build_nfo_title()` 的字段上下文、幂等还原与分集后缀；模板留空回退 `<title>` 最终值，编辑 NFO 窗口 `title_override` 的所见即所得同样共用；`NfoInclude.SORTTITLE` 开关、`<originaltitle>` 番号前缀照旧。
+- `<sorttitle>` 改模板渲染：`core/nfo.py` 删除写死的「番号 + 原标题 / CD 后缀」分支，新增 `nfo_sorttitle_template()` 与 `build_nfo_sorttitle()`，复用 `build_nfo_title()` 的字段上下文、幂等还原与分集后缀；模板留空回退 `<title>` 最终值，编辑NFO 窗口 `title_override` 的所见即所得同样共用；`NfoInclude.SORTTITLE` 开关、`<originaltitle>` 番号前缀照旧。
 - 效果：`VIXEN_100301-NAOMI_2160P.nfo` 的 `<title>` 为 `VIXEN 2016-08-27 Wanna Bet?`，升级后 `<sorttitle>` 同值，不再是 `100301-NAOMI Wanna Bet?`，Emby 按标题排序不再错乱。
 - 校验：新增 `tests/test_nfo_sorttitle.py`（默认值 / 迁移 / 独立模板 / 空模板回退 / NFO 写出 / 界面行列对齐，10 项）；`tests/test_ui_structure.py` 绿提示计数 156→157、`tests/conftest.py` 桩补字段。
 ### Official·pixelated 聚合只保留有码官网 + NO_PROXY 兼容基线 + 版本号更新（用户指定）
@@ -1963,7 +1963,7 @@
 
 ### 改进
 
-- 编辑 NFO 窗口文本字段改为从左展示。
+- 编辑NFO 窗口文本字段改为从左展示。
 - poster / thumb / fanart 支持其它格式，搬走时保留原扩展名。
 - 整理模式按「成功输出目录」自动分模式（已在目录内 → 按读取模式处理）。
 - 托盘右键「隐藏到托盘」去掉快捷键后缀；演员管理器可编辑列右键菜单化（复制 / 编辑 / 查看详情）。
@@ -1973,7 +1973,7 @@
 ### 修复
 
 - 读取模式能显示 gif / webp 等非 jpg 主图（此前只认 .jpg）。
-- 编辑 NFO 标题不再重复叠加命名模板的 release / number。
+- 编辑NFO 标题不再重复叠加命名模板的 release / number。
 - 发版流水线遇超长变更日志段不再崩。
 
 ## 2026-10-21
@@ -2081,7 +2081,7 @@
 ## 2026-09-19
 
 - 新增调试日志三开关与字段来源排障块；演员管理器「获取数据」支持按模式筛子集；网络设置新增「直连白名单」。
-- 修复：主页「编辑 NFO」铺满整页；主窗隐藏托盘后关演员管理器连带退出；「只看演员」从未生效；选择媒体库 20 行只显示 19 行；Emby / Jellyfin 连接与取库耗时且无日志；批量同步 HTTP 400（哨兵生日、null source）；剧照 20 张只留 4 张；Jellyfin 12 演员列表恒为 0。
+- 修复：主页「编辑NFO」铺满整页；主窗隐藏托盘后关演员管理器连带退出；「只看演员」从未生效；选择媒体库 20 行只显示 19 行；Emby / Jellyfin 连接与取库耗时且无日志；批量同步 HTTP 400（哨兵生日、null source）；剧照 20 张只留 4 张；Jellyfin 12 演员列表恒为 0。
 
 ## 2026-09-12
 
