@@ -8,6 +8,13 @@
 
 ## 2026-12-04
 
+### UI 几何：修掉演员库「校验TMDB ID字段」按钮 .ui 固化坐标与「更新TMDB ID字段」同位重叠
+
+- **现象**：`test_ui_geometry.py::test_absolutely_positioned_children_no_overlap` 报 `groupBox_actor_db_maintenance` 内 `pushButton_actor_db_verify_tmdbid` 与 `pushButton_actor_db_update_nfo_tmdbid` 完全同位重叠（另有两枚说明标签与右列按钮矩形相交）。
+- **根因**：十二按钮 4 行重排把「校验TMDB ID字段」设计位置改为行3 (40,118)（`_ACTOR_DB_TOOL_DESIGN` 设计表与最大化分支均已同步），但 `.ui` 片段 `tool_groups/actor_db.ui` 的固化坐标漏改，仍是行4 (40,148)——与「更新TMDB ID字段」(40,148) 完全同位；运行时被 `_sync_actor_db_tool_layout` 覆盖修正，裸 setupUi（无控制器布局同步）的几何测试暴露。
+- **修复**：`actor_db.ui` 固化坐标 (40,148)→(40,118)，`build_ui.py all` 重新生成 `mdcx_ui/page_tool/actor_db.py`；`test_ui_geometry.py` 的 `_KNOWN_OK_OVERLAPS` 补两枚废弃说明标签（`label_actor_db_link_desc` / `label_actor_db_open_desc`——重排已废弃、`_sync_actor_db_tool_layout` 两态一律 hide，运行时无视觉重影）。
+- **回归**：`test_ui_geometry` 5 项全过；布局相关回归（button_gap / sync_row_align / hint_height / actor_db_structure / button_consistency / tool_page_text_width / guaxiaomoshi / license_buttons / symlink_button_width）共 66 项全过。
+
 ### 维护：演员库维护全链路模拟运行体检——修复一键运行别名来源覆盖回归
 
 - **模拟运行**：离屏真实主窗口逐个点击十二枚功能按钮并真跑全部跑批 mode（网络层打桩、临时库隔离，绝不触碰真实用户库）——A 层 17 项（12 按钮点击的桩调用参数 / 按钮 busy 状态与完成恢复 / 分片框与别名来源下拉联动 / 一键运行十步编排与子按钮禁用恢复 / 停止按钮置位 / disabled 防重入）+ B 层 12 项（translate / link / sync_aliases 三来源 / fill_minnano / fill_zh_javdb / fill_alias_javdb 两轮 / clean_male 删除+男优备份 sheet / update_nfo 回写 / check+auto_fix 修复 / verify 无 key 防御 / xlsx 不存在防御）全部通过。
@@ -21,6 +28,13 @@
 - **界面/接线**：按钮位于 (480,148)（行4 右列，曾用名正下方，功能按钮 11→12 枚）；layout_actor 设计字典与最大化分支同步；`CustomClass._MANUAL_WIDGET_NAMES` 登记；一键运行期间 `SUB_BUTTON_ATTRS` 十枚子按钮禁用防并发，完成后由 `_on_actor_db_finished` 对 `actor_db_run_all` 特判统一恢复（该特判同时兼容空 task_id 全量恢复分支）；mixin/信号/IDLE_MAP/SCRAPE_MANAGED/init 连接/主刮削禁用全链接入；manifest 登记后 `build_ui.py all` 重新生成 mdcx_ui。按钮模块「零 import」硬规矩新增唯一例外：run_all 编排器天然引用全部兄弟模块，包 docstring 与测试同步豁免。
 - **顺带修复既有 bug**：`common.database_path()` 相对导入误写三级 `...`（落到不存在的 `mdcx.core.config`，函数一调用即 ModuleNotFoundError，「检查用户演员数据」按钮实际不可用），修正为四级 `....`。
 - **验证**：`test_actor_db_button_modules` 同步十二枚断言（run_all 豁免零 import 检查）并新增 `test_run_all_orchestration_order`（十步顺序=依赖逻辑、子按钮清单一一对应）；`test_actor_db_button_gap` 断言表加新按钮 (480,148)；离线桩端到端 8 项全过（十步顺序与参数透传 / NFO 目录为空跳过第10步不断链 / 检查步日志汇报 / 单步异常继续 / 停止标志中止剩余步骤）；布局回归 14 项 + 功能模块回归 46 项全过。
+
+### 归属索引：同站同日的欧美番号当做不同的番号处理（108 个视频不再只算 106 个番号）
+
+- **现象**：`K:\CloudMedia\@测试电影` 补全模式预扫描报「108 个视频/STRM，106 个番号」——番号比媒体少 2 个。
+- **根因**：欧美番号 = 「站点名.年.月.日」（`utils/number_parser` 欧美分支），标题不参与番号；X-Art 同一天发布的两部影片（正片与花絮最常见）提取出同一个番号，归属索引把同番号的多个媒体合并进同一个番号键（`_numbers` set 去重）。实跑定位到两组：`X-art.12.12.25`（ID048 正片与 Behind The Scenes 的 Holiday Bonus，两处文件名完全相同）与 `X-art.13.05.16`（ID060 正片 Truth or Dare 与花絮 One of our sex scenes ever，标题不同但同日期）。
+- **修复**：`core/file_association.py` `_OrganizeMedia` 新增 `unique_key`——同番号冲突组在索引里按不同番号处理，但只拆「另一部影片」：文件名以番号字面开头（`ABS-040-1` / `ABS-040 CD1` / 日系「番号 标题」）的是同一影片的分集/多版本，照旧行为共享原番号键；文件名与番号字面无关的是同站同日的另一部影片，每个媒体一个键（组内第 1 个保留原键、其余追加 `#n`；组内同时有分集媒体时原键归分集、独立影片从 `#1` 起）。`number_count` 与 `media_by_number` 改按 `unique_key` 计数/分组；`media.number` 与 `aliases` 仍用原始番号——刮削查询、番号命名的伴生文件归属匹配语义不变（`_resolve` / `_pick_owner` 判断口径原样）。
+- **回归**：`tests/test_review_regressions.py` 新增 `test_index_treats_same_site_same_day_numbers_as_distinct`（按真实库两组文件名重建：number_count=2、unique_key 原键/#2、原始番号形态不变、各自目录伴生文件归属不变）、`test_index_suffixes_third_same_number_media`（三媒体同号 → 原键/#2/#3）与 `test_index_keeps_episode_files_on_same_number_key`（主片+分集仍共享原键，同站同日影片单独拆出）；归属/整理/视频/补全模式相关测试全过。
 
 ### 功能：演员库维护新增「JavDB演员曾用名」按钮——JavDB 两轮补抓别名/曾用名写入别名列
 
