@@ -12,6 +12,11 @@
 
 - **版本日期**：`LOCAL_VERSION` 20261205 → 20261206（`mdcx/consts.py`），本文件新增 `## 2026-12-06` 区段；12-05 区段保持原状（昨日改动不记到今日名下）。`scripts/bump.py --check` 与版本一致性测试同步通过。
 
+### 依赖：全量包版本与本机核对——下限已全部一致零改动，requirements.txt 补漏 pytest-timeout
+
+- **核对结果**：37 项主依赖、13 项 dev 依赖与构建后端 `hatchling>=1.33.0` 的声明下限逐一比对本机 .venv 实际安装版本（aiofiles 25.1.0 / aiohttp 3.14.5 / av 19.0.2 / curl-cffi 0.17.0 / openai 3.63.0 / pyqt6 6.12.1 / numpy 2.5.5 …），**全部一致、零漂移**（上轮 12-04 对齐后无新版本发布，pyproject.toml 无需改动）；`uv lock --check`（108 包解析）与 `uv sync --locked --dry-run`（Would make no changes）双重确认 uv.lock、pyproject.toml、本机环境三方一致。
+- **补漏**：`requirements.txt` dev 段补上此前引入 pytest-timeout 时漏同步的 `pytest-timeout>=2.4.0`（pyproject.toml `[dependency-groups].dev` 一直有该项，requirements.txt 漏列导致 `pip install -r requirements.txt` 装出的环境缺 120s 硬超时兜底）；位置插在 pytest-asyncio 与 pytest-xdist 之间，与 pyproject 顺序对齐。`uv pip install --dry-run -r requirements.txt` 确认 50 项下限全部被本机满足、零安装动作。
+
 ## 2026-12-05
 
 ### 欧美番号改「站名.年.月.日 演员 - 标题」长形式，形式跟随文件名
