@@ -6,6 +6,22 @@
 > 原先逐条重复的「校验：…门禁通过」已收敛到此处，条目里只保留新增用例名、用例数、例外与实测结论。
 > 三份文档分工：本文件只记「做了什么」，`docs/Development.md` 记原因与过程，`docs/MEMORY.md` 记长期规则。
 
+## 2026-12-05
+
+### 欧美番号改「站名.年.月.日 演员 - 标题」长形式，形式跟随文件名
+
+- **提取（number_parser 欧美分支）**：欧美番号由「站名.年.月.日」改为「站名.年.月.日 + 日期段后的演员/标题文本」——同站同日多部 scene 共用短番号重名太多（ThePornDB 同厂牌同日发行常态），长番号天然唯一。站名/标题保留文件名原大小写与空格（参考 avheat.shop 标题命名），短站名走 OUMEI_NAME 映射（bex → BrazzersExxtra），站名内空格折连字符（Viv Thomas → Viv-Thomas）；分辨率尾巴（1080p/2160p）与分集标记（CD1/PART1/Part 1，数字被尾部单字符剥离后的孤词 Part 一并剥）不进番号，由 cd_part 后缀区分分集；日期段尾号顶替防御（X-Art 2010-03-19 1969 的 (?!\d) 前瞻）与自录「YYYY-MM-DD HH-MM-SS」编造番号防御均保留。`get_file_number` 与 `format_number` 两条链路同键、往返幂等；展示名缺失/失配时降级旧短番号逻辑。
+- **番号形式跟随文件名（用户 2026-12 口径）**：文件名日期段后**有**演员/标题 → 长番号；文件名只有「站名.年.月.日」→ 提取、搜索、刮削一律用原短形式，不拼演员/标题。新增共享判断 `number_parser.has_oumei_title_text()` 与搜索截短 `oumei_search_number()`。
+- **ThePornDB 结果侧**：`get_number`/`read_data` 增加 `append_actors_and_title` 参数，hash 直查 / 详情 / 番号反查三处按输入番号形态（`has_oumei_title_text(ctx.input.number)`）决定是否拼「演员,演员 - 标题」（全量 performers 含男优）；番号中的 `:` `'` 等落库保留原样，文件命名时由 sanitize_name 统一清理。演员番号工具（fetch_theporndb）取号同样拼长形式。
+- **AVHeat（wav）搜索与结果侧**：长番号先截回「站名.年.月.日」再搜索（AIO 平台按番号精确匹配，长番号整串搜必失配），详情构建仍用完整长番号；站内 fanhao（短形式）在输入为长番号时拼演员/标题（title 自带番号头时先剥前缀防重复），输入短番号保持短形式。avmoo/avsox（jav/javu）不受影响。`aio_api_crawler` 与遗留基类 `aio_site.AioSiteCrawler` 同步。
+- **路由兼容**：`is_auto_western_number` / `is_uncensored` / `get_number_letters` / 分集检测 / `is_oumei_pre_scrape` 均为前缀 search 匹配，长番号（含空格）无需改动即兼容；番号中的 `:` 由命名 sanitize 清理，不影响 Windows 文件名。
+- **实测（K:\CloudMedia\@欧美系列 全量 5309 个 .strm）**：提取结果 长形式 4901 + VIXEN 编号番号 408，短形式/空/异常 0；站名吞标题、第二日期、超长截断（最长 160 字符 < 255）逐项抽查无坏番号；`rest` 以数字开头的 19 例均为真实标题成分（2 Girls Show / 6000Rpm Episode 1 等）保留正确。
+
+### 修复：无演员段的「站名_编号_分辨率」文件名提出坏番号
+
+- **修复**：`VIXEN_100783_2160P` 这类无演员段的 ThePornDB 导出命名旧正则只认「编号-字母段」尾巴，落到纯数字段分支提出 `100783_2160`（坏番号、站名丢失）——「站名_场景编号」分支新增 `站名_编号_分辨率` 形态（`_(\d{3,})_[A-Z0-9]{3,}`），番号统一为 `VIXEN-100783`。实测该形态在 K:\CloudMedia\@欧美系列 共 256 部，修复后全库 5309 个 strm 提取零坏番号。
+- **新增用例**：`test_number_definition` 番号矩阵新增 `VIXEN_100783_2160P → VIXEN-100783`；`test_oumei_long_number_form_matrix`（长/短形式判断与搜索截短 8 例）；`test_theporndb_long_form_number_appends_actors_and_title`（长形式输入 → 结果番号拼演员/标题，短形式输入保持短形式）；番号矩阵同步更新长形式期望值（X-Art/SexArt/Viv Thomas/FansDBSonyablaze 保留原大小写与标题）。tests 番号套件 + tests/core + tests/crawlers 全目录回归通过。
+
 ## 2026-12-04
 
 ### 地址：AVSOX 默认地址 avsox.click → avsox.shop，json_view 地址构造收拢进爬虫类
