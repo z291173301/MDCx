@@ -2558,3 +2558,39 @@ JSON 源，不必强求「一站一个 crawler 文件」。
 - [ ] **测试打公共入口**：monkeypatch 只用兼容门面，不依赖内部模块路径；哨兵基于 `__file__` 绝对路径且断言有实质内容。
 - [ ] **文档与架构同步**：不写「每站两个文件、互不影响」这类与分层不符的断言；新增站点步骤必须写清组合根登记。
 - [ ] **门禁与回归基线**：`scripts/check.py` 全绿（ruff format/check、mypy、线程安全）+ 受影响测试集全通过；全量用 `-n 4` xdist 取结果，Qt 相关既有失败须隔离复现后判定，不得误判为回归。
+
+
+## TheJavDB_JSON 站点身份与自管预算（2026-12-06）
+
+### 站点身份：thejavdb.net 与 JavDB 是两个不同站点（用户 2026-12-06 强调）
+
+* **TheJavDB_JSON 的站点地址是 `https://thejavdb.net/`**（网页主域），API 走它自己的
+  免 CF 子域 `api.thejavdb.net`；**JavDB / JavDB_JSON 的地址是 `javdb580.com`**。
+  两者是不同站点、不同后端，只是名字长得像，别再搞混。
+* TheJavDB_JSON 的查号链路（`fetch_thejavdb_json.py`）是「借路取号、回站补详情」：
+  借 JavDB 演员页定位并分页拿**番号清单**（复用两站共用的 `_javdb_actor_hits`），
+  再逐番号打 `api.thejavdb.net/movies/{番号}` 回 **thejavdb.net 自己的接口**补详情
+  （发行日/时长/演员/封面）。番号清单与详情元数据来自两个站是设计使然，不是 bug；
+  详情地址 host 必须是 `api.thejavdb.net`，不能落到 javdb580.com。
+* 与 TheJavDB（网页版）同站成对：TheJavDB / TheJavDB_JSON 都是 thejavdb.net，
+  网页版抓静态 HTML field 栏，JSON 版走免 CF 接口。
+
+### 2026-12-06 模拟运行发现：取号被外层 120s wait_for 硬截断
+
+* **现象**：查询演员番号跑 TheJavDB_JSON，藤森里穂站内 1078 部只取到 760 条。
+* **根因**：取号分页 `_javdb_actor_numbers` 每翻一页 `_renew_page_budget()` 续 120s
+  （2026-12-05 定规：整站不设总上限、翻完所有分页为止），但 TheJavDB_JSON 没进
+  `_SELF_MANAGED_BUDGET_SITES` 自管清单——`_fetch_one_name` 对非自管站点套外层
+  固定 120s `asyncio.wait_for`，续期预算被外层掐死，长演员页翻到一半就收手。
+* **修复 1**：`Website.THEJAVDB_JSON` 加入 `_SELF_MANAGED_BUDGET_SITES`（分页取号
+  站点补员必须同步 `tests/test_missing_audit.py::test_all_paged_sites_are_self_managed`
+  的期望清单，漏加会直接红）。
+* **修复 2**：`fetch_thejavdb_json.py` 详情阶段原来一次 `asyncio.gather` 把全部
+  1078 个详情请求放出去——取号翻页续下的预算最多剩 120s，详情跑到一半预算耗尽，
+  剩余请求在 `max(budget, 0.001)` 的 0.001s 超时里集体失败、刷上千行错误日志还
+  触发 `_run_source` 整站重试。改为每 24 个一批、批开头 `_renew_page_budget()`
+  续一页预算，总时长随番号数伸缩，与取号翻页「每页续 120s」同一口径。
+* **测试**：`test_thejavdb_json_details_renew_budget_in_batches`（30 部分两批、
+  批前各续一次预算、deadline 抬回未来、番号全取到、详情地址 host 为
+  api.thejavdb.net）；`test_all_paged_sites_are_self_managed` 补 THEJAVDB_JSON。
+  四个相关测试文件 103 例全过，ruff、mypy 通过。
