@@ -16,12 +16,13 @@
 - **简介 <br> 清理**：`core/utils.replace_word` 在替换表之后统一清除简介/原简介残留的换行标签（全角 ＜br＞、半角 `<br>` 及解码转全角链路产物），其他字段不受影响。
 - **测试**：`test_json_channels.py` 新增 AVBase 6 用例；`test_actor_sources_aggregates.py` 新增 Jav321 桩页兜底；`test_actor_sources_sites.py` 新增 JavLibrary 2 用例；`test_field_value_fidelity.py` 新增 br 清理。
 
-### 修复：TheJavDB_JSON 取号被外层 120s wait_for 硬截断；站点身份澄清
+### TheJavDB_JSON 与 JavDB / JavDB_JSON 完全解耦：退出演员工具（番号刮削不受影响）
 
-- **TheJavDB_JSON 自管预算**：`Website.THEJAVDB_JSON` 加入 `_SELF_MANAGED_BUDGET_SITES`（`actor_search/common.py`），取号分页（`_javdb_actor_numbers` 每页续 120s）不再被外层固定 120s `asyncio.wait_for` 硬截断——2026-12-06 模拟运行实测藤森里穂 1078 部只留 760 条，入清单后整站不设总上限、翻完所有分页为止。
-- **详情分批续预算**：`fetch_thejavdb_json.py` 详情阶段由全量 `asyncio.gather` 改为每 24 个一批、批开头 `_renew_page_budget()`——大演员页一次性放全部详情请求会把取号续下的预算耗尽，剩余请求 0.001s 超时集体失败再触发整站重试；总时长随番号数伸缩，与取号翻页同一口径。
-- **站点身份澄清（用户强调）**：TheJavDB_JSON 站点地址是 **https://thejavdb.net/**（API 走子域 api.thejavdb.net），与 JavDB（javdb580.com）是两个不同站点——取号借 JavDB 演员页定位并分页拿番号清单，详情全部回到 thejavdb.net 自己的免 CF 接口；docstring 澄清，`docs/Development.md` / `docs/MEMORY.md` 立规。
-- **测试**：`test_all_paged_sites_are_self_managed` 补 `THEJAVDB_JSON`；新增 `test_thejavdb_json_details_renew_budget_in_batches`；四个相关测试文件 103 例全过，ruff、mypy 通过。
+- **定规**：TheJavDB_JSON 地址是 **https://thejavdb.net/**（API 走免 CF 子域 api.thejavdb.net），JavDB / JavDB_JSON 的地址是 **https://javdb580.com/**——三站是完全不同的网站、完全不同的刮削器、演员取号也完全不同，代码不得混在一起、不得相互引用，彼此相互独立、互不影响。
+- **技术事实（逐项探测）**：thejavdb.net 网页全站 SPA + Cloudflare 挑战抓不了；免 CF 接口只有单番号详情 `/v1/movies/{番号}`，演员/搜索端点全部被 CF 挑战/1020 拦（`/openapi.json`、`/v2/*` 均 404），官方 thejavdb-api 仓库已下架——没有可编程的演员/搜索端点，也不许借 JavDB 实现。
+- **拆除**：删除 `fetch_thejavdb_json.py`，`registry.py` 撤 import/映射/登记，`common.py` 撤 `_SELF_MANAGED_BUDGET_SITES` 成员与 TYPE_CHECKING 声明（演员工具按「清单内无 fetcher」skipped 日志点名），`fetch_javdb_base.py` docstring 改回「五站共用」。当日早些时候的「自管清单补员 + 详情分批续预算」修复随解耦一并撤销（其对象已不存在）。
+- **番号刮削不动**：`TheJavdbApiCrawler`（免 CF 单番号详情）本就不引用 JavDB，三站代码零交叉。
+- **测试**：新增守卫 `test_thejavdb_json_fully_decoupled_from_actor_tool`；`test_json_sites_registered_for_missing_check` 定 THEJAVDB_JSON 为未注册 JSON 站唯一例外；`test_all_paged_sites_are_self_managed` 撤员；7 个相关测试文件 192 例全过，ruff、mypy 通过。文档同步：Development.md 专题改写、MEMORY.md 长期定规。
 
 ### 版本日期改定 20261206
 

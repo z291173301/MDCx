@@ -2560,37 +2560,48 @@ JSON 源，不必强求「一站一个 crawler 文件」。
 - [ ] **门禁与回归基线**：`scripts/check.py` 全绿（ruff format/check、mypy、线程安全）+ 受影响测试集全通过；全量用 `-n 4` xdist 取结果，Qt 相关既有失败须隔离复现后判定，不得误判为回归。
 
 
-## TheJavDB_JSON 站点身份与自管预算（2026-12-06）
+## TheJavDB_JSON 与 JavDB / JavDB_JSON 完全解耦（2026-12-06）
 
-### 站点身份：thejavdb.net 与 JavDB 是两个不同站点（用户 2026-12-06 强调）
+### 站点身份：三站完全不同，互不引用、互不影响（用户 2026-12-06 定规）
 
-* **TheJavDB_JSON 的站点地址是 `https://thejavdb.net/`**（网页主域），API 走它自己的
-  免 CF 子域 `api.thejavdb.net`；**JavDB / JavDB_JSON 的地址是 `javdb580.com`**。
-  两者是不同站点、不同后端，只是名字长得像，别再搞混。
-* TheJavDB_JSON 的查号链路（`fetch_thejavdb_json.py`）是「借路取号、回站补详情」：
-  借 JavDB 演员页定位并分页拿**番号清单**（复用两站共用的 `_javdb_actor_hits`），
-  再逐番号打 `api.thejavdb.net/movies/{番号}` 回 **thejavdb.net 自己的接口**补详情
-  （发行日/时长/演员/封面）。番号清单与详情元数据来自两个站是设计使然，不是 bug；
-  详情地址 host 必须是 `api.thejavdb.net`，不能落到 javdb580.com。
-* 与 TheJavDB（网页版）同站成对：TheJavDB / TheJavDB_JSON 都是 thejavdb.net，
-  网页版抓静态 HTML field 栏，JSON 版走免 CF 接口。
+* **TheJavDB_JSON 的站点地址是 `https://thejavdb.net/`**（API 走它自己的免 CF 子域
+  `api.thejavdb.net`）；**JavDB / JavDB_JSON 的地址是 `https://javdb580.com/`**。
+  三站是完全不同的网站、完全不同的刮削器、演员取号也完全不同——**代码不得混在一起，
+  不得相互引用，彼此相互独立、互不影响**（2026-12-06 用户定规）。
+* TheJavDB / TheJavDB_JSON 同属 thejavdb.net（网页版抓静态 HTML field 栏，JSON 版
+  走免 CF 接口）；它们与 JavDB 族（JavDB、JavDB_JSON）没有任何关系。
 
-### 2026-12-06 模拟运行发现：取号被外层 120s wait_for 硬截断
+### TheJavDB_JSON 退出演员工具的技术事实（2026-12-06 逐项探测）
 
-* **现象**：查询演员番号跑 TheJavDB_JSON，藤森里穂站内 1078 部只取到 760 条。
-* **根因**：取号分页 `_javdb_actor_numbers` 每翻一页 `_renew_page_budget()` 续 120s
-  （2026-12-05 定规：整站不设总上限、翻完所有分页为止），但 TheJavDB_JSON 没进
-  `_SELF_MANAGED_BUDGET_SITES` 自管清单——`_fetch_one_name` 对非自管站点套外层
-  固定 120s `asyncio.wait_for`，续期预算被外层掐死，长演员页翻到一半就收手。
-* **修复 1**：`Website.THEJAVDB_JSON` 加入 `_SELF_MANAGED_BUDGET_SITES`（分页取号
-  站点补员必须同步 `tests/test_missing_audit.py::test_all_paged_sites_are_self_managed`
-  的期望清单，漏加会直接红）。
-* **修复 2**：`fetch_thejavdb_json.py` 详情阶段原来一次 `asyncio.gather` 把全部
-  1078 个详情请求放出去——取号翻页续下的预算最多剩 120s，详情跑到一半预算耗尽，
-  剩余请求在 `max(budget, 0.001)` 的 0.001s 超时里集体失败、刷上千行错误日志还
-  触发 `_run_source` 整站重试。改为每 24 个一批、批开头 `_renew_page_budget()`
-  续一页预算，总时长随番号数伸缩，与取号翻页「每页续 120s」同一口径。
-* **测试**：`test_thejavdb_json_details_renew_budget_in_batches`（30 部分两批、
-  批前各续一次预算、deadline 抬回未来、番号全取到、详情地址 host 为
-  api.thejavdb.net）；`test_all_paged_sites_are_self_managed` 补 THEJAVDB_JSON。
-  四个相关测试文件 103 例全过，ruff、mypy 通过。
+* **网页**：thejavdb.net 全站是 React SPA + Cloudflare 托管挑战，curl_cffi
+  （chrome124 / safari17_0）抓主页、搜索页、演员页一律 403 `Just a moment...`，
+  静态抓取路线不存在。
+* **API**：`api.thejavdb.net` 免 CF 的真实端点只有单番号详情
+  `GET /v1/movies/{番号}`（未收录回 `{"error": "Movie not found."}`）；
+  `/v1/actors*`、`/v1/search*`、`/v1/actresses*`、`/v1/movies?actress=…` 全部被
+  CF 挑战/防火墙规则 1020 拦截；`/v1/movies/search` 只是路由匹配到
+  `{universal_id}="search"` 的详情 404，不是搜索端点；`/openapi.json`、`/docs`、
+  `/v2/*`、`/v3/*` 均 404（`/v1/` 根路径已废弃）。详情 JSON 的 `actresses`
+  只是名字列表，不带演员 ID。
+* **官方资料**：thejavdb 官方的 `thejavdb-api`、`thejavdb/mdcx` 仓库已下架
+  （Repository not found）；官方桌面应用 `thejavdb/JavTurbo` 只剩 README 无源码。
+  结论：**thejavdb.net 当前没有任何可编程访问的演员/搜索端点**。
+
+### 演员工具拆除（用户确认「移出演员工具」）
+
+* 旧实现的取号链路「借 JavDB 演员页定位并分页拿番号清单 + 逐番号打
+  `api.thejavdb.net` 补详情」与用户「互不引用」的定规冲突，且 thejavdb 没有
+  独立取号通道，按用户确认**整体移出演员工具**：
+  - 删除 `fetch_thejavdb_json.py`；
+  - `registry.py` 撤掉 `_fetch_thejavdb_json` 的 import、`SITE_FETCHERS` 映射、
+    `_REGISTERED_FETCHERS` 登记；
+  - `common.py` 撤掉 `_SELF_MANAGED_BUDGET_SITES` 成员与 `TYPE_CHECKING` 声明
+    （演员工具里它按「清单内无 fetcher」走 skipped 日志点名，不静默）；
+  - `fetch_javdb_base.py` docstring 从「六站共用」改回「五站共用」。
+* **番号刮削通道完全不动**：`TheJavdbApiCrawler`（DmmCrawler 子类，
+  `/v1/movies/{番号}` 免 CF 详情）本就不引用 JavDB，继续正常刮削。
+* **守卫**：`test_thejavdb_json_fully_decoupled_from_actor_tool` 断言
+  THEJAVDB_JSON 不在 `_SITE_FETCHERS` 与 `_SELF_MANAGED_BUDGET_SITES`，谁再接回
+  直接红；`test_json_sites_registered_for_missing_check` 同步把 THEJAVDB_JSON 定为
+  「未注册 JSON 站」的唯一例外。
+* 相关测试 192 例全过，ruff、mypy 通过。
