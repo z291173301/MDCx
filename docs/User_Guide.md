@@ -211,7 +211,7 @@ export QT_QPA_PLATFORM=xcb
 3. 在设置里申请 API Key
 4. 填到 MDCx 设置里
 
-**配置代理**：设置 → 网络 → 代理，支持 HTTP/HTTPS/SOCKS5。「使用代理」与「全部走代理」默认勾选，开箱即所有请求经代理转发、由代理软件分流；取消「全部走代理」后按「使用代理网站」名单分流——默认名单已包含除默认直连站外全部数据源站点及其镜像域名（另含 `amazon.co.jp`、`github.com`、`google.com` 等必要域名），可直接填数据源名（如 `JavDB`、`Missav`），名单外的域名直连，可按需增删。另有「直连白名单」，优先级高于代理名单（开启「全部走代理」时也生效），、JavDay、JavDB、JavDB_JSON、JavLibrary、LibreDMM、Lulubar、Madouqu、TheJavDB、ThepornDB 这批默认直连站。
+**配置代理**：设置 → 网络 → 代理，支持 HTTP/HTTPS/SOCKS5。「使用代理」与「全部走代理」默认勾选，开箱即所有请求经代理转发、由代理软件分流；取消「全部走代理」后按「使用代理网站」名单分流——默认名单已包含除默认直连站外全部数据源站点及其镜像域名（另含 `amazon.co.jp`、`github.com`、`google.com` 等必要域名），可直接填数据源名（如 `JavDB`、`Missav`），名单外的域名直连，可按需增删。另有「直连白名单」，优先级高于代理名单（开启「全部走代理」时也生效），默认收录 Airav、FC2CMADB、JavDay、JavDB、JavDB_JSON、JavLibrary、LibreDMM、Lulubar、Madouqu、TheJavDB、ThepornDB 这批默认直连站。
 
 **Cloudfleare 校验服务**：设置 → 网络 →「Cloudfleare 校验服务」可填写可信落地域名（逗号分隔，支持 `*.example.com` 子域通配，如 `javbus.com,*.javbus.com`）。用于校验 Bypass 服务落地或重定向后的最终域名，防止第三方 Bypass 服务被劫持时把恶意页面当数据写入 NFO；留空表示不校验（默认）。
 
