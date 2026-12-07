@@ -86,7 +86,6 @@ MDCx 支持的功能全景。只想快速上手的话，先看 [QuickStart.md](Q
 | Madouqu | madouqu.shop | 国产：仅限国产 |
 | Madou.club | madou.club | 国产：麻豆番号 |
 | Lulubar | lulubar.net | 综合：仅限有码 |
-| IQQTV | iqqtv.com | 综合：有码+无码+素人+国产 |
 | JavDay | javday.app | 综合：有码+无码+国产 |
 | JavFree | javfree.me | 综合：有码+FC2 |
 | ThepornDB_JSON | api.theporndb.net | 欧美：欧美番号 |
@@ -106,13 +105,13 @@ MDCx 支持的功能全景。只想快速上手的话，先看 [QuickStart.md](Q
 
 | 类型 | 默认网站源 |
 |------|-----------|
-| **有码番号**（65） | Official·Attackers、Official·Befree、Official·Bi、Official·Bibian、Official·Dahlia、Official·Dasdas、Official·E-Body、Official·Faleno、Official·Fitch、Official·Hajimekikaku、Official·HHH、Official·Honnaka、Official·Ideapocket、Official·Kawaii、Official·Kirakira、Official·Madonna、Official·MGStage、Official·Miman、Official·MKO、Official·Moodyz、Official·Muku、Official·MVG、Official·MyWife、Official·Nanpa、Official·Opera、Official·Oppai、Official·Premium、Official·Rookie、Official·S1S1S1、Official·Tameikegoro、Official·To-satsu、Official·V-AV、Official·Wanz、AVBase_JSON、AVMOO_JSON、DMM_JSON、Hbox_JSON、JavDB_JSON、JavFree_JSON、LibreDMM_JSON、Missav_JSON、Official·MyWife_JSON、Prestige_JSON、R18_JSON、TheJavDB_JSON、Xcity_JSON、AVBase、AVMOO、DMM、FreeJavBT、Getchu、Hbox、IQQTV、Jav321、JavBus、JavDay、JavDB、JavFree、JavLibrary、LibreDMM、Lulubar、Missav、R18.dev、TheJavDB |
-| **无码番号**（11） | AVSOX_JSON、JavDB_JSON、AVEntertainments、FreeJavBT、IQQTV、JavBus、JavDay、JavDB、JavFree_JSON、Lulubar、Missav_JSON |
-| **个摄番号**（16） | AVSOX_JSON、FC2CMADB_JSON、JavDB_JSON、JavFree_JSON、Missav_JSON、AVSOX、FC2、FC2CMADB、FreeJavBT、IQQTV、JavBus、JavDB、JavFree、Lulubar、Missav、TheJavDB |
-| **欧美番号**（10） | ThepornDB_JSON、AVHeat_JSON、JavDB_JSON、FreeJavBT、IQQTV、JavBus、JavDB、Lulubar、Missav_JSON、TheJavDB_JSON |
-| **国产传媒**（11） | FreeJavBT、IQQTV、JavBus、JavDay、JavDB、JavDB_JSON、Madou.club、Madouqu、Madouqu_JSON、Missav、Missav_JSON |
+| **有码番号**（64） | Official·Attackers、Official·Befree、Official·Bi、Official·Bibian、Official·Dahlia、Official·Dasdas、Official·E-Body、Official·Faleno、Official·Fitch、Official·Hajimekikaku、Official·HHH、Official·Honnaka、Official·Ideapocket、Official·Kawaii、Official·Kirakira、Official·Madonna、Official·MGStage、Official·Miman、Official·MKO、Official·Moodyz、Official·Muku、Official·MVG、Official·MyWife、Official·Nanpa、Official·Opera、Official·Oppai、Official·Premium、Official·Rookie、Official·S1S1S1、Official·Tameikegoro、Official·To-satsu、Official·V-AV、Official·Wanz、AVBase_JSON、AVMOO_JSON、DMM_JSON、Hbox_JSON、JavDB_JSON、JavFree_JSON、LibreDMM_JSON、Missav_JSON、Official·MyWife_JSON、Prestige_JSON、R18_JSON、TheJavDB_JSON、Xcity_JSON、AVBase、AVMOO、DMM、FreeJavBT、Getchu、Hbox、Jav321、JavBus、JavDay、JavDB、JavFree、JavLibrary、LibreDMM、Lulubar、Missav、R18.dev、TheJavDB |
+| **无码番号**（10） | AVSOX_JSON、JavDB_JSON、AVEntertainments、FreeJavBT、JavBus、JavDay、JavDB、JavFree_JSON、Lulubar、Missav_JSON |
+| **个摄番号**（15） | AVSOX_JSON、FC2CMADB_JSON、JavDB_JSON、JavFree_JSON、Missav_JSON、AVSOX、FC2、FC2CMADB、FreeJavBT、JavBus、JavDB、JavFree、Lulubar、Missav、TheJavDB |
+| **欧美番号**（9） | ThepornDB_JSON、AVHeat_JSON、JavDB_JSON、FreeJavBT、JavBus、JavDB、Lulubar、Missav_JSON、TheJavDB_JSON |
+| **国产传媒**（10） | FreeJavBT、JavBus、JavDay、JavDB、JavDB_JSON、Madou.club、Madouqu、Madouqu_JSON、Missav、Missav_JSON |
 | **国产短剧**（2） | JavDay、Lulubar |
-| **动漫里番**（9） | DMM、DMM_JSON、Getchu、Hbox、Hbox_JSON、IQQTV、Jav321、JavDB、JavDB_JSON |
+| **动漫里番**（8） | DMM、DMM_JSON、Getchu、Hbox、Hbox_JSON、Jav321、JavDB、JavDB_JSON |
 
 > 组内站点顺序（组内先后即优先级递减，2026-11-19 口径）：所有分组全组站点按站点值 A-Z 排列。双击分组标题加入启用网站时同样按这份组内顺序。
 > **「国产短剧」组挂 `JavDay` + `Lulubar` 两站**（原「素人番号」组 28 站全部移除，配置字段名仍是 `website_suren`）：国产短剧条目**本身没有番号**，JavDay 只给站内随机 ID（`/videos/Gb5WuoJw/`），文件名也是千奇百怪没有统一格式，既**不能按路径或文件名自动识别**，别的站又全靠番号查——查不到就是查不到，留在组里只会给每条影片白挂一次请求。故这一组只在**「锁定刮削类型」选「国产短剧」**时才生效（走 JavDay 的站内搜索页按剧名找页面，或用户手动指定页面），程序不做任何 DUANJU 自动识别；**以前的素人番号（`SIRO-`、`LUXU-` 等）全部按有码刮削**，它们是有码厂牌的正规番号。
@@ -126,11 +125,11 @@ MDCx 支持的功能全景。只想快速上手的话，先看 [QuickStart.md](Q
 **各爬虫适用类型**（能力分类，统计的是该站实际能处理的番号类型，与上表「说明」列的定位标签不是同一维度，因此会出现 Getchu、AVBase 等同时出现在「仅限有码」与带「综合：」标签的站点里；与上面的默认名单也不必一一对应，默认名单只收「该站确实能查到该类型条目」的站。例外：按用户 2026-11-10 要求，`TheJavDB` 虽仍按有码能力归类，也已加入无码番号、个摄番号默认名单；`TheJavDB_JSON` 只留在有码番号组）：
 - **仅限有码**：DMM、DMM_JSON、TheJavDB_JSON、TheJavDB、Official·MyWife_JSON、LibreDMM、R18_JSON、R18.dev、AVBase、Xcity、Official·Prestige_JSON、Official·MGStage、Getchu、JavLibrary、FreeJavBT、Lulubar、AVMOO、AVMOO_JSON、Official·Dahlia、Official·Faleno、Official·S1、Official·Moodyz、Official·Madonna、Official·Wanz、Official·Ideapocket、Official·Kirakira、Official·E-Body、Official·Bi、Official·Premium、Official·Miman、Official·Tameikegoro、Official·Fitch、Official·Kawaii、Official·Befree、Official·Muku、Official·Attackers、Official·MKO、Official·Dasdas、Official·MVG、Official·Opera、Official·Oppai、Official·V-AV、Official·To-satsu、Official·Bibian、Official·Honnaka、Official·Rookie、Official·Nanpa、Official·Hajimekikaku、Official·HHH、Jav321、Hbox
 - **无码专属**：AVEntertainments、AVSOX、AVSOX_JSON、Official·1Pondo_JSON、Official·10Musume_JSON、Official·Caribbeancom_JSON、Official·HEYZO_JSON、Official·Pacopacomama_JSON
-- **综合（有码+无码）**：JavBus、JavDB、JavDB_JSON、Missav、Missav_JSON、JavDay、JavFree、IQQTV
-- **素人作品（2.6.0 起按有码刮削）**：AVBase、DMM、DMM_JSON、IQQTV、JavBus、JavDB、Official·MGStage、Missav、Missav_JSON、Official·Prestige_JSON、Official·MyWife_JSON、Official·Dahlia、Official·Faleno
+- **综合（有码+无码）**：JavBus、JavDB、JavDB_JSON、Missav、Missav_JSON、JavDay、JavFree
+- **素人作品（2.6.0 起按有码刮削）**：AVBase、DMM、DMM_JSON、JavBus、JavDB、Official·MGStage、Missav、Missav_JSON、Official·Prestige_JSON、Official·MyWife_JSON、Official·Dahlia、Official·Faleno
 - **FC2**：FC2、FC2CMADB、FC2CMADB_JSON、JavDB、JavFree
 - **欧美**：AVheat、AVHeat_JSON、ThepornDB_JSON
-- **国产**：IQQTV、JavDay、Madou.club、Madouqu
+- **国产**：JavDay、Madou.club、Madouqu
 
 ### DMM 官方高清直链
 

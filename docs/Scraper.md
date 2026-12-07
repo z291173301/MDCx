@@ -61,7 +61,6 @@ MDCx 刮削网站类型汇总表
     FreeJavBT     https://freejavbt.com         导航 有碼 / 無碼 / 歐美 / FC2 + 系列 LUXU / ARA / SIRO / AV Bro
     Hbox          https://hbox.jp               アダルト総合サイト：AV 有码 + 動漫/里番；只能按标题搜，不支持番号搜索
     Hbox_JSON     https://hbox.jp               详情页内联 gtmSetItemList JSON 通道（免网页 DOM 解析）
-    IQQTV         https://iqqtv.net/cn          iqqtv.net。导航 日本/獨家/國產/無碼/歐美；识别 1pondo 系前缀
     JavBus        https://www.javbus.com        四条线路轮流：www.javbus.com → www.dmmsee.casa → www.javsee.cyou → www.cdnbus.bond
     JavDay        https://javday.app            「JAVDAY | 免費高清AV在線看| 麻豆 SWAG 看到飽」
     JavDB         https://javdb580.com          默认走 580 镜像（580/573/574/575 自动轮询）；Tags: Censored/Uncensored/Western/FC2/Anime；Makers 含「麻豆傳媒映畫」
@@ -92,7 +91,6 @@ MDCx 刮削网站类型汇总表
     AVSOX             https://avsox.shop/cn         avsox.shop。与 avmoo/avheat 同 tellme.pw AIO 平台，纯无码
     AVEntertainments  https://aventertainments.com  AV 安态。「正規無修正」DVD 販売 / 配信
     FreeJavBT         https://freejavbt.com         导航 有碼 / 無碼 / 歐美 / FC2 + 系列 LUXU / ARA / SIRO / AV Bro
-    IQQTV             https://iqqtv.net/cn          iqqtv.net。导航 日本/獨家/國產/無碼/歐美；识别 1pondo 系前缀
     JavBus            https://www.javbus.com        四条线路轮流：www.javbus.com → www.dmmsee.casa → www.javsee.cyou → www.cdnbus.bond
     JavDay            https://javday.app           「JAVDAY | 免費高清AV在線看| 麻豆 SWAG 看到飽」
     JavDB             https://javdb580.com          默认走 580 镜像（580/573/574/575 自动轮询）；Tags: Censored/Uncensored/Western/FC2/Anime；Makers 含「麻豆傳媒映畫」
@@ -113,7 +111,6 @@ MDCx 刮削网站类型汇总表
     AVSOX       https://avsox.shop/cn         avsox.shop。与 avmoo/avheat 同 tellme.pw AIO 平台，纯无码
     FC2CMADB    https://fc2cmadb.com          fc2cmadb.com。FC2 目录站，卖家名多为素人（マスクde本物素人 等）
     FreeJavBT   https://freejavbt.com         导航 有碼 / 無碼 / 歐美 / FC2 + 系列 LUXU / ARA / SIRO / AV Bro
-    IQQTV       https://iqqtv.net/cn          iqqtv.net。导航 日本/獨家/國產/無碼/歐美；识别 1pondo 系前缀
     JavBus      https://www.javbus.com        四条线路轮流：www.javbus.com → www.dmmsee.casa → www.javsee.cyou → www.cdnbus.bond
     JavDB       https://javdb580.com          默认走 580 镜像（580/573/574/575 自动轮询）；Tags: Censored/Uncensored/Western/FC2/Anime；Makers 含「麻豆傳媒映畫」
     JavDB_JSON   https://apidd.czssdgz.com     JavDB App 接口镜像（apidd.*），内容集同 JavDB
@@ -129,7 +126,6 @@ MDCx 刮削网站类型汇总表
 
   ── 第三方 / 聚合站 (6) ──
     AVheat      https://avheat.shop/cn        「AVHEAT - 你的线上欧美成人影片情报站」
-    IQQTV       https://iqqtv.net/cn          iqqtv.net。导航 日本/獨家/國產/無碼/歐美；识别 1pondo 系前缀
     JavBus      https://www.javbus.com        四条线路轮流：www.javbus.com → www.dmmsee.casa → www.javsee.cyou → www.cdnbus.bond
     JavDB       https://javdb580.com          默认走 580 镜像（580/573/574/575 自动轮询）；Tags: Censored/Uncensored/Western/FC2/Anime；Makers 含「麻豆傳媒映畫」
     JavDB_JSON   https://apidd.czssdgz.com     JavDB App 接口镜像（apidd.*），内容集同 JavDB
@@ -147,7 +143,6 @@ MDCx 刮削网站类型汇总表
 
   ── 第三方 / 聚合站 (6) ──
     FreeJavBT   https://freejavbt.com         导航 有碼 / 無碼 / 歐美 / FC2 + 系列 LUXU / ARA / SIRO / AV Bro
-    IQQTV       https://iqqtv.net/cn          iqqtv.net。导航 日本/獨家/國產/無碼/歐美；识别 1pondo 系前缀
     JavBus      https://www.javbus.com        四条线路轮流：www.javbus.com → www.dmmsee.casa → www.javsee.cyou → www.cdnbus.bond
     JavDay      https://javday.app           「JAVDAY | 免費高清AV在線看| 麻豆 SWAG 看到飽」
     JavDB       https://javdb580.com          默认走 580 镜像（580/573/574/575 自动轮询）；Tags: Censored/Uncensored/Western/FC2/Anime；Makers 含「麻豆傳媒映畫」
@@ -185,7 +180,6 @@ MDCx 刮削网站类型汇总表
     Getchu     http://getchu.com       里番/同人志/书籍/动漫商品邮购；DLID* 前缀强制路由本站
     Hbox       https://hbox.jp         アダルト総合サイト：AV 有码 + 動漫/里番；只能按标题搜，不支持番号搜索
     Hbox_JSON  https://hbox.jp         详情页内联 gtmSetItemList JSON 通道
-    IQQTV      https://iqqtv.net/cn    综合站（有码/无码/欧美/国产），按用户 2026-11-10 口径也进动漫里番组
     Jav321     https://www.jav321.com  DMM 系聚合站：/video/h_xxx 与 digital/video/h_xxx 即动漫，mosaic 返回动漫
     JavDB      https://javdb580.com    Tags 含 Anime
     JavDB_JSON  https://javdbapp.com    同 JavDB（App 接口，免 CF）
@@ -218,7 +212,6 @@ FreeJavBT         有码：仅限有码              有码+无码+FC2+欧美   
 Getchu            综合：有码+游戏+视频        有码（另有里番/同人/书籍/动漫）  http://getchu.com               AIV-10
 Hbox              综合：有码+动漫/里番        有码+动漫/里番                   https://hbox.jp                 FNS-266
 Hbox_JSON         有码+动漫（详情页内联 JSON）  有码+动漫/里番                   https://hbox.jp                 NHDTC-252
-IQQTV             综合：有码+无码+素人+国产   有码+无码+素人+欧美+国产         https://iqqtv.net/cn               IDPC-002
 JavBus            综合：有码+无码             有码+无码+FC2+欧美               https://www.javbus.com
 JavDay            综合：有码+无码+国产        有码+无码+国产                   https://javday.app
 JavDB             综合：有码+无码+动漫         有码+无码+FC2+欧美+动漫         https://javdb580.com
@@ -298,7 +291,7 @@ Xcity             有码：仅限有码              有码                     
     Official·Rookie       Official·Nanpa        Official·Hajimekikaku Official·HHH
     Official·1Pondo_JSON  Official·10Musume     Official·Caribbeancom Official·HEYZO
     Official·Pacopacomama LibreDMM              Official·MGStage      Official·Prestige_JSON
-    AVBase                JavDB                 JavBus                IQQTV
+    AVBase                JavDB                 JavBus
     FreeJavBT             Missav                AVSOX                 AVMOO
     FC2                   FC2CMADB
 
