@@ -56,9 +56,7 @@ MDCx 刮削网站类型汇总表
     Official·Prestige_JSON https://prestige-av.com     PRESTIGE 搜索与商品 JSON，MDCx 站点描述「有码+素人」
     Xcity                  https://tc.xcity.jp         XCITY 日系有码综合会员站（JS 渲染，导航不可读）
 
-  ── 第三方 / 聚合站 (21) ──
-    7mmtv         https://7mmtv.sx              导航 有碼AV/無碼AV/素人AV/無碼破解/國產影片；FC2 前缀单独判定
-    Airav.cc      https://airav.io              airav.io。分类磁贴含 素人 / 無碼，按分类切换有码/无码
+  ── 第三方 / 聚合站 (19) ──
     AVMOO         https://avmoo.shop/cn         「AVMOO - 你的线上日本成人影片情报站」，纯日系有码
     FreeJavBT     https://freejavbt.com         导航 有碼 / 無碼 / 歐美 / FC2 + 系列 LUXU / ARA / SIRO / AV Bro
     Hbox          https://hbox.jp               アダルト総合サイト：AV 有码 + 動漫/里番；只能按标题搜，不支持番号搜索
@@ -90,9 +88,7 @@ MDCx 刮削网站类型汇总表
     Official·HEYZO         https://heyzo.com         「HEYZO | 無修正 オールジャンル」
     Official·Pacopacomama  https://pacopacomama.com  「パコパコママ - 人妻・熟女専門アダルト動画」
 
-  ── 第三方 / 聚合站 (15) ──
-    7mmtv             https://7mmtv.sx              导航 有碼AV/無碼AV/素人AV/無碼破解/國產影片；FC2 前缀单独判定
-    Airav.cc          https://airav.io              airav.io。分类磁贴含 素人 / 無碼，按分类切换有码/无码
+  ── 第三方 / 聚合站 (13) ──
     AVSOX             https://avsox.shop/cn         avsox.shop。与 avmoo/avheat 同 tellme.pw AIO 平台，纯无码
     AVEntertainments  https://aventertainments.com  AV 安态。「正規無修正」DVD 販売 / 配信
     FreeJavBT         https://freejavbt.com         导航 有碼 / 無碼 / 歐美 / FC2 + 系列 LUXU / ARA / SIRO / AV Bro
@@ -113,9 +109,7 @@ MDCx 刮削网站类型汇总表
   ── 官网 / 厂牌 / 官方接口 (2) ──
     FC2           https://adult.contents.fc2.com FC2 电子市场官网。导航含 素人 / 无码 / 个人拍摄
 
-  ── 第三方 / 聚合站 (12) ──
-    7mmtv       https://7mmtv.sx              导航 有碼AV/無碼AV/素人AV/無碼破解/國產影片；FC2 前缀单独判定
-    Airav.cc    https://airav.io              airav.io。分类磁贴含 素人 / 無碼，按分类切换有码/无码
+  ── 第三方 / 聚合站 (10) ──
     AVSOX       https://avsox.shop/cn         avsox.shop。与 avmoo/avheat 同 tellme.pw AIO 平台，纯无码
     FC2CMADB    https://fc2cmadb.com          fc2cmadb.com。FC2 目录站，卖家名多为素人（マスクde本物素人 等）
     FreeJavBT   https://freejavbt.com         导航 有碼 / 無碼 / 歐美 / FC2 + 系列 LUXU / ARA / SIRO / AV Bro
@@ -133,8 +127,7 @@ MDCx 刮削网站类型汇总表
 ================================================================================================================
   ── 官网 / 厂牌 / 官方接口 (1) ──
 
-  ── 第三方 / 聚合站 (8) ──
-    7mmtv       https://7mmtv.sx              导航 有碼AV/無碼AV/素人AV/無碼破解/國產影片；FC2 前缀单独判定
+  ── 第三方 / 聚合站 (6) ──
     AVheat      https://avheat.shop/cn        「AVHEAT - 你的线上欧美成人影片情报站」
     IQQTV       https://iqqtv.net/cn          iqqtv.net。导航 日本/獨家/國產/無碼/歐美；识别 1pondo 系前缀
     JavBus      https://www.javbus.com        四条线路轮流：www.javbus.com → www.dmmsee.casa → www.javsee.cyou → www.cdnbus.bond
@@ -152,8 +145,7 @@ MDCx 刮削网站类型汇总表
     Madouqu     https://madouqu.shop  madouqu.com/shop「麻豆区 - 麻豆传媒等国产传媒视频」
     Madouqu_JSON https://madouqu.shop WordPress REST /wp-json/wp/v2/posts JSON 通道
 
-  ── 第三方 / 聚合站 (7) ──
-    7mmtv       https://7mmtv.sx              导航 有碼AV/無碼AV/素人AV/無碼破解/國產影片；FC2 前缀单独判定
+  ── 第三方 / 聚合站 (6) ──
     FreeJavBT   https://freejavbt.com         导航 有碼 / 無碼 / 歐美 / FC2 + 系列 LUXU / ARA / SIRO / AV Bro
     IQQTV       https://iqqtv.net/cn          iqqtv.net。导航 日本/獨家/國產/無碼/歐美；识别 1pondo 系前缀
     JavBus      https://www.javbus.com        四条线路轮流：www.javbus.com → www.dmmsee.casa → www.javsee.cyou → www.cdnbus.bond
@@ -210,8 +202,6 @@ MDCx 刮削网站类型汇总表
 
 站点              MDCx 站点说明               实访内容类型                        官网地址                                探针番号
 --------------------------------------------------------------------------------------------------------------------------
-7mmtv             综合：有码+无码+素人+FC2    有码+无码+素人+FC2+国产          https://7mmtv.sx
-Airav.cc          有码：仅限有码              有码+无码+素人                   https://airav.io
 AVBase            聚合：有码+素人             有码+素人                        https://avbase.net
 AVBase_JSON       聚合：有码+素人（JSON）       有码+素人                        https://avbase.net              SNOS-540
 AVEntertainments  无码：仅限无码              无码（该站只有无码番号）         https://aventertainments.com    GLDV-006
@@ -342,15 +332,14 @@ Xcity             有码：仅限有码              有码                     
 ■ 编辑对话框 UI（软件设置 → 刮削网站 → 类型刮削网站 → 编辑网站）
     可用网站候选区  开头七个加粗标题（有码｜无码｜个摄｜欧美｜传媒｜短剧｜动漫），紧接着右边
                     就接着铺全部可用站点、每个站只出现一次：
-                        有码｜无码｜个摄｜欧美｜传媒｜短剧｜动漫｜7mmtv｜Airav.cc｜AVBase ｜ …
+                        有码｜无码｜个摄｜欧美｜传媒｜短剧｜动漫｜AVBase ｜ …
                         …  Xcity                    ← 标题之下是一份去重后的 A-Z 名单
                         （分组只留在标题上：**双击**标题 = 整组加入、右键标题 = 复制本组
                           或整组加入，名单取自上面七组默认名单同一个常量 TYPE_DEFAULT_SITES，
                           界面与默认行为不会各走一套；不属任何一组的 MyWife 也在 A-Z 里，
                           没有单独的「其他」分组标题）
     站点悬停提示    只有一行，分隔符一律「/」（不用顿号，省宽度）：
-                        <定位>：<类型名单>      7mmtv→「综合：有码/无码/传媒」
-                                              AVSOX→「无码：无码」、Madou.club→「国产：麻豆」
+                        <定位>：<类型名单>                                              AVSOX→「无码：无码」、Madou.club→「国产：麻豆」
                                               冒号前的定性词沿用各站自己的定位说明，
                                               后面的名单由 TYPE_DEFAULT_SITES 现算、次序随七个标题
                     名单里不写「动漫」「个摄」：动漫与其它类型的片子混在一站时不必单列；
@@ -359,7 +348,7 @@ Xcity             有码：仅限有码              有码                     
                     原本是三行（「能力概览 / 类型：… / 联动：…」），后两行按用户要求整行删掉：
                     第一行已经把类型名单说全，后两行是同一件事的重复，还把悬停框撑成三行。
                     原本第一行的值还是爬虫 description 里写死的文案（「综合：有码+无码+FC2」），
-                    会与实际默认名单对不上（7mmtv 明明也在欧美、传媒名单里）；不属任何类型组
+                    会与实际默认名单对不上（跨类型站的收录范围经常变化）；不属任何类型组
                     或名单被隐空的站（FC2）改用自己那行定位说明。
                     名单只有一项时，这一行冒号后可改用该站的别称（_CAPTION_TYPE_ALIAS），
                     如 Madou.club 只有国产，重复一遍不如写厂牌别称「国产：麻豆」。
