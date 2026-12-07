@@ -268,7 +268,6 @@ Qt 生命周期 · 崩溃与内存 · UI 排错 · 并发与网络库 · 站点�
 | TheJavDB ↔ TheJavDB_JSON | ✅ 完全解耦 |
 | FC2 ↔ FC2_JSON | ✅ 完全解耦，JSON 版自实现 FC2 API + article widget 合并 |
 | LibreDMM ↔ LibreDMM_JSON | ✅ 完全解耦，JSON 版自实现 LibreDMM API + DOM 字段合并 |
-| 7mmtv ↔ 7mmtv_JSON | ✅ 完全解耦 |
 | Missav ↔ Missav_JSON | ✅ 完全解耦 |
 | JavFree ↔ JavFree_JSON | ✅ 完全解耦 |
 | Madouqu ↔ Madouqu_JSON | ✅ 完全解耦 |
