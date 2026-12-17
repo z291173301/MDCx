@@ -1618,6 +1618,26 @@ Edge 的 stdout/stderr 直接丢 `DEVNULL`，报错也不带退出码，用户�
 - **界面**：编辑网站启用列表的「优先刮削：/兜底刮削：」方框黑粗标签对国产短剧自动生效（`_setup_site_list` 按 `TYPE_PRIORITY_SITES` 插标签，无需界面改动）；候选区分组（`PALETTE_GROUP_TYPES`）不变。
 - **回归**：`tests/test_priority_fallback_groups.py`——`test_priority_group_definition_contract_matrix`（常量矩阵加 DUANJU + `split_type_priority_sites` 拆分断言）、`test_field_first_sites_definition_contract_matrix`（矩阵加 DUANJU）、`test_duanju_enabled_list_splits_priority_and_fallback`（替代原 `test_DUANJU_enabled_list_has_no_split_labels（现 test_duanju_enabled_list_splits_priority_and_fallback）`，断言启用列表为「优先刮削：→ Huangguoai → 换行占位 → 兜底刮削：→ JavDay → Lulubar」且两条标签行齐全）。
 
+### 10.38 短剧书名号剧名提取 + 集数区间起点 + 前缀标签剥离 + 同名本地图片（2026-12-17 用户实测《母上攻略》5 集全败）
+
+- **现象**：`《母上攻略》EP1-25大结局完结【EP12-16】.mp4` 等 5 个文件在 Huangguoai 全部「搜索页未解析到结果」——搜索词被污染成「母上攻略25大结局完结EP1216」（站点整串匹配 0 结果），且 5 个文件 5 个不同番号（Same Number 共享失效）。
+- **根因**：①文件名《母上攻略》是剧名本体（站上条目就叫「母上攻略」），但没有任何逻辑提取书名号内容；②`EP1-25`/`【EP12-16】`是「全集区间/本文件区间」分段标记（多集合并发布形态），被单集标记模式误剥（EP1-25 → 剥 EP1 剩「25大结局完结」），`clean_title_keyword` 的 split 再把 `EP12-16` 拆碎，前 3 个搜索候选全是污染词；③短剧番号归一（`file.get_file_info_v2` 调 `series_name_from_file`）对整串剥不出任何标记 → 各集 number 不同。
+- **改动（`core/tvshow/episode_index.py`）**：新增 `_EPISODE_RANGE_RE`（`EP1-25`/`EP12-16`/`ep.1~25` 分段标记；EP 前非字母数字防 `DEEP1-25` 误伤、区间尾后非数字防 `EP1-2516` 误匹配）与 `strip_episode_range_marks`；新增 `strip_leading_labels`（剥行首连续 `【…】`/`[…]` 标签——`【AI短剧】【短剧】【国产短剧】【5部】【2.82GB】` 等发布标记不进剧名）；`series_name_from_file` 按序剥离——行首标签 → 集数区间 → 书名号剧名（集数从书名号之外的剩余文本识别，无单集尾巴时**取本文件覆盖区间起点**：`【EP7-11】`→ 7、`【EP22-25】`→ 22，单集尾巴优先——同剧各分卷文件区间起点互不相同，剧集输出 S01E01/S01E07/… 不同名冲突；目录名回退同样剥标签）。番号归一、scraper tvshow 聚合键、JavDay/Huangguoai 搜索词剥尾共用本函数。
+- **改动（`core/web.py` 同名本地图片，用户 2026-12-17 需求1）**：视频同目录下与视频同名的本地图片（`.jpg/.jpeg/.png`，stem 相同大小写无关）直接作为封面不再网络下载——`find_same_name_local_image` 查找 + `_copy_same_name_image` 按方向落位（竖图高>宽 → poster、横图 → thumb；`F:\国产短剧` 实测 5 张同名图全为 1080x1920 竖图 → poster）。`thumb_download`/`poster_download` 增加 `video_path` 参数（`scraper.py` 传 `file_info.optional_file_path`），插入点在「确实要下载」分支内（keep_local_image 与下载/保留策略判定之后），不改变任何开关语义；`thumb_from`/`poster_from` 记 "local same name"，水印标志复位照走后续流程。
+- **改动（`core/tvshow/output.py` 剧级图片与剧目录平铺，用户 2026-12-17 需求2/3）**：
+  - **需求2（无同名图不生成每集图）**：视频同目录**没有**同名本地图片时，短剧所有集共用剧级 ``thumb.jpg``（新常量 `TVSHOW_THUMB_NAME`），不生成每集 ``-thumb``/``-poster``——剧级三张 ``poster.jpg`` / ``thumb.jpg`` / ``backdrop.jpg`` 由 thumb/poster/fanart 下载各写一份（同剧 URL 相同 + `file_done` 注册，只落一次盘）；`thumb_download`/`poster_download` 的 cd 复制分支对剧级共享路径（`done == target`）直接复用不再复制。有同名图片时每集保留独立 ``-thumb.jpg``（横图）与剧级 ``poster.jpg``（竖图落位）。
+  - **需求3（剧目录平铺，emby/jellyfin 识别口径）**：短剧的**所有视频、图片、nfo 必须落在同一个剧目录内**（``JAV_output/剧名 (年份)/妈妈陪儿子高考.2024.S01E01.第1集.mp4 + .nfo + poster.jpg + thumb.jpg + backdrop.jpg + tvshow.nfo + season.nfo``），每集不再建子目录——每集一层子目录（视频+图+nfo 各自独立目录）会让 emby/jellyfin 无法把整部剧识别为电视节目（实测：`JAV_output/未知演员/123/` 平铺形态可识别、`JAV_output/未知演员/黄果剧场/每集子目录/` 形态不可识别）。`get_tvshow_output_name` 的 file/nfo/thumb/poster/fanart 路径全部直接落在 `folder_new_path` 下，无子目录段。
+- **回归**：`tests/core/test_tvshow_output.py::test_series_name_from_file` 参数补书名号/区间/标签 11 条；`test_get_tvshow_output_name`（无同名图 → 剧级 thumb.jpg）与 `test_get_tvshow_output_name_keeps_per_episode_thumb_with_same_name_image`（有同名图 → 每集 -thumb.jpg）；同名图片落位断言见 `tests/core/test_keywords.py` 之外的 web 层用例（`find_same_name_local_image` 冒烟）。
+
+### 10.39 按刮削类型的关键词提取包 `core/keywords/`（2026-12-17 用户需求 4-10）
+
+- **诉求**：各类型的「名称提取」（番号/剧名 → 搜索关键词候选）此前散落在各爬虫里（`guochan.get_number_list`、javday/huangguoai 各自的标题清洗），加新网站只能复制粘贴；按类型收敛成独立模块，组内网站共用一份口径，词生成与 URL 拼装解耦。
+- **结构**：一个类型一个模块（模块内 `SCRAPING_TYPE` 常量标注归属）——`duanju.py`（国产短剧）、`guochan.py`（国产传媒）、`youma.py`（有码）、`wuma.py`（无码）、`fc2.py`（个摄）、`oumei.py`（欧美）、`dongman.py`（动漫里番）、`common.py`（番号变体公共口径 `number_variants`：标准连字符/无连接/空格/补零四件套 + `format_number` 归一置前）；`__init__.build_keywords(scraping_type, number, appoint_number, file_path)` 统一分发（懒加载防包初始化环）。
+- **新网站接入三步**：确认所属类型组（`TYPE_DEFAULT_SITES`）→ 调 `build_keywords`（或直接 import 对应模块 `extract_keywords`）拿候选列表（已按优先级排序、去重、剥噪）→ 按站点 URL 模板拼搜索页；标题搜索挑结果复用 `duanju.title_match_score`（低于 `MIN_TITLE_MATCH_SCORE` 丢弃）。
+- **各模块口径**：`duanju` 书名号剧名排最前 → 剥标签/区间/单集尾巴的干净剧名 → 清洗与原始变体殿后（≤3 词；`clean_title_keyword`/`extract_book_title_keyword`/`title_match_score`/相似度常量自 javday 迁入）；`guochan` 委托 `crawlers.guochan.get_number_list`（延迟 import）；`youma`/`dongman` 番号变体、`wuma` 加无码数字番号归一（前缀站名保留防 1Pondo/Pacopacomama 误路由）、`fc2` 的 `FC2-xxx`/`FC2PPV-xxx`、`oumei` 长番号截回「站名.年.月.日」（番号形式跟随文件名）。
+- **接入**：Huangguoai/JavDay 的 `_generate_search_url` 标题分支整体改调 `duanju.extract_keywords`（JavDay 繁简双变体包装保留；javday re-export 迁走的符号保持既有导入兼容）；Lulubar 无番号分支接入同一口径（有搜索词保持原样直搜，行为不变）。其余类型站本轮不改 URL 拼装（模块为其提供统一入口，新站照抄接入即可）。
+- **回归**：`tests/core/test_keywords.py`（七类分发参数化 + 标签剥离 + 未覆盖类型回退 + 三站接入契约）。
+
 ---
 
 ## 界面文件拆分（2026-12-03）
