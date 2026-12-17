@@ -42,6 +42,11 @@
 - 三个站点下拉（网络检测筛选框 / 当前网站 / 指定网站）共用的 `_site_combo_caption` 对前缀加一步短词映射：定位说明里没有「：」的站，前缀兜底取类型全称（Hbox_JSON 说明「有码+动漫（详情页内联 JSON）」无冒号 → 兜底「有码番号」），下拉里由「有码番号：有码」改为「有码：有码」，与冒号后的短词名单口径统一。说明自带的定性前缀（综合/官网/FC2 等）不在映射表、原样保留；候选区悬停提示仍用全称前缀，两处解耦不变。Hbox_JSON 是当前唯一 description 不含「：」的爬虫，其余站点显示不变。
 - `tests/test_site_combo_tooltips.py` 期望表加 `"Hbox_JSON": "有码：有码"`。
 
+### JavDB/JavDB_JSON 单地址核查确认（只用 javdb582.com，无旧域名轮询残留）
+
+- **用户 2026-12-17 再次定规**：JavDB / JavDB_JSON 不用 580/573/574/575 自动轮询，只用 javdb582.com 一个地址。全仓核查结论：镜像轮询逻辑在 2026-11-17「只保留单地址」轮已全部删除、本轮改址后无任何回归——javdb580/574/575/581 零引用；唯一残留 scripts/sample_check_tenhow.py 的死常量 JAVDB_APP_SEARCH（无调用方）由 javdb573.com 修正为 javdb582.com。剩余 javdb.com 引用均为 JavDB 官方主域的图片 CDN Referer/指纹归属（base/web.py）、历史迁移名单快照（migrations.py，不可改）与通用测试数据，与刮削地址无关；core/actor_name_javdb.py 的 allback_urls 是 App API 三域名（属 JavDB_APP，保持不动）。
+- **实网复核**：javdb582.com 详情页/主页正常、www 变体 301 到裸域非空壳；限速档随改址已切到 582（JAVDB_WEB_HOST）。docs/MEMORY.md 限速条目修正两处旧描述（www 空壳说法、限速常量实际在 javdb_rate_limit.py）。
+- **推送规则更新（用户定规）**：docs/MEMORY.md 推 GitHub 规则改为「一律优先走系统代理」（取代 11-16 的「直连优先」）——本机基本没代理就连不上 GitHub，直连实测超时失败，git push 直接用全局配置的 http.proxy=127.0.0.1:7897。
 ## 2026-12-14
 
 ### 版本日期改定 20261214
