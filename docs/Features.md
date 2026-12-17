@@ -113,11 +113,11 @@ MDCx 支持的功能全景。只想快速上手的话，先看 [QuickStart.md](Q
 | **个摄番号**（16） | AVSOX_JSON、FC2CMADB_JSON、JavDB_JSON、JavFree_JSON、Missav_JSON、AVSOX、FC2、FC2CMADB、FreeJavBT、IQQTV、JavBus、JavDB、JavFree、Lulubar、Missav、TheJavDB |
 | **欧美番号**（12） | ThepornDB_JSON、AVHeat_JSON、JavDB_JSON、7mmtv_JSON、Airav_JSON、FreeJavBT、IQQTV、JavBus、JavDB、Lulubar、Missav_JSON、TheJavDB_JSON |
 | **国产传媒**（13） | 7mmtv_JSON、Airav_JSON、FreeJavBT、IQQTV、JavBus、JavDay、JavDB、JavDB_JSON、Madou.club、Madouqu、Madouqu_JSON、Missav、Missav_JSON |
-| **国产短剧**（2） | JavDay、Lulubar |
+| **国产短剧**（3） | Huangguoai、JavDay、Lulubar |
 | **动漫里番**（10） | Airav_JSON、DMM、DMM_JSON、Getchu、Hbox、Hbox_JSON、IQQTV、Jav321、JavDB、JavDB_JSON |
 
 > 组内站点顺序（组内先后即优先级递减，2026-11-19 口径）：所有分组全组站点按站点值 A-Z 排列。双击分组标题加入启用网站时同样按这份组内顺序。
-> **「国产短剧」组挂 `JavDay` + `Lulubar` 两站**（原「素人番号」组 28 站全部移除，配置字段名仍是 `website_suren`）：国产短剧条目**本身没有番号**，JavDay 只给站内随机 ID（`/videos/Gb5WuoJw/`），文件名也是千奇百怪没有统一格式，既**不能按路径或文件名自动识别**，别的站又全靠番号查——查不到就是查不到，留在组里只会给每条影片白挂一次请求。故这一组只在**「锁定刮削类型」选「国产短剧」**时才生效（走 JavDay 的站内搜索页按剧名找页面，或用户手动指定页面），程序不做任何 DUANJU 自动识别；**以前的素人番号（`SIRO-`、`LUXU-` 等）全部按有码刮削**，它们是有码厂牌的正规番号。
+> **「国产短剧」是独立类型**（用户 2026-12-17 口径），与素人、有码没有关系，组内挂 `Huangguoai`、`JavDay`、`Lulubar` 三站（配置字段名仍是 `website_suren`）：国产短剧条目**本身没有番号**，JavDay 只给站内随机 ID（`/videos/Gb5WuoJw/`），文件名也是千奇百怪没有统一格式，既**不能按路径或文件名自动识别**，别的站又全靠番号查——查不到就是查不到，留在组里只会给每条影片白挂一次请求。故这一组只在**「锁定刮削类型」选「国产短剧」**时才生效（走黄果剧场/JavDay 的站内搜索页按剧名找页面，或用户手动指定页面），程序不做任何 DUANJU 自动识别；**素人不是独立类型**（原「素人番号」组 28 站已全部移除），**素人番号（`SIRO-`、`LUXU-` 等）全部并入有码番号组按有码刮削**，它们是有码厂牌的正规番号。
 > **35 家有码官网与五个无码 JSON 官网均不进入七类默认类型名单**，只在「官方网站」源窗口编辑；命中番号前缀时仍无条件先路由对应官网，之后由当前类型启用网站补齐。`Official·Dahlia`、`Official·Faleno` 是早年从 Official 拆出的有码厂牌独立站（现已改名并入 `Official` 聚合行），`Official·MyWife`（舞ワイフ，人妻・熟女・3P 素人系列）也并入该聚合行（同属 `OFFICIAL_YOUMA_SITES`）；`MyWife No.1230` 按前缀直调 `Official·MyWife_JSON`。35 家有码官网与五个无码官网各自独立启用/禁用，禁用其中一个不会影响其他站。
 > **AVEntertainments 只在无码番号一组**（2.5.6 起从有码番号、素人番号两组移除）：该站是正規無修正 DVD 販売/配信的商城，只收录无码番号，有码厂牌的番号查不到条目——放在有码番号、素人番号两组里只会给每条影片白挂一次请求，故只保留在无码番号组。爬虫本身不变（它仍在「编辑网站」候选区里可选，只是不被这两组默认勾选）。
 > **`Official·MyWife` 已并入 `Official` 有码官网组**：MyWife（舞ワイフ）是「人妻・熟女・3P」素人系列，与其它官网同逻辑——番号形如 `MyWife No.1230`，`mdcx/core/file_crawler.py` 按前缀直调 `Website.MYWIFE` 单站，归属 OFFICIAL 类型（字段优先级走官方组配置）。「网站偏好 → 指定网站」下拉里 Official·MyWife 已合并进 `Official` 聚合行（选中聚合即按前缀自动路由，仍可刮 Official·MyWife）；「网络 → 网站设置 → 当前网站」下拉保留 `Official·MyWife` 独立行（地址 mywife.cc）；存量 `website_single=MyWife` 偏好由迁移收拢到聚合。类型刮削网站的独立 MyWife 行已删除。故 `Config().website_youma` 收拢态为 `Official` 聚合、展开态含 Official·MyWife；`Config().website_suren` 里同样没有它。2026-11-18 新增 `Official·MyWife_JSON`（mywife.jp WordPress REST 搜索定位 + mywife.cc 详情补全，与网页版相互独立）：MyWife 系列番号优先走 JSON（搜 model 号），搜不到或字段缺失时回退网页版兜底/补全；`Official` 聚合展开为 2 家 JSON + 33 网页站（JSON 在前）。
