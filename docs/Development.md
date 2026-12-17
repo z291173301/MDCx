@@ -438,7 +438,7 @@ MVC 分层：UI → 控制器 → 核心业务 → 爬虫框架 → 基础设施
 
 **UA 指纹池**（`mdcx/network_fingerprint.py`）：
 - 新增 `_JAVDB_FINGERPRINTS` 专属池，6 种指纹：Chrome 136 Win / Chrome 131 Win / Chrome 136 Mac / Firefox 135 Win / Firefox 133 Win / Safari 17.2 iOS。
-- `select_fingerprint()` 对 `javdb580.com` / `javdb.com` 及子域名命中专属池。
+- `select_fingerprint()` 对 `javdb582.com` / `javdb.com` 及子域名命中专属池。
 - 轮换由 `web_async.py` 统一驱动：lifetime 20–45 分钟 + 请求数 120–240 双重过期；CF 挑战失败时 `exclude_fingerprint_id` 排除当前指纹重试。
 - 指纹与 `_solver_cookie_jar` 的 cookie 配对（CF 挑战成功后钉住），cookie 失效时解钉并轮换指纹。
 
@@ -2565,7 +2565,7 @@ JSON 源，不必强求「一站一个 crawler 文件」。
 ### 站点身份：三站完全不同，互不引用、互不影响（用户 2026-12-06 定规）
 
 * **TheJavDB_JSON 的站点地址是 `https://thejavdb.net/`**（API 走它自己的免 CF 子域
-  `api.thejavdb.net`）；**JavDB / JavDB_JSON 的地址是 `https://javdb580.com/`**。
+  `api.thejavdb.net`）；**JavDB / JavDB_JSON 的地址是 `https://javdb582.com/`**。
   三站是完全不同的网站、完全不同的刮削器、演员取号也完全不同——**代码不得混在一起，
   不得相互引用，彼此相互独立、互不影响**（2026-12-06 用户定规）。
 * TheJavDB / TheJavDB_JSON 同属 thejavdb.net（网页版抓静态 HTML field 栏，JSON 版

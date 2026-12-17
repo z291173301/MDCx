@@ -6,6 +6,42 @@
 > 原先逐条重复的「校验：…门禁通过」已收敛到此处，条目里只保留新增用例名、用例数、例外与实测结论。
 > 三份文档分工：本文件只记「做了什么」，`docs/Development.md` 记原因与过程，`docs/MEMORY.md` 记长期规则。
 
+## 2026-12-17
+
+### 版本日期改定 20261217 + JavDB 网页版/JavDB_JSON 改址 javdb582.com
+
+- **版本日期**：`LOCAL_VERSION` 20261216 → 20261217（`mdcx/consts.py`）；`VERSION_NAME` 保持 v3.0（pyproject/uv.lock 不动）。
+- **JavDB 改址（用户 2026-12-17 指定）**：JavDB 网页版与 JavDB_JSON 输出的网页版地址由 `javdb580.com` 全量改为 `javdb582.com`（实网验证：582 详情页/主页正常，`www.javdb582.com` 301 到裸域、非空壳）。落点：`utils/site_url.py` 的 `JAVDB_DEFAULT_URL`、`javdb_rate_limit.py` 的 `JAVDB_WEB_HOST`（限速 host 随之切到 582）、`crawlers/javdb_app.py` 的 `known_hosts` 与 `external_id`（App 库输出网页版详情外链）、`config/models.py` 直连白名单默认值、`core/cookie_check/javdb.py` 检测口径、`tools/actor_search/fetch_javdb_base.py` 的 JavDB 域名判定、`core/network_check.py` 空壳检测注释、界面设置页网址示例（`views/ui/setting_tabs/network.ui` 片段改后跑 `build_ui.py all` 重新生成）与全部相关测试/文档。
+- **JavDB_APP 地址保持不变**：App API 三域名（`apidd.czssdgz.com` / `apidd.spthgb.com` / `jdforrepam.com`）与 JD2 设备签名、限速档全部不动（`JAVDB_JSON_*` 常量原样）。
+- **配套收尾**：新站点 Huangguoai（huangguoai.world，他人本轮引入）补进出厂直连白名单默认值与 `DIRECT_BY_DEFAULT_SITES` 期望（默认代理覆盖回归此前红）；docs（Features/Scraper/Development/MEMORY）JavDB 现址行同步 582 并清理「580/573/574/575 自动轮询」过时描述。
+- **测试**：域名相关 24 个测试文件全过（crawlers/test_javdb、test_javdb_app、test_custom_site_url、test_site_default_urls、test_config_network、test_network_fingerprint、test_javdb_meta_throttle、test_default_proxy_sites、test_fetch_actor_names、test_actor_numbers_regression、test_json_channels 等）；`test_version_consistency`（LOCAL_VERSION ↔ changelog 同日段）恢复绿。
+
+### 修复：JavDB_APP 全面迁移 JD2 (X-JD v2) 签名，接口恢复可用
+
+- **背景（实网实测）**：2026-12-15 起服务端停用旧 `jdsignature` 头，App API 所有 GET/POST 一律回 `{"success":0,"action":"UpgradeRequired","message":"請更新 App 到最新版本後再試"}`，启动自检报「Token 状态未知」「JavDB_APP登录失败」。
+- **新签名方案**（与 javdb-cli v0.9.1 一致，2026-12-17 实网验证）：HMAC-SHA256 设备签名。首次请求向 `POST /api/v2/devices` 匿名登记设备（`x-jd-key` + AppKey 签名），服务端签发 `device_id/device_secret` 持久化到配置（`javdb_app_device_id/_secret` 两个新字段，三个账号槽共用一台设备）；业务请求头换为 `x-jd-ts/x-jd-nonce/x-jd-sign/x-jd-device`，待签串 8 行（JD2/METHOD/path/query/sha256(body)/ts/nonce/signer_id）。服务端回 `DeviceExpired` 时自动重登记并重签重试一次。
+- **版本参数**：`app_version` 1.9.44、`app_version_number` 10944、UA `Dart/3.14 (dart:io)`（实测版本门通过；旧 1.9.35 停用）。
+- **实测链路**：设备登记 ✅ → `GET /api/v2/search` 过签名+版本门回 `JWTVerificationError`（只差登录态）→ 带已存 Token 即可正常刮削。**已登录用户的刮削与启动自检全部恢复**。
+- **登录强制验证码（新实测发现）**：`POST /api/v1/sessions` 不带图形验证码必回 `UpgradeRequired`；先 `POST /api/v1/auth/captcha` 换 `captcha_key`+图片、提交时带 `captcha_key/captcha` 即进入正常验证码校验（错码回 `InvalidCaptcha`）。`login_sync` 新增 `captcha_provider` 回调；「检查登录」按钮弹模态验证码对话框（图片+输入框，最多 3 次）；启动自动重登无 UI 时明确提示「服务端要求图形验证码，请手动检查登录」。
+- **迁移的调用点**：`JavdbAppCrawler._request_api`（爬虫）、`verify_token_sync`（启动自检）、`fetch_javdb_actor_info`（演员别名）、`network_check` JAVDB_JSON 检测项（新增 `NetworkCheckSpec.headers_fn` 在请求时生成签名头）、`json_view`、`actor_name_javdb.default_javdb_api`、`actor_search/fetch_javdb_app_base`（`_javdb_app_headers(url)` 逐 URL 签名 + `_javdb_app_headers_async` 异步版）、3 个 scripts。`UpgradeRequired` 加入 `_SIGNATURE_ERROR_MARKERS`，签名失败提示指向新环境变量 `MDCX_JAVDB_APP_JD2_KEY`/`MDCX_JAVDB_APP_JD2_KEY_ID`。
+- **测试**：`test_javdb_app.py` 重写签名/登录/裸 URL 用例并新增 `test_jd2_request_headers_shape`、`test_login_sync_captcha_flow`、`test_login_sync_without_provider_reports_captcha`；`test_javdb_app_startup_token` / `test_javdb_duration_index` / `test_actor_numbers_regression` / `test_network_check` / `test_javdb_meta_throttle` 同步迁移。
+
+### 修复：JavBus 启动自检误报「连接失败」（Cloudflare 522 瞬时故障）
+
+- **实测确认**：`www.busdmm.casa` 域名正常（返回真实详情页），522 是 Cloudflare 源站瞬时连接超时（用户启动自检时撞上，稍后即恢复）。按用户 2026-12-04 单地址定规**不换域名、不加镜像**。
+- **修复**：`javbus_cookie_verdict_sync` 对瞬时失败隔 3 秒自动重试一次再定论；仍失败且错误含 HTTP 5xx 时，文案改为「站点返回 HTTP 5xx（Cloudflare 源站瞬时故障，已自动重试仍失败），请稍后再测」，与「网络/代理不通」区分开。
+- **测试**：`test_javbus_cookie_check.py` 既有用例口径不变（重试参数可注入 fetch 替身覆盖）。
+
+### Getchu 下拉能力文案改「综合：有码/动漫」
+
+- `GetchuCrawler.description` 由「综合：有码+游戏+视频」改为「综合：有码/动漫」（与 DMM 2026-11-20 同款改法；「另有里番/同人/书籍」保留在 `docs/Scraper.md` 注列）；`_site_combo_caption` 的 description 直返名单（DMM / DMM_JSON）加入 `GETCHU`——动漫里番被 `_CAPTION_HIDDEN_TYPES` 隐去，现算名单只剩「有码」，三个下拉改为直接显示定位说明全文「综合：有码/动漫」。候选区悬停提示不变，仍「综合：有码番号」。
+- `docs/Features.md` / `docs/Scraper.md` Getchu 行说明列同步；`tests/test_site_combo_tooltips.py` 期望表与三下拉用例补 Getchu 断言。
+
+### Hbox_JSON 下拉能力文案改「有码：有码」
+
+- 三个站点下拉（网络检测筛选框 / 当前网站 / 指定网站）共用的 `_site_combo_caption` 对前缀加一步短词映射：定位说明里没有「：」的站，前缀兜底取类型全称（Hbox_JSON 说明「有码+动漫（详情页内联 JSON）」无冒号 → 兜底「有码番号」），下拉里由「有码番号：有码」改为「有码：有码」，与冒号后的短词名单口径统一。说明自带的定性前缀（综合/官网/FC2 等）不在映射表、原样保留；候选区悬停提示仍用全称前缀，两处解耦不变。Hbox_JSON 是当前唯一 description 不含「：」的爬虫，其余站点显示不变。
+- `tests/test_site_combo_tooltips.py` 期望表加 `"Hbox_JSON": "有码：有码"`。
+
 ## 2026-12-14
 
 ### 版本日期改定 20261214

@@ -27,7 +27,7 @@ MDCx 支持的功能全景。只想快速上手的话，先看 [QuickStart.md](Q
 | DMM_JSON | DMM 官方 Affiliate API | 综合：有码/动漫 |
 | TheJavDB_JSON | api.thejavdb.net | 有码：仅限有码 |
 | TheJavDB | thejavdb.net | 有码：仅限有码 |
-| JavDB | javdb580.com（580/573/574/575 自动轮询） | 综合：有码+无码+动漫 |
+| JavDB | javdb582.com | 综合：有码+无码+动漫 |
 | JavDB_JSON | JavDB 移动端 API | 综合：有码+无码+动漫 |
 | JavBus | javbus.com | 综合：有码+无码 |
 | JavLibrary | f101w.com（zlibz.com 公布的镜像，默认中文页 /cn） | 有码：仅限有码 |
@@ -74,7 +74,7 @@ MDCx 支持的功能全景。只想快速上手的话，先看 [QuickStart.md](Q
 | AVBase | av-base.net | 聚合：有码+素人 |
 | FreeJavBT | freejavbt.com | 有码：仅限有码 |
 | Official·MyWife | mywife.cc | 官网：有码（有码官网，按番号前缀自动路由） |
-| Getchu | getchu.com | 综合：有码+游戏+视频 |
+| Getchu | getchu.com | 综合：有码/动漫 |
 | LibreDMM | libredmm.com | 有码：仅限有码 |
 | Xcity | xcity.jp | 有码：仅限有码 |
 | AVSOX | avsox.shop | 无码：仅限无码 |
@@ -85,6 +85,7 @@ MDCx 支持的功能全景。只想快速上手的话，先看 [QuickStart.md](Q
 | FC2CMADB | fc2cmadb.com | FC2：FC2网站 |
 | Madouqu | madouqu.shop | 国产：仅限国产 |
 | Madou.club | madou.club | 国产：麻豆番号 |
+| Huangguoai | huangguoai.world | 短剧：国产 AI 短剧 |
 | Lulubar | lulubar.net | 综合：仅限有码 |
 | IQQTV | iqqtv.com | 综合：有码+无码+素人+国产 |
 | JavDay | javday.app | 综合：有码+无码+国产 |
