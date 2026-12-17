@@ -1614,9 +1614,9 @@ Edge 的 stdout/stderr 直接丢 `DEVNULL`，报错也不带退出码，用户�
 
 - **诉求**：国产短剧里 Huangguoai 为优先刮削来源网站，JavDay、Lulubar 为兜底刮削来源网站，像有码、无码等类型的优先刮削和兜底刮削来源网站一样——**从优先刮削网站获取到了的图片、字段数据就不要再尝试从兜底刮削来源网站**，节省刮削时间。同时审查官方网站、有码番号、无码番号、个摄番号、欧美番号、国产传媒、动漫里番七类是否已是这个语义，不符的自动修正。
 - **审查结论**：「优先组拿到即不打兜底」在刮削层只有一套实现，七类共用：①**字段**——兜底组站点不进并发预取集合（`_call_crawlers` 预收集时 `priority_set and site not in priority_set` 直接跳过），字段循环按「首选层 → 优先组 → 兜底组」站序取值，拿到有效值即 `break`（「尝试下载所有图片」勾选时的图片候选收集例外）；②**图片**——`image_fallback_sites` 只收兜底组里尚未请求成功的站点，留给下载层在**优先组图片候选全部下载失败**时才按需刮削补图源（`fetch_image_fallback_sites`）；③**官网聚合**不进 `TYPE_PRIORITY_SITES`——自带同义两段语义「官网优先路由 → 官网被禁用/无结果/字段不全由启用网站补齐」，官网优先结果注入 all_res 置顶、缺失字段才按需请求。六类分组（有码/无码/个摄/欧美/国产传媒/动漫里番）早已符合；**唯一不符的是国产短剧未分组**（`priority_set` 为空 → Huangguoai/JavDay/Lulubar 三站整组并发预取，没有优先/兜底界限），已修正。
-- **改动**：`models.TYPE_PRIORITY_SITES` 新增 `SUREN: (Website.HUANGGUOAI,)`——Huangguoai 优先组、JavDay/Lulubar 落兜底组；`models.TYPE_FIELD_FIRST_SITES` 新增 `SUREN: (Website.HUANGGUOAI,)`（字段优先模式首选站点 = 优先组唯一成员）；`split_type_priority_sites` / `file_crawler._group_split_sites` / `site_priority_dialog._sort_sites_for_priority` 等处「国产短剧不分组」的注释与 docstring 全部同步为七类分组口径；`tools/duration_fallback.py` 的 `ENRICH_FIRST_SITES` 注释同步（演员工具补全仍以 JavDay/Lulubar 为首选——按剧名/番号搜得到条目，Huangguoai 剧名专查页落阶段三兜底）。
+- **改动**：`models.TYPE_PRIORITY_SITES` 新增 `DUANJU: (Website.HUANGGUOAI,)`——Huangguoai 优先组、JavDay/Lulubar 落兜底组；`models.TYPE_FIELD_FIRST_SITES` 新增 `DUANJU: (Website.HUANGGUOAI,)`（字段优先模式首选站点 = 优先组唯一成员）；`split_type_priority_sites` / `file_crawler._group_split_sites` / `site_priority_dialog._sort_sites_for_priority` 等处「国产短剧不分组」的注释与 docstring 全部同步为七类分组口径；`tools/duration_fallback.py` 的 `ENRICH_FIRST_SITES` 注释同步（演员工具补全仍以 JavDay/Lulubar 为首选——按剧名/番号搜得到条目，Huangguoai 剧名专查页落阶段三兜底）。
 - **界面**：编辑网站启用列表的「优先刮削：/兜底刮削：」方框黑粗标签对国产短剧自动生效（`_setup_site_list` 按 `TYPE_PRIORITY_SITES` 插标签，无需界面改动）；候选区分组（`PALETTE_GROUP_TYPES`）不变。
-- **回归**：`tests/test_priority_fallback_groups.py`——`test_priority_group_definition_contract_matrix`（常量矩阵加 SUREN + `split_type_priority_sites` 拆分断言）、`test_field_first_sites_definition_contract_matrix`（矩阵加 SUREN）、`test_suren_enabled_list_splits_priority_and_fallback`（替代原 `test_suren_enabled_list_has_no_split_labels`，断言启用列表为「优先刮削：→ Huangguoai → 换行占位 → 兜底刮削：→ JavDay → Lulubar」且两条标签行齐全）。
+- **回归**：`tests/test_priority_fallback_groups.py`——`test_priority_group_definition_contract_matrix`（常量矩阵加 DUANJU + `split_type_priority_sites` 拆分断言）、`test_field_first_sites_definition_contract_matrix`（矩阵加 DUANJU）、`test_duanju_enabled_list_splits_priority_and_fallback`（替代原 `test_DUANJU_enabled_list_has_no_split_labels（现 test_duanju_enabled_list_splits_priority_and_fallback）`，断言启用列表为「优先刮削：→ Huangguoai → 换行占位 → 兜底刮削：→ JavDay → Lulubar」且两条标签行齐全）。
 
 ---
 
@@ -2383,7 +2383,7 @@ O 段的官网网页站混在一起，视觉乱序且看起来像「少了某站
 |----------|----------|
 | OFFICIAL（官方网站） | 全部站点 A-Z |
 | OUMEI（欧美番号） | 全部站点 A-Z |
-| YOUMA / WUMA / FC2 / SUREN / GUOCHAN / OUMEI / DONGMAN | 全组站点 A-Z |
+| YOUMA / WUMA / FC2 / DUANJU / GUOCHAN / OUMEI / DONGMAN | 全组站点 A-Z |
 
 JSON 刮削器判断条件：站点 value 以 `_JSON` 结尾 **或** 在 `_ALL_JSON_SITES` 集合（26 家）里。
 
