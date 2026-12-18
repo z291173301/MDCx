@@ -88,24 +88,37 @@ set MITM_PROXY_ENABLED=false
 set PORT=8191
 rem browser pool default 2 (stability/memory tradeoff; override via BROWSER_POOL_SIZE in .env)
 set BROWSER_POOL_SIZE=2
-rem point camoufox-js at the bundled Camoufox to avoid online download
-set CAMOUFOX_INSTALL_DIR=%~dp0.cache\camoufox
-
-rem GeoIP DB preflight: camoufox-js downloads GeoLite2-City.mmdb via api.github.com
-rem when it is missing, and that endpoint is rate-limited/blocked in CN, which aborts
-rem pool init (startup failed: Failed to fetch releases ... P3TERX/GeoLite.mmdb).
-rem The portable zip bundles the DB, so a missing file here means a bad extract -
-rem fail fast with a clear message instead of a cryptic stack.
-del "%CAMOUFOX_INSTALL_DIR%\GeoLite2-City.mmdb.*.download" >nul 2>&1
-if not exist "%CAMOUFOX_INSTALL_DIR%\GeoLite2-City.mmdb" (
-    rem fallback: accept a manually placed copy next to the scripts
-    if exist "%~dp0GeoLite2-City.mmdb" copy /y "%~dp0GeoLite2-City.mmdb" "%CAMOUFOX_INSTALL_DIR%\GeoLite2-City.mmdb" >nul
-    if not exist "%CAMOUFOX_INSTALL_DIR%\GeoLite2-City.mmdb" if exist "%~dp0geoip\GeoLite2-City.mmdb" copy /y "%~dp0geoip\GeoLite2-City.mmdb" "%CAMOUFOX_INSTALL_DIR%\GeoLite2-City.mmdb" >nul
+rem bundled Camoufox offline cache (baked by package-trawl.yml via `camoufox fetch`):
+rem browsers\<repo>\<version>\ pinned build + geoip\mmdb\ GeoIP DB + fpgen\ fingerprint model.
+rem TRAWL_CAMOUFOX_CACHE_SEED_DIR makes trawl seed camoufox's real INSTALL_DIR
+rem (%LOCALAPPDATA%\camoufox\camoufox\Cache) from it on startup (pool.ts prepareBundledCache),
+rem so the first launch is fully offline - no online 663MB browser download that used to
+rem blow the 90s startup deadline.
+if exist ".cache\camoufox\browsers" (
+    set "TRAWL_CAMOUFOX_CACHE_SEED_DIR=%~dp0.cache\camoufox"
+    echo [INFO] 检测到内置 Camoufox 离线缓存，启动时将播种到用户缓存目录
 )
-if not exist "%CAMOUFOX_INSTALL_DIR%\GeoLite2-City.mmdb" (
-    echo [ERROR] 缺少 GeoIP 数据库: %CAMOUFOX_INSTALL_DIR%\GeoLite2-City.mmdb
-    echo [ERROR] 请手动下载后放入 .cache\camoufox\ 目录再启动:
-    echo [ERROR]   https://github.com/P3TERX/GeoLite.mmdb/releases/latest/download/GeoLite2-City.mmdb
+rem keep the bundled GeoIP DB from being re-downloaded online once its build date
+rem goes stale (the re-download runs inside the 90s launch window and stalls startup)
+set CAMOUFOX_GEOIP_AUTO_UPDATE=0
+
+rem CAMOUFOX_INSTALL_DIR: trawl's fingerprint font detection scans fonts\ under this
+rem dir to decide which OS fingerprints are usable. In the multiversion layout fonts
+rem live inside the browser build dir, so point there; legacy flat layout (camoufox
+rem < 0.5, fonts at cache root) keeps pointing at the root.
+set "CAMOUFOX_INSTALL_DIR=%~dp0.cache\camoufox"
+for /d %%D in ("%CAMOUFOX_INSTALL_DIR%\browsers\*\*") do (
+    if exist "%%D\camoufox.exe" set "CAMOUFOX_INSTALL_DIR=%%~fD"
+)
+
+rem bundled cache preflight: a missing browser build means a bad extract - fail fast
+rem with a clear message instead of a 90s online-download timeout inside pool init.
+rem (exist with wildcards: browsers\<repo>\<version>\camoufox.exe; legacy flat layout
+rem packages carry version.json at the cache root and stay accepted.)
+if defined TRAWL_CAMOUFOX_CACHE_SEED_DIR if not exist "%TRAWL_CAMOUFOX_CACHE_SEED_DIR%\browsers\*\*\camoufox.exe" if not exist "%TRAWL_CAMOUFOX_CACHE_SEED_DIR%\version.json" (
+    echo [ERROR] 内置 Camoufox 缓存不完整: %TRAWL_CAMOUFOX_CACHE_SEED_DIR%
+    echo [ERROR] 缺少浏览器构建（browsers\^<repo^>\^<version^>\camoufox.exe）
+    echo [ERROR] 请重新完整解压便携包；或删除 .cache\camoufox 目录后由 trawl 在线下载
     pause
     exit /b 1
 )

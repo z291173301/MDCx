@@ -105,17 +105,15 @@ A: 运行 `download-bun.bat` 下载 Bun 运行时
 ### Q: 启动失败，提示 "Camoufox not found"？
 A: 
 1. 检查 `.cache/camoufox` 目录是否存在
-2. 如不存在，手动下载：
-   ```powershell
-   bunx camoufox-js fetch
-   ```
+2. 如不存在或缺少 `browsers\` 子目录，说明解压不完整，请重新完整解压便携包
+3. 手动补救：删除 `.cache/camoufox` 后启动，trawl 会自动在线下载浏览器（需网络）
 
-### Q: 启动失败，提示 "Failed to fetch releases ... P3TERX/GeoLite.mmdb"？
-A: 包内 `.cache/camoufox/GeoLite2-City.mmdb` 缺失或被杀毒软件误删，启动脚本现在会直接报错而不是重试崩溃。手动下载后放入 `.cache/camoufox/` 目录即可：
-```
-https://github.com/P3TERX/GeoLite.mmdb/releases/latest/download/GeoLite2-City.mmdb
-```
-（约 50MB，放入后应与 `.cache/camoufox/camoufox.exe` 同目录）
+### Q: 启动失败，提示 "browser launch exceeded 90000ms"？
+A: 旧版包在启动窗口内联网下载 663MB 浏览器导致超时。新版包已把浏览器构建
+（`browsers/<repo>/<version>/`）、GeoIP 数据库（`geoip/mmdb/`）和指纹模型随包烘焙，
+启动脚本通过 `TRAWL_CAMOUFOX_CACHE_SEED_DIR` 播种到本地缓存，首启全程离线。
+若仍遇到：确认 `.cache/camoufox/browsers/*/*/camoufox.exe` 存在；或删除
+`%LOCALAPPDATA%\camoufox` 后重启（播种会重新完整复制随包缓存）。
 
 ### Q: 不用了，怎么彻底删除整个目录？文件删光了但目录删不掉？
 A: 双击 `trawl-uninstall.bat`（一键停服并删除整个目录：先停 API/Camoufox/Redis，
@@ -158,7 +156,7 @@ trawl-portable-1.5.0-windows/
 ├── redis/                   # 内置 Redis（会话缓存，自动启动）
 │   └── redis-server.exe
 ├── .cache/
-│   └── camoufox/            # Camoufox 浏览器 (~663MB)
+│   └── camoufox/            # Camoufox 离线缓存（~700MB：browsers\ 浏览器构建 + geoip\ + fpgen\）
 ├── apps/                    # TRAWL 源码（api 应用）
 ├── packages/                # TRAWL 源码（共享包）
 └── node_modules/            # 依赖（各应用局部依赖在 apps/api/node_modules）
