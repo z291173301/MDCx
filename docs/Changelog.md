@@ -8,6 +8,14 @@
 
 ## 2026-12-18
 
+### 未知演员三处迁移 + {{title}} 归一号兜底链修复（用户需求四项）
+
+- **① 短剧命名规则新增「未知演员」**（防屏蔽字符下方、模板预览上方）：界面（label/输入框/说明词）复制自字段命名规则；独立配置键 `duanju_actor_no_name`（默认**空串**——国产短剧一般没有演员名，`{{actor}}` 渲染为空），旧配置升级自动落默认；短剧渲染器（naming/duanju/renderer.py）透传该占位符；写入/读取走 save_duanju_naming/load_duanju_naming。
+- **② 字段命名规则的「未知演员」移入视频命名规则**（防屏蔽字符下方、模板预览上方）：label_173/lineEdit_actor_no_name/label_100 三个控件从 gridLayout_26 移入 gridLayout_8（rows 10/10/11，预览块下移两行），配置键 `actor_no_name` 与读写代码不变（视频段接线）；字段命名规则组原位置删除，组高 411→301、后续七组设计 y 上移 110、滚动内容高 4104→3994。
+- **③ {{title}} 归一号兜底链修复**：`build_naming_context` 新增 `title_fallback_number` 参数——开启后 `{{title}}` 兜底链为「站点标题 → 归一号（file_info.number 归一剧名） → 文件名」，对齐 `{{number}}` 时代的兜底能力；`NameRenderOptions` 透传；短剧渲染器开启；`get_tvshow_output_name` 的渲染门槛从「站点剧名存在」放宽为「剧名或归一号存在」（新增站点标题缺失回退用例验证与迁移前一致）。
+- **④ 「自动命名规则-未知演员」**：全库检索确认不存在「自动命名规则」分组（用户确认即字段命名规则那一个），第 ② 条移动后原位置已删除，无需额外改动。
+- **验证**：tests/core 全量 595 例、命名矩阵、UI 结构（契约项待提交转绿）、ruff 全过。
+
 ### 短剧命名模板 `{{number}}` → `{{title}}`（用户需求：剧名比 number 稳定——未来短剧可能像其他类型一样有独立 number 值；默认配置与用户配置文件同步）
 
 - **默认配置四键改为 `{{title}}` 形态**（models.py + default_config.json）：目录名 `{{title}}{%if year%} ({{year}}){%endif%}`、文件名 `{{title}}{%if year%}.{{year}}{%endif%}`、标题名/排序标题名 `{{title}}`（原条件式 `{%if number%}…{%endif%}{%if title and title!=number%}…{%endif%}` 整体简化——短剧的标题即剧名）。
