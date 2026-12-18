@@ -8,6 +8,12 @@
 
 ## 2026-12-18
 
+### 短剧命名规则六项配置持久化 + 标题名/排序标题名「从左到右展示」（用户需求两项）
+
+- **保存/加载/升级**：保存按钮把「短剧命名规则」的六项（视频目录名/视频文件名/视频标题名/排序标题名/防屏蔽字符/**模板预览**）写入 JSON 配置（前五项此前已接线，本次新增 `duanju_naming_preview` 键：models.py Field + default_config.json + save_config 写入 + load_config 回填 + `_setup_name_template_preview` 启动初始化优先读配置，留空回退「视频标题名」模板再退默认示例——恢复默认/切配置时预览跟着走）；启动时从 JSON 读取展示。旧版应用升级：旧 JSON 无 `duanju_*` 键时加载即落出厂默认（模型默认值兜底），无需显式迁移。
+- **从左到右展示**：视频命名规则与短剧命名规则的「视频标题名」「排序标题名」四处输入框在保存/加载后光标拨回 0——这些 Jinja2 模板普遍超出一行可视宽，光标停在末尾时 QLineEdit 显示的是文本尾部（右对齐观感）；新增 `MyMAinWindow._snap_naming_title_cursor`（main_window.py），load_config/save_config 的短剧命名区末尾各调一次，溢出时优先展示左侧字符。
+- **验证**：新增 `tests/test_duanju_naming_config_ui.py` 3 例（六项保存回路/加载回填+光标归零/旧配置升级落默认）+ `tests/core/test_duanju_naming_templates.py` 旧配置升级 1 例；tests/core 全量 553 例、命名矩阵+启动冒烟 11 例、ruff 全过。
+
 ### 修复：托盘隐藏→唤回后命名页组间距变大（用户截图：视频命名规则/短剧命名规则/字段命名规则之间出现 ~90px 大空档）
 
 - **根因**：命名页分组的 y 由 `_sync_naming_template_section` 按「设计基准 − 收缩增量」上移，但宽幅登记表（`_wide_children_design`）里这些组的 y 仍是 .ui 设计值——托盘隐藏→唤回路径（`showNormal()`）触发 `scrollArea_7.showEvent` → `sync_wide_children_width()` 按**登记几何**复位各组，全部拍回设计 y；而命名收缩此刻不会重新触发（eventFilter 触发条件是 label_66 宽/高变化，复位不改它）→ 视频组已收缩、后续组仍停在设计位，组间拉出「收缩量」大小的大空档（离屏实测 87/90px，与截图吻合）。登记 y 未写回是历史问题，新增的短剧命名规则组让空档在页内显眼化。
