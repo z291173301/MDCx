@@ -8,6 +8,16 @@
 
 ## 2026-12-19
 
+### 命名规则与短剧刮削链路二次审查修复：防屏蔽字符归一口径补齐 + 回退流程渲染口径对齐 + 预览错误消息中文化续
+
+- **① 分集图判定剧名归一漏剥防屏蔽字符（功能缺陷修复）**：`web.py` `_series_name_key`（`folder_all_videos_have_same_name_image` 的同剧范围判定键）此前直接用源文件名 stem 剥集数归一，没有像 `file.get_file_info_v2`（番号归一）与 `scraper.py` `_tvshow_agg_key`（剧名预扫）那样**先剥离视频组/短剧组防屏蔽字符再归一**——源目录是上一轮刮削的成功输出目录时（文件名带着命名链路插入的防屏蔽字符），剥集数出来的剧名带着插入字符、与归一号对不上，同剧视频被误判成「其它剧」→ 分集 `-poster`/`-thumb` 全部不生成。修复：`_series_name_key` 先经 `strip_prevent_char` + `strip_duanju_prevent_char` 再归一，与两条归一链路同口径。
+- **② 防屏蔽剥离时路径分隔符风格回归（一致性修复）**：`file.py` `get_file_info_v2` 剥离视频组防屏蔽字符时 `file_path_str = strip_prevent_char(str(file_path))` 丢掉了第 602 行的 `\\` → `/` 转换——配置了防屏蔽字符时，后续目录标记检测（无码/国产等子串匹配）拿到的路径分隔符风格悄然变回反斜杠。修复：改用已转换的 `file_path_str` 剥离（短剧组剥离本就用它，行为对齐）。
+- **③ 短剧回退普通流程渲染口径与剧集主路径对齐（口径统一）**：短剧回退普通流程（剧名身份缺失走 `core/file.py` 普通命名链）此前用按 target 默认的路径分隔符转义——文件名/目录名把值里的 `/` 转义成 `-`，而剧集主路径（`naming/duanju.renderer`）是「文件主干值保留 `/` 渲染后整体 sanitize 去除；目录模板不含 `/` 时值保留 `/` 渲染后整体清洗」，同一剧名两条链路给出不同目录/文件名。修复：`naming/duanju/renderer.py` 新增公开函数 `render_folder_name_with_truncate`（主路径口径 + 智能截断，`render_folder_name` 改为委托），`file.py` 回退流程的目录渲染（初次 + Windows 路径长度重试两处）统一委托该函数出口，文件名渲染显式传 `escape_path_separator=False`——两条链路对「剧名含 /」的结果一致（值转义行为只保留给模板自带 `/` 的自定义子目录场景）。
+- **④ 预览错误消息中文化续**：`preview_check._friendly_error_message` 补两类此前露出英文的形态——模板写了配置值没有的字段（`{{foo}}`，StrictUndefined 渲染期 `UndefinedError`「'foo' is undefined」）→「模板里的字段「foo」不存在：请检查字段名拼写是否正确（可用字段见上方「模板字段说明」）」；过滤器名写错（`{{ title | badfilter }}`，`TemplateAssertionError`「No filter named 'badfilter'.」）→「第1行：过滤器「badfilter」不存在：请检查管道符号|后面的过滤器名是否拼写正确」。其余渲染期异常仍保留原文兜底。
+- **⑤ 命名链路运行时风险核查（无修复项）**：模板字段写错/坏过滤器在真实链路（`_generate_file_name`/`_get_folder_path`/`get_tvshow_output_name`）抛异常时，`scraper.py` `_process_one_file_impl` 的 try 块（联网刮削+路径计算+移动）已捕获并按单文件失败处理（记 traceback、整批继续），调度循环的 fatal_error 仅兜底 except 块自身异常——不会中断整批刮削，无需修复。
+- **测试**：新增 4 例——`test_folder_judgement_strips_prevent_chars`（① 源文件名带两组防屏蔽字符时同剧判定仍 True）、`test_duanju_fallback_flow_matches_tvshow_trunk_for_separator_value`（③ 回退流程目录/文件名与剧集主路径对「剧名含 /」逐字符一致）、`test_undefined_field_message_is_localized_to_chinese` + `test_unknown_filter_message_is_localized_to_chinese`（④ 两条中文化，英文原文不再露出）。
+- **验证**：全量 pytest 3944 例全过；ruff check/format 全过。
+
 ### 命名页与短剧刮削链路审查修复：短剧防屏蔽字符接入命名链路 + 预览占位文案分组
 
 - **① 短剧防屏蔽字符接入命名链路（功能缺陷修复）**：`duanju_prevent_char`（短剧命名规则-防屏蔽字符）此前仅"配置可存可读"，命名链路未消费——短剧文件名实际防屏蔽用的仍是视频组 `prevent_char`（`core/file.py` 无条件调用、剧集主路径无处理，`naming/duanju/__init__.py` 注释自证"尚未接入"）。修复：新增 `naming/duanju/prevent_char.py`（`duanju_prevent_char` / `apply_duanju_prevent_char` / `strip_duanju_prevent_char`，与视频组实现独立、互不引用）；接入三处——剧集主路径（`tvshow/output.py`：短剧模板渲染主干（剧名段）每字符间插入，剧集口径追加的分集尾段 `.SxxEyy.第N集` 在插入之后拼接，保住 emby/jellyfin 集数识别；模板留空的固定格式回退不做防屏蔽，与迁移前行为一致）、回退普通流程（`file.py` `_generate_file_name`：短剧模板分支用短剧字符、视频模板用视频组字符）、剧名归一前剥离（`scraper.py` `_tvshow_agg` 剧名预扫 + `file.py` `get_file_info_v2`：视频组与短剧组字符各自剥离——混合目录里两类文件都可能带着各自组的防屏蔽字符，短剧文件名带插入字符时 `series_name_from_file` 归一剧名不再污染）。出厂默认（空串）行为与之前完全一致。
