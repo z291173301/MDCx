@@ -6,6 +6,26 @@
 > 原先逐条重复的「校验：…门禁通过」已收敛到此处，条目里只保留新增用例名、用例数、例外与实测结论。
 > 三份文档分工：本文件只记「做了什么」，`docs/Development.md` 记原因与过程，`docs/MEMORY.md` 记长期规则。
 
+## 2026-12-18
+
+### 版本日期改定 20261218
+
+- **版本日期**：`LOCAL_VERSION` 20261217 → 20261218（`mdcx/consts.py`）；`VERSION_NAME` 保持 v3.0。
+
+### 修复：混合目录里同名图片没有被重命名为对应集 ***-poster（用户实测 F:\国产短剧 母上攻略）
+
+- **根因**：分集图目录级二选一判定 `folder_all_videos_have_same_name_image` 按整个源目录统计「每个视频都有同名图片」——混合目录（多部剧共存）里其它剧没有同名图把本剧也判成 False → `get_tvshow_output_name` 落剧级 `thumb.jpg` 命名 → `thumb_download` 竖图分集落位分支（要求每集 `-thumb` 命名）不触发 → 同名 jpg 不被消费、不生成 `***-poster`。
+- **修复**：`folder_all_videos_have_same_name_image` 加 `series_number` 参数——只统计「文件名剥集数后剧名与当前番号一致」的视频（同剧分组判定），判定缓存键改 `(源目录, 剧名)` 各剧互不污染；`get_tvshow_output_name` 调用点传 `file_info.number`。母上攻略合集竖图正常落位 `母上攻略.S01E01-E06-poster.jpg` 等。
+
+### 修复：妈妈陪儿子高考 19 集全部「搜索失败:搜索页未解析到结果」（集数标记紧贴汉字剧名）
+
+- **根因**：`series_name_from_file` 的 `SxxEyy`/`Eyy`/`EPN` 集数模式前置锚定只认行首与分隔符——`妈妈陪儿子高考S01E05.mp4` 这种集数标记直接粘在剧名上、无任何分隔符的发布形态整名当番号：番号归一剥不出集数（同剧 19 集 number 各不相同、Same Number 共享失效）、搜索词带「S01E05」尾巴，黄果剧场站内搜全名零结果。
+- **修复**：episode_index.py 模式表在分隔符锚定版之后追加紧贴汉字版（lookbehind 认 CJK 汉字）——SxxEyy/Eyy/EPN 前是汉字即命中；前是英文/数字仍不放开（防 DEEP1-25 之类番号名误伤）。修复后 number 归一 `妈妈陪儿子高考`、cd_part=S01E05，同剧共享番号数据与站点请求合并，搜索词干净剧名排最前。
+
+### 短剧系列定规落地（同名图片移动语义/类型与模式限定/「生成剧集缩略图」开关/剧目录平铺）
+
+- **同名图片落位改移动语义**（正常/分离/更新模式，源图移动重命名 `***-poster`/`***-thumb` 无复制开销、源目录无残留；链接模式/「不移动」回退复制）；**类型限定**——只在刮削类型为国产短剧（锁定或自动路由 DUANJU）时消费同名图片，其它类型不碰、源文件保持原名；**新增「生成剧集缩略图，本地缩略图优先」开关**（`Config.duanju_episode_thumb`，默认不勾选，下载页复选框）——勾选后跳过目录级判定强制每集分集图，本地缺失的集走网络下载分集缩略图；**剧目录平铺 + tvshow.nfo/season.nfo/每集 episodedetails** 识别要素四件套守住 emby/jellyfin 电视节目识别（细节见 docs/Development.md §10.40 与 docs/MEMORY.md 短剧条目）。
+
 ## 2026-12-17
 
 ### 版本日期改定 20261217 + JavDB 网页版/JavDB_JSON 改址 javdb582.com
