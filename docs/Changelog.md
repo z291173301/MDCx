@@ -8,6 +8,14 @@
 
 ## 2026-12-18
 
+### 短剧命名相关功能代码拆分为独立功能模块（用户需求：与视频命名规则的相关功能代码相互独立、互不影响）
+
+- **新增独立功能模块包 `mdcx/core/naming/duanju/`**（与 `naming/video/` 平行的结构）：`folder_name.py`/`file_name.py`/`media_title.py`/`sorttitle.py` 四个模板访问器 + `renderer.py`（剧集输出路径的目录名/文件名主干渲染）+ `is_duanju_scraping` 类型判定；`naming/__init__.py` 以 `duanju_*` 别名再导出。
+- **视频命名模块还原为纯视频逻辑**：`naming/video/` 四个访问器移除 `duanju` 参数与短剧分支（上一轮为接入短剧临时加的参数/分支全部撤回），视频命名代码不再引用任何短剧逻辑。
+- **调用点按类型选用模块**：`file.py`（目录/文件名）、`nfo.py`（标题/排序标题，`_is_duanju_result` 改用 `duanju.is_duanju_scraping`）、`tvshow/output.py`（剧集渲染改调 `naming.duanju.render_folder_name/render_file_trunk`，`is_duanju_tvshow_output` 委托同源判定）；语义不变——文件名模板留空原样返回（剧集输出回退固定格式、普通回退流程回退视频模板由调用点兜底），标题/排序标题留空回退视频模板。
+- **界面接线独立成 Mixin**：新增 `controllers/main_window/duanju_naming.py`（`DuanjuNamingMixin`）——`load_duanju_naming`（六项回填+预览持久化值+短剧光标左对齐）/`save_duanju_naming`（六项写回）/`setup_duanju_template_preview`/`update_duanju_template_preview`（短剧预览初始化与实时渲染，独立实现不再经视频组的 `_render_name_preview`）；`load_config`/`save_config`/`_setup_name_template_preview` 的短剧段全部移入，视频段留在原地。
+- **测试**：`test_duanju_naming_templates.py` 重写为针对 duanju 包（含独立性回归：改短剧配置不影响视频访问器；类型判定含缺字段测试桩）；`tests/core` 全量 593 例、命名矩阵、UI 回路 3 例、ruff 全过。
+
 ### 短剧命名规则六项配置持久化 + 标题名/排序标题名「从左到右展示」（用户需求两项）
 
 - **保存/加载/升级**：保存按钮把「短剧命名规则」的六项（视频目录名/视频文件名/视频标题名/排序标题名/防屏蔽字符/**模板预览**）写入 JSON 配置（前五项此前已接线，本次新增 `duanju_naming_preview` 键：models.py Field + default_config.json + save_config 写入 + load_config 回填 + `_setup_name_template_preview` 启动初始化优先读配置，留空回退「视频标题名」模板再退默认示例——恢复默认/切配置时预览跟着走）；启动时从 JSON 读取展示。旧版应用升级：旧 JSON 无 `duanju_*` 键时加载即落出厂默认（模型默认值兜底），无需显式迁移。
