@@ -8,6 +8,14 @@
 
 ## 2026-12-18
 
+### 短剧命名模板 `{{number}}` → `{{title}}`（用户需求：剧名比 number 稳定——未来短剧可能像其他类型一样有独立 number 值；默认配置与用户配置文件同步）
+
+- **默认配置四键改为 `{{title}}` 形态**（models.py + default_config.json）：目录名 `{{title}}{%if year%} ({{year}}){%endif%}`、文件名 `{{title}}{%if year%}.{{year}}{%endif%}`、标题名/排序标题名 `{{title}}`（原条件式 `{%if number%}…{%endif%}{%if title and title!=number%}…{%endif%}` 整体简化——短剧的标题即剧名）。
+- **等价性保持**：短剧命名模板只在「站点剧名存在」时渲染（`get_tvshow_output_name` 新增 `res.title` 非空门槛；站点剧名缺失/仅归一号时直接按迁移前剧集固定格式命名，剧名取归一号）——模板字段兜底拿到的是文件名，不能作剧名依据；`tests/core/test_tvshow_output.py` 新增站点标题缺失回退用例。现有等价性审查用例（7 场景矩阵）随默认值自动验证，全过。
+- **UI 提示词同步**：短剧命名规则组「视频文件名」说明「推荐使用{{number}}字段来命名」→「推荐使用{{title}}字段来命名」（naming.ui + 重建）。
+- **用户配置同步**（`D:\应用软件\工具软件\MDCx`）：default.json + actor.json + duanju.json + studios.json + theporndb.json 的四个短剧命名键（目录名/文件名/标题名/排序标题名）同步为 `{{title}}` 形态；五份文件补齐 `duanju_naming_preview` 键（默认空串），短剧命名块结构完整一致。防屏蔽字符与模板预览值不变。
+- **验证**：tests/core 全量、UI 回路、配置转换、命名矩阵全过；ruff 全过；五份用户配置 JSON 校验合法。
+
 ### 短剧命名等价性审查：出厂默认模板与迁移前剧集固定格式逐字符一致（用户需求：审查代码确保命名一致 + 不一致修默认配置 + 同步用户配置文件）
 
 - **审查结论**：默认配置无需修改——出厂默认模板 `{{number}}{%if year%} ({{year}}){%endif%}` / `{{number}}{%if year%}.{{year}}{%endif%}` 的渲染结果与迁移前剧集固定格式（剧目录「剧名 (年份)」、每集文件「剧名.年份.SxxEyy.第N集」）逐字符相同；标题名（每集 episodedetails「第N集」/ tvshow.nfo 剧名）与排序标题名（episodedetails 无 sorttitle）未接模板，行为与迁移前一致；短剧渲染器的三类后缀（画质/中字/无码）全部传 False，`{{number}}` 不携带后缀、不存在后缀差异。
