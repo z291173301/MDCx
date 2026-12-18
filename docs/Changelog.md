@@ -15,8 +15,6 @@
 - **测试**：新增 test_duanju_preview_sample_uses_duanju_title 1 例（两套样例值断言 + 同一 `{{title}}` 模板两页渲染不同示例值）；test_duanju_preview_live_check_reports_syntax_error_in_red 补结果行/示例行断言。
 - **验证**：全量 pytest 全过；ruff format/check 全过。
 
-## 2026-12-18
-
 ### 模板预览语法错误提示中文化（用户需求：Jinja2 英文消息改易懂中文）
 
 - **中文化翻译层**：`preview_check.check_naming_template` 的错误详情新增 `_friendly_error_message`——按 Jinja2 3.1.6 实测消息形态逐条正则映射为易懂中文，并带出错行号（「第 N 行：…」）；未识别的形态保留英文原文兜底（渲染期非语法异常同样保留原文）。两条点名消息的实际效果：
@@ -44,6 +42,8 @@
 - **⑤ 测试修复**：test_name_flags DUANJU 类型期望更新（7aafcb03 模板分派后短剧命名无版本字符后缀，归一号兜底出 "2257-001" 不带 -C）；test_ui_scale_options 出厂默认期望 0.0→0.8（2438d180 改默认值漏更新）；新增 `test_duanju_fallback_flow_render_options`（回退流程短剧口径回归：{{actor}} 短剧占位符生效、视频组配置不干扰、无视频后缀追加）。
 - **⑥ 模板预览占位文案**：视频/短剧预览结果标签初始占位改为与运行时渲染格式一致的三行「状态：语法正确 / 结果：母上攻略S01E01 / 示例：number=ABC-123, studio=AAA, originaltitle=Original Title definition=4K」（naming.ui + build_ui.py all 重建）。
 - **验证**：全量 pytest 3928 例（3927 过，唯一失败为契约项 `test_ui_xml_and_generated_layout_contract` 待提交转绿）；ruff check/format 全过。
+
+## 2026-12-18
 
 ### 视频命名规则行序调整 + 预览示例文案更新（用户需求两项）
 
