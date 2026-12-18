@@ -153,13 +153,19 @@ jobs:
           Copy-Item -Path "trawl-src\*" -Destination $PACKAGE -Recurse -Force
           Copy-Item "trawl-src\.env.example" "$PACKAGE\.env" -Force
           
-          # 复制启动/关闭脚本
-          Copy-Item "scripts\windows\trawl-start.bat" $PACKAGE
+          # 复制启动/关闭脚本：bat 统一转成 GBK(936) 写入包内。
+          # 仓库里的 bat 是 UTF-8 + chcp 65001，但 cmd 在 65001 下按"字符数=字节数"
+          # 管理 bat 的读取偏移，中文多字节序列会累积错位（实测：括号块内的中文 echo
+          # 行被拦腰截断，后半截被当命令执行报"不是内部或外部命令"），错位点是累计型、
+          # 随字节布局漂移不可预测。GBK 是中文 Windows(936) 的原生代码页，bat 解析与
+          # 显示全程稳定；chcp 行同步改成 chcp 936，防宿主控制台被别的程序切成 65001。
+          foreach ($bat in @("trawl-start.bat", "trawl-close.bat", "trawl-uninstall.bat", "download-bun.bat")) {
+            $text = [IO.File]::ReadAllText("scripts\windows\$bat", [Text.Encoding]::UTF8)
+            $text = $text -replace 'chcp 65001 >nul', 'chcp 936 >nul'
+            [IO.File]::WriteAllText((Join-Path $PACKAGE $bat), $text, [Text.Encoding]::GetEncoding(936))
+          }
           Copy-Item "scripts\windows\trawl-start.vbs" $PACKAGE
-          Copy-Item "scripts\windows\trawl-close.bat" $PACKAGE
           Copy-Item "scripts\windows\trawl-close.vbs" $PACKAGE
-          Copy-Item "scripts\windows\trawl-uninstall.bat" $PACKAGE
-          Copy-Item "scripts\windows\download-bun.bat" $PACKAGE
           Copy-Item "scripts\windows\README.md" $PACKAGE
           Copy-Item "scripts\windows\USAGE.md" $PACKAGE
           # 复制补丁文件：trawl-start.bat 运行时对单独 clone 的源码兜底应用
