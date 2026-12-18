@@ -19,9 +19,9 @@ mdcx/
 ├── cmd/           # 命令行入口
 ├── config/        # Pydantic 配置模型
 ├── controllers/
-│   └── main_window/   # 主窗口控制器（28 个 mixin + init/load_config）
+│   └── main_window/   # 主窗口控制器（34 个 mixin + init/load_config）
 ├── core/          # 核心业务：刮削、命名、NFO、图片、翻译、马赛克、演员
-├── crawlers/      # 爬虫（72 个注册站点）
+├── crawlers/      # 爬虫（73 个注册站点）
 ├── gen/           # 生成物：枚举等
 ├── models/        # 数据模型
 ├── tools/         # 独立工具（Emby 演员管理、演员查号 actor_search/）
@@ -30,7 +30,7 @@ mdcx/
 └── views/         # 视图组件（ui/ 源片段 + mdcx_ui/ 生成包）
 ```
 
-- `main_window.py` 只做类装配 + 49 个 `pyqtSignal`，业务逻辑全在 mixin 里。
+- `main_window.py` 只做类装配 + 60 个 `pyqtSignal`，业务逻辑全在 mixin 里。
 - `tools/emby_actor_manager_ui.py` 已拆为 clean_rules / source_catalog / ui_kit / avatar_fetch 四模块；六根业务线程在 `tools/emby_actor_worker_threads/`（每线程一模块）。
 - 出厂模板在 `resources/userdata/`，运行时数据在 `manager.data_folder/userdata/`。
 
@@ -314,7 +314,7 @@ pyyaml>=6.0.4
 ### 10.6 质量门禁
 
 - 全量测试保持离屏（`QT_QPA_PLATFORM=offscreen`）；`windows` 只用于定向视觉取证。
-- ruff 行宽 120；mypy 全项目零 `disable_error_code`，controllers 的 mixin/views/gen 用 `[[tool.mypy.overrides]] ignore_errors=true` 豁免（不是 exclude）。
+- ruff 行宽 120（`ruff.toml`）；mypy 全项目零 `disable_error_code`，controllers 的 mixin/views/gen 用 `[[tool.mypy.overrides]] ignore_errors=true` 豁免（不是 exclude）。
 - Git 钩子：`.githooks/`（pre-push 快速门禁 + prepare-commit-msg 自动追加 co-author），启用 `git config core.hooksPath .githooks`。Windows 四坑：python3 探测、`.gitattributes` 钉 eol=lf、钩子入库 100755、`resolve_tool()` 兜底。不要求 pre-commit。
 
 ### 10.7 变更日志纪律
@@ -423,9 +423,10 @@ pyyaml>=6.0.4
 - 演员名字每站每名都跑；本地番号按原值精确比对（两枚开关只作用于网站侧）。
 - 请求预算随番号数线性增长（单次请求 ≤ 站点剩余预算）；错误指纹带 host；实测隔离用临时沙箱。
 
-### 10.25 32 组合联网复核（2026-11-24）
+### 10.25 五开关组合的最终边界（2026-11-24）
 
-两个工具入口 × 五开关（`single local format dedupe names`）共 32 组合实测全部通过；站内规范键无重复、勾去重时跨站键唯一。8 对格式化对照中网络波动导致的差异不是格式化去重问题（离线四组合矩阵锁定不变量）。最终审查修四个边界：探测返回键对齐、独占统计按规范身份、Airav 时长三条路径保持为空、MissAV 翻页走统一预算。
+- 组合位固定为 `single local format dedupe names`（获取单演员 / 读本地番号 / 格式化番号 / 去重复番号 / 获取演员名）。格式化只改展示、不改原始合并键的不变量由离线四组合矩阵锁定。
+- 四条边界：探测返回键与 `collect_numbers` 对齐（调用方不再重复拼接）；报表独占统计按规范影片身份判断；Airav 时长在入口/跨站补齐/自动路由汇总三条路径都保持为空；MissAV 搜索翻页走统一 `_http_text` 受站点剩余预算约束。
 
 ### 10.26 视频刮削自动路由（2026-11-26 定规）
 
@@ -465,11 +466,11 @@ AVMOO/AVSOX/AVHeat 必须参与发行日/时长/演员补齐：来源行按详�
 
 - **根因一**：AIO 接口请求被硬编码直连——`aio_post_json` 的 `use_proxy` 默认改 True，路由交给全局名单判定；别在任何爬虫写死 `use_proxy=False`。
 - **根因二**：探测爬虫的 base 没剥掉带尾斜杠的探测路径——统一走 `network_check._probe_crawler_base(spec)`，比对前两边都 `rstrip("/")`。
-- 教训：改「探测地址」前先确认「爬虫实际请求的最终 URL」——详情页只是入口，1Pondo 打 JSON 接口、AVMOO/AVSOX 打 AIO 接口。
+- 改「探测地址」前先确认「爬虫实际请求的最终 URL」——详情页只是入口，1Pondo 打 JSON 接口、AVMOO/AVSOX 打 AIO 接口。
 
-### 10.34 LibreDMM 网页版刮削器恢复（2026-12-01）
+### 10.34 LibreDMM 网页版刮削器（2026-12-01）
 
-网页版爬虫原样恢复（注册站点数 72）；仍是 `hidden_in_ui() -> True` 只作 `LibreDMM_JSON` 兜底（`JSON_TO_WEB_SITE` 派生映射别再过滤掉它）；检测与探测同打 `https://www.libredmm.com/movies/IPX-535`；「保存HTML」「浏览器」双按钮保留。回归：`tests/test_libredmm_web_restored.py`。
+网页版爬虫已注册（注册站点数 73）；仍是 `hidden_in_ui() -> True` 只作 `LibreDMM_JSON` 兜底（`JSON_TO_WEB_SITE` 派生映射别再过滤掉它）；检测与探测同打 `https://www.libredmm.com/movies/IPX-535`；「保存HTML」「浏览器」双按钮保留。回归：`tests/test_libredmm_web_restored.py`。
 
 ### 10.35 LibreDMM 进有码番号组兜底（2026-12-01）
 
@@ -500,7 +501,7 @@ AVMOO/AVSOX/AVHeat 必须参与发行日/时长/演员补齐：来源行按详�
 - 同名本地图片：竖图落 `***-poster`、横图落 `***-thumb`，直接作封面不网络下载；目录级二选一（每个同剧视频都有同名图才生成分集图，否则只下剧级三张图）；混合目录按剧分组判定（`folder_all_videos_have_same_name_image` 加 `series_number` 参数）。
 - 多集合并文件按 emby/jellyfin 口径 `S01E01-E06` 命名；「生成剧集缩略图，本地缩略图优先」开关（`Config.duanju_episode_thumb`，默认 False）强制每集分集图。
 - 剧级三张图网络优先（不受「使用本地文件」影响，开关只对分集生效）；backdrop/season01-poster 横图优先。黄果每集详情页刮削（badges 时长/发行年月+发布日/题材标签，全局串行锁 `_VIDEO_PAGE_LOCK`）；Same Number 共享对短剧停用。同名图片落位为**移动**语义（仅国产短剧类型 + 正常/分离/更新模式，链接模式回退复制）。
-- 指定网站模式沿用锁定的刮削类型（`classify_scrape_task` 的 `use_fixed_type` 默认 True）——曾被自动识别成 GUOCHAN 导致整条剧集链路失效。回归：`tests/core/test_tvshow_output.py`、`test_tvshow_image_orientation.py`。
+- 指定网站模式沿用锁定的刮削类型（`classify_scrape_task` 的 `use_fixed_type` 默认 True）：锁定类型时 `res.scraping_type` 落锁定值，与 FileInfo 层归一口径一致；剧集输出、分集图、区间命名、同名图片等短剧链路都以 `scraping_type == DUANJU` 为前提。回归：`tests/core/test_tvshow_output.py`、`test_tvshow_image_orientation.py`。
 
 ### 10.39 按类型关键词提取包 `core/keywords/`（2026-12-17）
 
@@ -510,17 +511,17 @@ AVMOO/AVSOX/AVHeat 必须参与发行日/时长/演员补齐：来源行按详�
 
 **国产短剧按电视节目刮削整理**，识别要素缺一不可：**剧目录平铺**（所有视频/图片/nfo 落同一剧目录，每集不建子目录）+ **tvshow.nfo**（`<tvshow>` 根，不写 `<season>`/`<episode>` 占位）+ **SxxEyy 文件名**（多集合并 `S01E01-E06`）+ **每集 episodedetails**（真实 season/episode + `<showtitle>`）。实现落点 `core/tvshow/nfo_series.py`、`core/tvshow/output.py`、`scraper.py` 剧集分支。
 
-### 10.41 全量 pytest 收集修复 + 单进程强杀根因（2026-12-17）
+### 10.41 全量 pytest 收集与运行保障（2026-12-17）
 
-- `pyproject.toml` 显式钉 `python_files = ["test_*.py"]`（防止生产代码 `*_test.py` 被收集）；curl_cffi 0.17 流式桩不再依赖内部哨兵。
-- 单进程跑到 65% 被 `qFatal → abort()` 杀死的根因：槽 lambda 对已删除 C++ 对象调 `setText`，RuntimeError 从 Qt 槽逃逸 → 进程 abort。修法：`_set_slot_label_text` 帮助函数吞「wrapped C/C++ object deleted」；conftest 常驻 Qt 消息记录器（`qInstallMessageHandler` 立即落盘）供诊断。
-- 强制退出移到 `pytest_unconfigure`（保住 pytest 终端汇总）。
+- `pyproject.toml` 显式钉 `python_files = ["test_*.py"]`（生产代码不会被收集）；curl_cffi 0.17 流式桩不依赖内部哨兵。
+- Qt 槽内对已删除的 C++ 对象调用会抛 RuntimeError → PyQt6 以 `qFatal` 杀死整个进程；槽内一律走 `_set_slot_label_text` 帮助函数（吞「wrapped C/C++ object deleted」）。conftest 常驻 Qt 消息记录器（`qInstallMessageHandler` 立即落盘 `%TEMP%\mdcx_qt_messages.log`）供任何 Qt fatal 定位。
+- conftest 强制退出放在 `pytest_unconfigure`（保住 pytest 终端汇总）。
 
 ### 10.42 changelog 只写 docs/Changelog.md（2026-12-18 定规）
 
-- **定规（用户 2026-12-18）**：改动总结一律写入 `docs/Changelog.md`（按 `## YYYY-MM-DD` 日期分段、日期段按倒序排列、段内新条目在前），**以后不允许在仓库根目录生成 `changelog.md`**——根目录版本已于当日删除，其历史内容已按日期段总结合并进 `docs/Changelog.md` 对应日期段（12-04 ～ 12-18 各段）。
-- **原因**：release workflow（build-py315.yml）按日期从 `docs/Changelog.md` 提取发布正文、`test_version_consistency.py` 守卫 `LOCAL_VERSION` ↔ 同日段存在与日期段倒序，两处都只认 `docs/Changelog.md`；双文件并存导致日常总结（根目录）与发布汇总（docs）分裂、内容互相漂移。
-- **配套**：`scripts/stage_fix.py` 的 changelog 路径同步改为 `docs/Changelog.md`；如发现根目录 `changelog.md` 再次出现，视为残留直接删除。
+- 改动总结一律写入 `docs/Changelog.md`（按 `## YYYY-MM-DD` 日期分段、日期段按倒序排列、段内新条目在前），**不允许在仓库根目录生成 `changelog.md`**（再次出现视为残留直接删除）。
+- 原因：release workflow 按 `docs/Changelog.md` 提取发布正文、`test_version_consistency.py` 守卫 `LOCAL_VERSION` ↔ 同日段，双文件并存会让日常总结与发布汇总分裂漂移。
+- `scripts/stage_fix.py` 的 changelog 路径同步指向 `docs/Changelog.md`。
 
 ---
 
@@ -560,7 +561,7 @@ AVMOO/AVSOX/AVHeat 必须参与发行日/时长/演员补齐：来源行按详�
 
 **铁律（2026-10-23）**：只要改了软件代码，`mdcx/consts.py::LOCAL_VERSION` 就必须同步成**当天日期** `YYYYMMDD`（跨天多次改动按最后一次日期）。不需要用户提醒，改代码即自动同步。
 
-- 两处定义：`LOCAL_VERSION`（纯数字，GitHub tag 必须同值纯数字）、`VERSION_NAME`（展示名 `vX.Y[.Z]`，v3.0 起固定 `v3.0`）。
+- 两处定义：`LOCAL_VERSION`（纯数字，GitHub tag 必须同值纯数字）、`VERSION_NAME`（展示名，**不带 v 前缀**，当前 `3.0`）。
 - **四个同步点**：`consts.py::LOCAL_VERSION`、`VERSION_NAME`、`pyproject.toml` 的 version、`uv.lock` 根包 version（CI 强校验）。Changelog 按日期分段，不再是版本号同步点。
 - **改版流程**：同步 LOCAL_VERSION → Changelog 写当天段 → `uv run bump --version <YYYYMMDD>` → 复核 `tests/test_version_consistency.py` + `test_version_metadata.py` → 打纯数字 tag。
 - 「已发版」判据 = 数字 tag 已推送。
@@ -579,6 +580,7 @@ AVMOO/AVSOX/AVHeat 必须参与发行日/时长/演员补齐：来源行按详�
 ## 14. 构建与发布
 
 - 本地构建：`uv sync --locked --all-extras --dev` → `uv run build --debug`（PyInstaller，入口 `main.py`）。
+- 数字开头模块名（`7mmtv.py`）经 importlib 动态导入，PyInstaller 需对应 `--hidden-import`（动态导入 ⊆ hidden-import 由 `tests/test_build_hidden_imports.py` 锁定）。
 - **唯一发版工作流** `.github/workflows/build-py315.yml`（macOS ARM64 / Windows x86_64 / Linux x86_64），tag 为纯数字触发；macOS Intel 腿已退役（矩阵/核对/重命名三处同删）。
 - **发布目标只有公开仓库** `z291173301/MDCx`（可变量覆盖）；私有仓不建 Release；跨仓库写用 PAT `MDCX_SYNC_TOKEN`。
 - **产物不走 Actions artifacts**（账户级配额硬阻断）——用公开仓库临时 **draft Release** 中转（release id 直传、asset id 下载，`mdcx-staging-*` 前缀，`cleanup-staging` 总是删除）。
@@ -622,7 +624,7 @@ AVMOO/AVSOX/AVHeat 必须参与发行日/时长/演员补齐：来源行按详�
 
 ## 18. 专题调研与实现笔记（2026-11-15 起）
 
-> 原按日期的专题调研正文已精炼，排查过程与实测数据见 `docs/Changelog.md` 对应日期段；各主题的现行规则已并入前文对应章节与 `docs/MEMORY.md`。
+> 本章只留现行结论；排查过程与实测数据见 `docs/Changelog.md` 对应日期段，长期规则在 `docs/MEMORY.md`。
 
 ### AIO 三站（AVMOO/AVSOX/AVHeat）错误信封与协议层
 
@@ -637,7 +639,7 @@ AVMOO/AVSOX/AVHeat 必须参与发行日/时长/演员补齐：来源行按详�
 
 凡需要浏览器的动作（调研、验证 DOM、点年龄门/翻页）一律默认 Edge（`C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe`，非标准路径设 `MDCX_EDGE_PATH`），自动化统一走 **Edge + CDP**（项目实现 `html_view.py::_EdgeCdp`，已含绕代理握手、端口文件容错、进程树清理）。**不引入任何第三方浏览器驱动 SDK**（Playwright 已彻底移除）。`--headless --dump-dom` 输出恒为空，抓 DOM 一律走 CDP；「入口能不能用」的结论必须以 Edge 打开验证为准。
 
-### 聚合/综合站「按演员名搜番号」调研（2026-11-16，Edge 实测）
+### 聚合/综合站「按演员名搜番号」入口（2026-11-16）
 
 - **R18.dev 没有演员名搜索功能，不实现 fetcher、不再调研**（只有按番号直连详情）。
 - 9 站实测入口表（FreeJavBT/Jav321/Lulubar/AVEntertainments/R18.dev/AVBase/7mmtv/Airav/Xcity 的搜索 URL、番号位置、分页）已落地在 `tools/actor_search/` 各 fetcher，改动前按代码与实测复核；HTTP 200 不等于入口可用（AVBase 回 200 但 works 为空、Lulubar bysearch 稳定 403 CF）。
@@ -692,18 +694,11 @@ AVMOO/AVSOX/AVHeat 必须参与发行日/时长/演员补齐：来源行按详�
 - thejavdb.net 全站 SPA+CF，免 CF 接口只有单番号详情 `/v1/movies/{番号}`，无演员/搜索端点——TheJavDB_JSON 已整体移出演员工具（fetcher 删除、registry 撤登记），番号刮削通道不受影响。守卫：`test_thejavdb_json_fully_decoupled_from_actor_tool`。
 - 分页取号站点必须入自管预算清单 `_SELF_MANAGED_BUDGET_SITES`；「取号后逐番号补详情」也要分批续预算（每批 `_renew_page_budget()`）。
 
-### 排查结论与历史状态归档
-
-- 误判家族：「未命中/空结果」是业务常态不得当通道故障；空壳 200、哨兵默认值、多节点投票都曾造成误判。
-- Hbox 门壳：无 Cookie 回 302 到 /age_check 约 4KB 空壳页，首轮即定论。
-- subagent 复盘教训：宣称的结论要逐条独立复现，先列「已排除假设 + 理由」。
-- 数字开头模块名（7mmtv.py）用 importlib 动态导入；PyInstaller 对应加 `--hidden-import`。
-
 ---
 
 ## 界面文件拆分（2026-12-03）
 
-「软件界面」源按页面拆成 `mdcx/views/ui/` 片段，编译产物为 `mdcx/views/mdcx_ui/` Python 包；`MDCx.ui` / `MDCx.py` 已删除。
+「软件界面」源按页面拆成 `mdcx/views/ui/` 片段，编译产物为 `mdcx/views/mdcx_ui/` Python 包。
 
 **源片段**（人工编辑对象）：`common.ui`（主窗口框架）、`page_main/page_log/page_net/page_tool/page_setting/page_about/page_nfo_library.ui` 七页、`page_setting/` 外壳 + `setting_tabs/` 十三分组各一片段、`manifest.json`（控件名→片段映射）。演员管理器（`tools/emby_actor_manager_ui.py`）与赞助窗（`views/donate_window.py`)独立不在流水线内。
 
