@@ -8,6 +8,14 @@
 
 ## 2026-12-18
 
+### 短剧命名等价性审查：出厂默认模板与迁移前剧集固定格式逐字符一致（用户需求：审查代码确保命名一致 + 不一致修默认配置 + 同步用户配置文件）
+
+- **审查结论**：默认配置无需修改——出厂默认模板 `{{number}}{%if year%} ({{year}}){%endif%}` / `{{number}}{%if year%}.{{year}}{%endif%}` 的渲染结果与迁移前剧集固定格式（剧目录「剧名 (年份)」、每集文件「剧名.年份.SxxEyy.第N集」）逐字符相同；标题名（每集 episodedetails「第N集」/ tvshow.nfo 剧名）与排序标题名（episodedetails 无 sorttitle）未接模板，行为与迁移前一致；短剧渲染器的三类后缀（画质/中字/无码）全部传 False，`{{number}}` 不携带后缀、不存在后缀差异。
+- **审查发现并修复一处差异**：剧名含路径分隔符（如「剧名/第二季」）时，字段值转义会把 / 变成 -（目录成「剧名-第二季 (年份)」），与迁移前固定格式（/ 整体去除成「剧名第二季 (年份)」）不同——`NameRenderOptions` 新增 `escape_path_separator` 透传（None=按 target 默认），短剧目录渲染改为「模板自带 / 时值转义（保留自定义子目录能力）；否则值保留 /、渲染后整体按无分隔符清洗」，短剧文件主干渲染固定值不转义（文件名目标渲染后整体 sanitize 去除 /，与固定格式同口径）。
+- **等价性测试**：新增 `test_duanju_default_templates_equal_pre_migration_fixed_naming`（7 场景矩阵：年份空缺/集数区间/剧名含 Windows 非法字符/剧名含路径分隔符/集数非法，逐字符比对默认模板渲染与 `build_tvshow_folder_name`/`build_episode_naming_rule` 迁移前固定格式）。
+- **用户配置同步**：`D:\应用软件\工具软件\MDCx` 下 actor.json/duanju.json/studios.json/theporndb.json 的六项短剧命名键与 default.json 逐项核对——duanju.json/studios.json/theporndb.json 已与 default.json 完全一致（未改动）；actor.json 的 duanju_naming_preview 持久化了回退值，已同步为默认空串（展示不变：启动回退渲染同一「视频标题名」模板），其余五项与 default.json 一致未动。
+- **验证**：tests/core 全量 556 例、ruff 全过。
+
 ### 短剧命名相关功能代码拆分为独立功能模块（用户需求：与视频命名规则的相关功能代码相互独立、互不影响）
 
 - **新增独立功能模块包 `mdcx/core/naming/duanju/`**（与 `naming/video/` 平行的结构）：`folder_name.py`/`file_name.py`/`media_title.py`/`sorttitle.py` 四个模板访问器 + `renderer.py`（剧集输出路径的目录名/文件名主干渲染）+ `is_duanju_scraping` 类型判定；`naming/__init__.py` 以 `duanju_*` 别名再导出。
