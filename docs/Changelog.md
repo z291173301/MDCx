@@ -8,6 +8,14 @@
 
 ## 2026-12-18
 
+### 国产短剧四类命名接入「短剧命名规则」配置（用户需求：目录/文件/标题/排序标题命名迁移使用短剧命名规则的对应配置）
+
+- **短剧剧集输出路径（正常/分离模式）**：剧目录名/每集文件名主干按「设置-命名-短剧命名规则」的视频目录名/视频文件名模板渲染（`{{number}}`=归一号剧名，字段与普通命名同一套）；分集标记 `.SxxEyy[-Eyy][.第N集]` 由剧集口径自动追加到模板渲染结果之后（同剧多集不重名、保住 emby/jellyfin 电视节目识别）；模板留空或渲染为空回退剧集固定格式（剧名 (年份) / 剧名.年份.SxxEyy.第N集）。出厂默认模板 `{{number}}{%if year%} ({{year}}){%endif%}` / `{{number}}{%if year%}.{{year}}{%endif%}` 与固定格式逐字符等价——默认行为不变，模板即自定义入口（models.py + default_config.json 同步）。
+- **普通命名链路（短剧回退流程等）**：`_get_folder_path`/`_generate_file_name`/`nfo_title_template`/`nfo_sorttitle_template` 四个命名决策点按刮削类型（res.scraping_type==DUANJU，锁定或自动路由）切换到 duanju_folder_name/duanju_naming_file/duanju_naming_media/duanju_naming_sorttitle；短剧模板留空回退视频命名模板（目录名除外：留空按「不创建视频目录」语义原样返回空）。
+- **实现**：四个模板访问器（core/naming/video/）加 duanju 参数 + getattr 兜底（测试桩无 duanju_*/letters 字段时安全，fields.py letters 同步加固）；tvshow/output.py 新增 _render_duanju_folder_name/_render_duanju_file_trunk（直接读短剧配置、不经访问器的视频回退——留空语义是「回退固定格式」）与 _episode_naming_tail（从 build_episode_naming_rule 抽出复用）；剧名空缺仍回退普通单影片流程（判断早于模板渲染）。
+- **边界说明**：剧集格式的每集 episodedetails NFO 标题仍为「第N集」固定、tvshow.nfo 剧名不变（emby 剧集惯例，模板未接入）；如需这两处也走短剧标题模板另行告知。
+- **验证**：新增 tests/core/test_duanju_naming_templates.py 3 例 + tvshow 模板接入 2 例；tests/core 全量 552 例、相关集成 127 例、UI 结构/配置转换/启动冒烟/命名矩阵全过；ruff 全绿。
+
 ### 命名页「视频命名规则」提示词文案微调（用户指定）
 
 - **改动**：长提示词第二条「当视频文件刮削成功时，本软件**将**为该视频创建一个视频目录，**并**移动该视频文件到成功输出目录」→「本软件**将单独**为该视频创建一个视频目录，**然后**移动该视频文件到成功输出目录」（`naming.ui` 源片段 + `build_ui.py all` 重新生成）；纯文案改动，无逻辑变化。
