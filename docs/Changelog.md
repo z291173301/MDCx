@@ -8,6 +8,15 @@
 
 ## 2026-12-19
 
+### 命名页与短剧刮削链路审查修复：短剧防屏蔽字符接入命名链路 + 预览占位文案分组
+
+- **① 短剧防屏蔽字符接入命名链路（功能缺陷修复）**：`duanju_prevent_char`（短剧命名规则-防屏蔽字符）此前仅"配置可存可读"，命名链路未消费——短剧文件名实际防屏蔽用的仍是视频组 `prevent_char`（`core/file.py` 无条件调用、剧集主路径无处理，`naming/duanju/__init__.py` 注释自证"尚未接入"）。修复：新增 `naming/duanju/prevent_char.py`（`duanju_prevent_char` / `apply_duanju_prevent_char` / `strip_duanju_prevent_char`，与视频组实现独立、互不引用）；接入三处——剧集主路径（`tvshow/output.py`：短剧模板渲染主干（剧名段）每字符间插入，剧集口径追加的分集尾段 `.SxxEyy.第N集` 在插入之后拼接，保住 emby/jellyfin 集数识别；模板留空的固定格式回退不做防屏蔽，与迁移前行为一致）、回退普通流程（`file.py` `_generate_file_name`：短剧模板分支用短剧字符、视频模板用视频组字符）、剧名归一前剥离（`scraper.py` `_tvshow_agg` 剧名预扫 + `file.py` `get_file_info_v2`：视频组与短剧组字符各自剥离——混合目录里两类文件都可能带着各自组的防屏蔽字符，短剧文件名带插入字符时 `series_name_from_file` 归一剧名不再污染）。出厂默认（空串）行为与之前完全一致。
+- **② 预览占位文案与样例数据分组对齐**：两页样例分家后 `.ui` 初始占位仍逐字相同——视频组占位「结果：母上攻略S01E01」与运行时渲染的「中文标题」不符、短剧组占位「示例：number=ABC-123」与运行时渲染的「number=母上攻略S01E01」不符。修复：视频组占位改「结果：中文标题」，短剧组占位示例行改「示例：number=母上攻略S01E01, …」（naming.ui + build_ui.py all 重建；启动即实时渲染覆盖占位，此为设计态/理论态一致性）。
+- **③ 短剧预览提示词短剧化**：短剧预览输入框 `placeholderText` 与配置留空回退模板 `_PREVIEW_FALLBACK` 由视频风格 `{{number}}{%if studio%} [{{studio}}]{%endif%} {{originaltitle}}` 改为短剧默认文件名模板形态 `{{title}}{%if year%}.{{year}}{%endif%}`；短剧防屏蔽说明词「指当**视频文件**重新命名时…」→「指当**短剧文件**重新命名时…」（原为视频组说明词的复制件）。
+- **④ 黄果站点文案核查**：crawlers/huangguoai.py 全部 6 处用户可见文案逐条核查，无英文混杂残句/错别字/与行为不符；命名页十个 groupbox 与 manifest.json 登记 10/10 一一对应。
+- **测试**：新增 test_duanju_prevent_char_applied_to_trunk_and_fallback 1 例（主干插入+分集尾不插入、回退流程用短剧字符且视频组字符不生效、剥离逆操作、空配置行为不变共 5 组断言）。
+- **验证**：全量 pytest 全过（唯一失败为契约项 `test_ui_xml_and_generated_layout_contract` 待提交转绿）；ruff check/format 全过。
+
 ### 语法错误中文提示空格清理（用户需求：提示里不要出现空格）
 
 - **统一紧凑化**：`preview_check._friendly_error_message` 输出统一经新函数 `_compact_message` 清理——删除全部空白（「第 1 行」→「第1行」、标记字面量两侧与「或」等连接词两侧空格）、长破折号 `——` 收紧为单个 `—`；成对标记字面量（`{{ }}`、`{% if %}`）内部空格受保护原样保留（正则先寄存再回放）；expected/got 提示之间的「，」按用户示例去除。实际效果（用户点名的三条）：
