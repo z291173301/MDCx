@@ -8,6 +8,14 @@
 
 ## 2026-12-18
 
+### 模板预览实时校验拆分为独立功能模块 + 短剧预览语法错误红字提示修复
+
+- **① 独立校验模块**：新增 `mdcx/core/naming/preview_check.py`——`check_naming_template(template, file_info, data, options)` 产出统一三态 `TemplatePreviewCheck`（`empty`=「状态：等待输入模板」/`error`=「状态：语法错误」+异常消息/`ok`=「状态：语法正确」+渲染结果+示例字段行）与对应标签样式 `LEVEL_STYLES`（等待输入与语法正确青色、语法错误红字；等待输入也归青色，修复此前「错误态之后清空模板红字样式残留」）；视频组与短剧组预览共用，状态文案、错误提示、样式行为严格一致（纯逻辑层，渲染口径由调用方传入——视频组视频口径、短剧组「短剧命名规则-未知演员」+{{title}} 归一号兜底链口径）。
+- **② 短剧预览语法错误无提示的根因修复（接线缺失）**：e1bee85e 拆分时 `setup_duanju_template_preview`（textChanged 连接 + 首次校验）从未被调用——短剧预览输入后结果标签永远停在初始占位、语法错误无任何提示。修复：主窗口 `_setup_name_template_preview` 在视频组接线后统一调用 `setup_duanju_template_preview()`（与视频组同一时机）。
+- **③ 控制器收敛**：main_window.py `_render_name_preview` 与 duanju_naming.py `update_duanju_template_preview` 的重复 try/except 与三态文案删除，统一调用 `check_naming_template` + 按 `LEVEL_STYLES[check.level]` 设样式；`render_duanju_preview` 辅助删除（逻辑进模块）。
+- **④ 测试**：新增 tests/core/test_naming_preview_check.py 8 例（5 种语法错误形态 × 双口径一致报 error、等待输入态、语法正确态文案与渲染值、短剧口径未知演员占位）；test_duanju_naming_config_ui.py 新增实时校验接线回归 1 例（合法模板青色「语法正确」→ 语法错误红字「语法错误」→ 与视频组对同一错误模板行为一致 → 清空回等待输入且错误样式不残留）。
+- **验证**：全量 pytest 3937 例全过；ruff check/format 全过。
+
 ### 命名规则（视频/短剧）与国产短剧刮削链路全面审查修复
 
 - **① 短剧回退普通流程渲染口径统一**：剧名身份缺失（`get_tvshow_output_name` 返回 None）走普通命名链时，目录名（file.py `_get_folder_path` 两处）/文件名（`_generate_file_name`）/NFO 标题（nfo.py `build_nfo_title`，sorttitle 复用）三个决策点虽已切换「短剧命名规则」模板，渲染选项却仍是视频口径——`{{actor}}` 误用视频组「未知演员」配置（短剧默认空串却渲染出「未知演员」）、`{{title}}` 缺归一号兜底链。修复：`naming/duanju/renderer.py` 新增公开工厂 `render_options(target, max_length, escape_path_separator)` 与 `actor_no_name_config()`（原 `_render_options` 委托），三个决策点按 `is_duanju_scraping` 选用短剧口径（{{title}} 归一号兜底链、「短剧命名规则-未知演员」、无画质/中字/版本字符后缀，与剧集主路径一致）；视频路径行为不变。
