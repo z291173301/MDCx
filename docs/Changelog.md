@@ -8,6 +8,16 @@
 
 ## 2026-12-18
 
+### 命名规则（视频/短剧）与国产短剧刮削链路全面审查修复
+
+- **① 短剧回退普通流程渲染口径统一**：剧名身份缺失（`get_tvshow_output_name` 返回 None）走普通命名链时，目录名（file.py `_get_folder_path` 两处）/文件名（`_generate_file_name`）/NFO 标题（nfo.py `build_nfo_title`，sorttitle 复用）三个决策点虽已切换「短剧命名规则」模板，渲染选项却仍是视频口径——`{{actor}}` 误用视频组「未知演员」配置（短剧默认空串却渲染出「未知演员」）、`{{title}}` 缺归一号兜底链。修复：`naming/duanju/renderer.py` 新增公开工厂 `render_options(target, max_length, escape_path_separator)` 与 `actor_no_name_config()`（原 `_render_options` 委托），三个决策点按 `is_duanju_scraping` 选用短剧口径（{{title}} 归一号兜底链、「短剧命名规则-未知演员」、无画质/中字/版本字符后缀，与剧集主路径一致）；视频路径行为不变。
+- **② NFO 无演员占位符短剧口径**：`write_nfo` 无演员时 `<actor>` 占位符——短剧用「短剧命名规则-未知演员」（默认空串=不输出 actor 块，国产短剧一般没有演员名），视频用「视频命名规则-未知演员」（此前两类型共用视频配置）。
+- **③ 命名模板预览 HTML 实体显示修复**：视频/短剧模板预览结果标签此前对渲染文本/异常消息做 `html.escape` 后 `setText`——QLabel（AutoText）判定为纯文本，`&lt;`/`&amp;` 实体原样露出，结果含 `&` 或异常消息含 `<class 'X'>` 时显示错乱。修复：两个结果标签 naming.ui 加 `textFormat=Qt::PlainText`，控制器（main_window.py `_render_name_preview` / duanju_naming.py `update_duanju_template_preview`）去掉转义原样显示；layout_text_groups.py 高度测量抽 `_doc_for_label_text` 按 textFormat 选 setPlainText/setHtml（PlainText 标签文本含 `<` 时不再被「含 < 即富文本」启发式误判吞掉内容）。
+- **④ 短剧模板预览口径对齐**：`update_duanju_template_preview` 改用 `duanju_render_options` 渲染（此前手工构造 `NameRenderOptions` 缺 `title_fallback_number`/`actor_no_name`，预览与真实渲染口径不一致）。
+- **⑤ 测试修复**：test_name_flags DUANJU 类型期望更新（7aafcb03 模板分派后短剧命名无版本字符后缀，归一号兜底出 "2257-001" 不带 -C）；test_ui_scale_options 出厂默认期望 0.0→0.8（2438d180 改默认值漏更新）；新增 `test_duanju_fallback_flow_render_options`（回退流程短剧口径回归：{{actor}} 短剧占位符生效、视频组配置不干扰、无视频后缀追加）。
+- **⑥ 模板预览占位文案**：视频/短剧预览结果标签初始占位改为与运行时渲染格式一致的三行「状态：语法正确 / 结果：母上攻略S01E01 / 示例：number=ABC-123, studio=AAA, originaltitle=Original Title definition=4K」（naming.ui + build_ui.py all 重建）。
+- **验证**：全量 pytest 3928 例（3927 过，唯一失败为契约项 `test_ui_xml_and_generated_layout_contract` 待提交转绿）；ruff check/format 全过。
+
 ### 视频命名规则行序调整 + 预览示例文案更新（用户需求两项）
 
 - **① 视频目录名行下移**：「视频目录名」标签与输入框从组首下移到长说明（label_66）第 4 条「模板中的/表示创建子目录，字段值中的/会自动转为-并且Jinja2只负责生成文本。」之下、视频文件名之上——长说明整体上移到组首（naming.ui gridLayout_8 行交换：label_66 row 1→0，label_43/lineEdit_dir_name row 0→1）。
