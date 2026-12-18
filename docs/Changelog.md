@@ -6,6 +6,15 @@
 > 原先逐条重复的「校验：…门禁通过」已收敛到此处，条目里只保留新增用例名、用例数、例外与实测结论。
 > 三份文档分工：本文件只记「做了什么」，`docs/Development.md` 记原因与过程，`docs/MEMORY.md` 记长期规则。
 
+## 2026-12-19
+
+### 短剧/视频模板预览示例数据各自独立 + 版本日期 bump
+
+- **短剧预览示例数据区分**：软件设置-命名-短剧命名规则-模板预览的示例数据改为短剧样例——`{{title}}`/`{{number}}` 渲染「母上攻略S01E01」（短剧剧名归一号形态），与视频命名规则页的「中文标题」/ABC-123 各自独立（用户 2026-12-19：两个预览页的 `{{title}}` 代表不同的示例值）。实现：`_build_name_preview_sample(duanju=False)` 参数化（短剧样例无演员/导演——国产短剧一般没有演员名），`preview_check.check_naming_template` 新增 `sample_fields_line` 参数，短剧组传新常量 `SAMPLE_FIELDS_LINE_DUANJU`（示例行 number=母上攻略S01E01… 与样例数据一致）；视频组默认行为不变。
+- **版本日期 bump**：`consts.py LOCAL_VERSION` 20261218 → 20261219（用户确认按今天日期递增；`VERSION_NAME` 保持 3.0）。
+- **测试**：新增 test_duanju_preview_sample_uses_duanju_title 1 例（两套样例值断言 + 同一 `{{title}}` 模板两页渲染不同示例值）；test_duanju_preview_live_check_reports_syntax_error_in_red 补结果行/示例行断言。
+- **验证**：全量 pytest 全过；ruff format/check 全过。
+
 ## 2026-12-18
 
 ### 模板预览语法错误提示中文化（用户需求：Jinja2 英文消息改易懂中文）
