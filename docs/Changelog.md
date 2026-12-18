@@ -8,9 +8,47 @@
 
 ## 2026-12-18
 
+### 日志页「复制日志」按钮复制成功后不再打印提示（用户需求：软件日志页点击复制日志按钮后不要打印「✅ 当前显示的日志已复制到剪贴板」）
+
+- **改动**：`pushButton_copy_logs_clicked` 复制成功后静默返回，删掉成功提示一行——复制动作本身已生效于剪贴板，无需再向日志追加自指成功提示（该提示还会混进用户刚复制走的日志内容里）；无内容时的「⛔️ 暂无可复制内容」提示保留（复制失败仍需反馈，契约测试断言）。
+
+### 图片下载失败补写 error 通道，失败原因不再落「未知错误」
+
+- **根因**：`core/scraper.py` 图片下载链两条失败路径——`thumb_download` 返回 False（封面/缩略图全部图源下载失败）、gather 后 poster/fanart 任务结果为 False——此前只打界面日志不写 `LogBuffer.error()`，上层失败原因取值 `LogBuffer.error().get(only_self=True) or scrape_error or "未知错误"` 时 error 通道为空就落「未知错误」，失败原因汇总（fail_reason_stats 按关键词归一统计）也归不了类。
+- **改动**：两处失败分支补写 `LogBuffer.error().write("图片下载失败")`；extrafanart 部分剧照下载失败消息改为「图片下载失败：extrafanart 部分剧照下载失败」带上归一关键词。成功路径与「图片下载失败时不视为刮削失败」勾选行为不变。
+
+### 展示用版本名去 v 前缀（`mdcx/consts.py`）
+
+- **改动**：`VERSION_NAME` "v3.0" → "3.0"，仅影响显示文案；更新检查比较维度（`LOCAL_VERSION` 日期 + 版本名，`base/web.py` 的 `is_remote_version_newer`）逻辑不变。
+
+### 修复：「指定网站」下拉弹窗右侧大片空白（用户截图：弹窗外框 ~400px 但内部列表只剩左侧 ~100px、站点名被省略号截断、右侧 ~300px 纯白）
+
+- **根因**：`refresh_network_check_badges`（检测完成后，含启动自动检测）与 `refresh_site_combo_urls` 都会对站点下拉调 `_fit_site_url_popup`——对没有网址列 delegate 的 `comboBox_website_all` 走「钉到框体宽」分支 `view.setFixedWidth(combo.width())`；启动检测完成那一刻设置页从未布局、框体停在 ~100px，view 的上下限被永久钉死；之后布局拉宽框体，弹窗外框跟着框体取宽而 view 仍卡 100px——窄列表 + 右侧大片空白。「当前网站」「不走代理的网站」两框有 showPopup 重钉钩子每次展开自愈，「指定网站」没装、坏一次永远坏。
+- **修复**：钩子抽成独立 `_install_site_popup_width_sync`（幂等、不装 delegate），`Init_Ui` 给三个站点下拉统一装上——展开前按框体当前宽重钉，已坏掉的会话无需重启、下一次展开即自愈。
+- **验证**：新增 `tests/test_site_popup_width_resync.py` 5 例；相关 21 例契约测试全过；离屏端到端（模拟启动期钉死 → 布局落定 456px → 展开后 view 铺满）通过。
+
+### 剧级三张图网络优先二定（不受「使用本地文件」影响）+ 黄果每集详情页刮削（用户三测 F:\国产短剧）
+
+- **口径二定**：勾选「生成剧集缩略图，本地缩略图优先」只对分集生效；剧级 `backdrop.jpg`/`poster.jpg`/`season01-poster.jpg` 一律网络下载站点封面，不受「使用本地文件」勾选影响——`poster_download.show_level_network_first` 与 `fanart_download.network_backdrop_first` 去掉 `¬should_keep` 因子，相关测试反转为勾保留也走网络。
+- **黄果每集详情页刮削（`crawlers/huangguoai.py`）**：`_parse_detail_page` 按 cd_part 匹配剧集 chip 抓本集 `/video/{id}` 合并发行日期/年代/时长/标签（badges 行 + uploader-row 发行年月 + stat 发布日期 + tag-row 题材标签）；时长以 badges 为准（播放窗口 JS 异步取不到），每集页失败回退 chip 时长再回退剧级；每集页抓取全局串行锁 + 复用 `_fetch` 同 URL 合并与 10 分钟 TTL 缓存防 429。
+- **Same Number 共享对短剧停用（`enable_shared_json` 排除 DUANJU）**：短剧每集发行日期/时长/标签各不相同，共享会让同剧全部拿到首集数据；每集都跑爬虫，重复请求由爬虫层同 URL 合并兜住防限流。
+
+### 剧级三张图网络优先 + backdrop/season01-poster 横图优先（用户需求1/2）
+
+- **改动**：`poster_download` 新增 `show_level_network_first` 门——勾选「生成剧集缩略图，本地缩略图优先」时本地同名竖图只作分集缩略图，剧级 poster/backdrop 走网络下载站点正式封面（分集同名图是各分段批次封面、各不相同），网络全败兜底复制已落位分集竖图；`fanart_download` 新增 `network_thumb_url`/`thumb_is_local` 参数——横图 thumb 直接复制作 backdrop（横图优先），本地竖图 thumb 且未勾「使用本地文件-剧照」时改下载网络封面图，失败回退复制本地竖图；`ensure_tvshow_level_files` 的 season01-poster 横图优先（扫剧目录 `*-thumb.*` 取宽>高的图，拿不到横图回退竖图 poster.jpg）；勾选「使用本地文件」组对应项时回到本地优先、不从网络下载。
+
+### 修复：指定网站模式忽略锁定的刮削类型（实测指定 Huangguoai 刮 F:\国产短剧，剧集格式输出/分集图/区间命名/同名图落位全链路失效）
+
+- **根因**：`_crawl` 的指定网站分支调 `classify_scrape_task(..., use_fixed_type=False)` 忽略锁定类型走自动识别，无番号短剧文件被识别成 GUOCHAN——与 FileInfo 层（按 `fixed_scraping_type=DUANJU` 归一剧名、写 SxxEyy）错位，而 `is_duanju_tvshow_output` 与 `_same_name_image_enabled` 都只认 DUANJU → 全链路被跳过。
+- **修复**：指定网站分支改回 `classify_scrape_task(task_input, config)`——锁定类型时 `scraping_type` 落锁定的 DUANJU；未锁定（AUTO）仍走自动识别。锁「国产短剧」+ 指定 Huangguoai 与自动模式同口径。
+
+### 开关显示名改名「下载剧集缩略图，本地缩略图优先」→「生成剧集缩略图，本地缩略图优先」
+
+- **改名落点**：`download.ui` 复选框文字、`Config.duanju_episode_thumb` 的 `Field(title=...)`、load/save config 与相关注释 docstring、`build_ui.py all` 重编译产物；配置字段名与配置键不动，存量配置无需迁移。
+
 ### 版本日期改定 20261218
 
-- **版本日期**：`LOCAL_VERSION` 20261217 → 20261218（`mdcx/consts.py`）；`VERSION_NAME` 保持 v3.0。
+- **版本日期**：`LOCAL_VERSION` 20261217 → 20261218（`mdcx/consts.py`）。
 
 ### 修复：混合目录里同名图片没有被重命名为对应集 ***-poster（用户实测 F:\国产短剧 母上攻略）
 
@@ -27,6 +65,68 @@
 - **同名图片落位改移动语义**（正常/分离/更新模式，源图移动重命名 `***-poster`/`***-thumb` 无复制开销、源目录无残留；链接模式/「不移动」回退复制）；**类型限定**——只在刮削类型为国产短剧（锁定或自动路由 DUANJU）时消费同名图片，其它类型不碰、源文件保持原名；**新增「生成剧集缩略图，本地缩略图优先」开关**（`Config.duanju_episode_thumb`，默认不勾选，下载页复选框）——勾选后跳过目录级判定强制每集分集图，本地缺失的集走网络下载分集缩略图；**剧目录平铺 + tvshow.nfo/season.nfo/每集 episodedetails** 识别要素四件套守住 emby/jellyfin 电视节目识别（细节见 docs/Development.md §10.40 与 docs/MEMORY.md 短剧条目）。
 
 ## 2026-12-17
+
+### 短剧分集图片目录级二选一 + 多集合并文件区间命名 + 剧集 NFO 识别加固（用户需求3：同名图片按方向重命名 ***-poster/***-thumb、无同名图只刮剧级三张图、NFO 必须被 emby/jellyfin 识别为电视节目）
+
+- **同名图片按方向落位**：`thumb_download` 新增竖图分集落位分支——cd_part 为 SxxEyy 且有同名竖图时直接落位该集 `***-poster`，不再网络下载分集图；横图沿用既有分支。
+- **目录级二选一**：新增 `folder_all_videos_have_same_name_image`（源目录每个视频都有同名图片才 True）——True 每集独立分集图，False 只刮剧级 poster/thumb/backdrop 三张图不生成分集图。
+- **多集区间命名**：`episode_index.detect_episode_range`（`【EP1-6】`→(1,6)）+ `build_episode_naming_rule` 支持区间——多集合并文件输出 `剧名[.年份].S01E01-E06`，单集仍 `SxxEyy.第N集`；`FileInfo` 新增 `episode_number_end`。
+- **NFO 识别加固**：`tvshow.nfo` 去掉 `<season>-1`/`<episode>-1` 占位（会让部分解析器把剧误当季条目）；每集 `episodedetails` 新增 `<showtitle>`，多集合并文件标题写「第1-6集」、`<episode>` 取区间起点；识别三要素不变（剧目录平铺 + tvshow.nfo + SxxEyy 文件名）。
+
+### 全量单进程测试 65% 强杀根因修复 + 收集错误修复
+
+- **收集错误**：`python_files` 收窄为 `test_*.py`（生产模块 `emby_actor_worker_threads/source_test.py` 撞 pytest `*_test.py` 收集模式被打断收集）；`test_stream_body_replay.py` 适配 curl_cffi 0.17.1。
+- **65% 强杀根因（产品缺陷）**：`init.py` 分槽状态回投 lambda 用 `getattr(self.Ui, …) is not None` 作守卫——Ui 属性是 PyQt 包装器，C++ 对象删除后仍非 None，槽里 `setText` 抛 RuntimeError → PyQt6 走 `qFatal` → `abort()` 杀进程；排队回投事件在后续用例 `processEvents()` 派发时 label 已随 teardown 删除 → 全量测试 65% 处无总结。诊断手段：WER LocalDumps 全量转储 + conftest 安装 `qInstallMessageHandler` 每条 Qt 消息落盘（qFatal 的 stderr 随进程被杀丢失，这是此前多次排查看不到原因的原因）。
+- **修复**：两处分槽 lambda 改走 `_set_slot_label_text`（None 短路 + try/except RuntimeError）；`scripts/parse_dump.py`（minidump 解析）入库；顺带修复强杀修好后新暴露的预存测试桩泄漏与 conftest `os._exit` 吞总结问题（移到 `pytest_unconfigure`）。
+
+### 短剧刮削修复与按类型关键词提取模块（用户实测《母上攻略》5 集全败）
+
+- **同名图片作 poster/thumb**：新增 `find_same_name_local_image`/`_copy_same_name_image`——视频同名本地图片直接作封面（竖图 poster、横图 thumb），`thumb_download`/`poster_download` 加 `video_path` 参数。
+- **无同名图只落剧级三张图**：短剧所有集共用剧级 `thumb.jpg`，不生成每集分集图；**剧目录平铺**——所有视频/图片/nfo 落同一剧目录，每集一层子目录会让 emby/jellyfin 无法识别电视节目（实测取证）。
+- **忽略【AI短剧】等前缀标签**：`episode_index.strip_leading_labels` 剥行首连续 `【…】`/`[…]` 标签，发布标记不进剧名/番号/搜索词。
+- **多集合并兼容**：集数区间标记（`EP1-25`/`【EP12-16】`）此前被单集标记误剥成 EP1——剔区间标记后书名号剧名直接取《》内容，集数取本文件覆盖区间起点（`【EP7-11】`→7）。
+- **七类名称提取独立模块（`core/keywords/` 包）**：一类型一模块（duanju/guochan/youma/wuma/fc2/oumei/dongman），`build_keywords` 统一分发，词生成与 URL 拼装解耦；Huangguoai/JavDay 标题搜索词与 Lulubar 无番号分支接入同一口径。
+
+### 短剧书名号剧名提取（实测搜索词被区间标记污染成「母上攻略25大结局完结EP1216」站点 0 结果）
+
+- **根因**：《母上攻略》书名号剧名无逻辑提取、`EP1-25`/`【EP12-16】` 区间标记被单集模式误剥，关键词上限 3 个干净的剧名进不了候选。
+- **修复**：`episode_index` 新增集数区间剔除 `_EPISODE_RANGE_RE` 与 `strip_episode_range_marks`——先剔区间再取书名号剧名；番号归一/tvshow 聚合键/搜索词剥尾共用，同剧各集归一同一 number；JavDay/Huangguoai 书名号剧名排搜索候选最前。
+
+### 国产短剧行示例文案改为剧名
+
+- **改动**：设置页国产短剧行示例「比如：259LUXU-1111」→「比如：妈妈陪儿子高考、母上攻略」——短剧条目没有番号只有剧名，素人番号示例会误导；其余类型行的番号示例口径各自正确不动。
+
+### 枚举值/字段名改名 suren→duanju（用户定规：不这样改很容易让人理解错误；旧配置自动升级）
+
+- **改名落点**：`FixedScrapingType.SUREN="suren"` → `DUANJU="duanju"`、Config 字段 `website_suren` → `website_duanju`、UI 控件名 `*_website_suren` → `*_duanju`、`is_suren_tvshow_output` → `is_duanju_tvshow_output` 等全部同步；素人语义命名理顺为 amateur（`SUREN_DIC`→`AMATEUR_DIC`、`is_suren`→`is_amateur`）。
+- **旧配置自动升级**：新增 `migrations._migrate_suren_to_duanju`（幂等）——`website_suren` 键、`fixed_scraping_type` 值、`type_field_configs` 的 suren 类型键全部搬迁；出厂模板与 v3.py 同步。刻意不动 `DownloadableFile.IGNORE_SUREN`（配置值不动以免牵存量迁移）。
+
+### 国产短剧按优先/兜底分组 + 独立类型口径审查（用户定规：Huangguoai 优先、JavDay/Lulubar 兜底，拿到即不打兜底；国产短剧是独立类型，素人不是独立类型已归有码）
+
+- **分组**：`TYPE_PRIORITY_SITES[SUREN]=(Huangguoai,)`、`TYPE_FIELD_FIRST_SITES` 同步——审查确认「优先组拿到即不打兜底」刮削层只有一套实现（字段循环层序取值、图片兜底按需触发），六类早已符合，唯一缺的是国产短剧未分组，本次补齐；编辑网站启用列表的优先/兜底标签自动生效。
+- **独立类型口径**：行为层本就独立成档，混淆残留在命名与注释——`auto_route._is_suren_number` → `_is_amateur_number`（素人番号归有码组刮削）等注释/文档全部理顺；docs/Scraper.md、Features.md 站点表同步。
+
+### JavDay 短剧搜索修复（实测「妈妈陪儿子高考」19 集：简繁 0 结果、集数尾巴、并发 404、站内 ID 混进标签）
+
+- **简繁双变体**：站点条目是繁体，搜索词生成繁体+简体两变体（繁体在前）；**集数尾巴迭代剥离**——按 tvshow 同口径剥「S01E05」「第5集」到剥不动，干净剧名排最前；**同剧多集并发共享请求**——`_fetch` 加 in-flight 合并 + 10 分钟 TTL 缓存（19 集并发第二轮搜索全被打成 HTTP 200 的 404 页，与 huangguoai 429 同为并发限流）；**站内随机 ID 剔除**——meta keywords 只有随机 ID 与站名时按详情 URL 的 ID 剔除。
+
+### 指定网站模式不再跨站补时长（用户定规：指定 JavDay 刮短剧刷屏 lulubar 的 Cloudflare 报错，不要再出现 lulubar 日志）
+
+- **根因**：`_crawl` 拿到站点数据后无条件做 `_fill_result_duration`——指定网站模式下按类型启用名单跨站请求，Lulubar 稳定撞 Cloudflare 刷屏，完全违背「指定网站」语义。
+- **修复**：时长补齐入口收口——指定单站路径（指定网站模式/单文件工具页/重新刮削指定网站）一律跳过 `_fill_result_duration`；官网聚合两下拉口径是「官网优先+启用网站补齐」保留兜底；Lulubar 名单不动（问题不在名单）。
+
+### 黄果剧场（huangguoai.world）进国产短剧组 + 真实刮削修复（用户需求：加到国产短剧里排在 lulubar、javday 之前）
+
+- **接入**：联网探测确认站点无原生 JSON 接口（首页/搜索/详情全返回 text/html）→ 网页解析爬虫 `crawlers/huangguoai.py`（剧名搜索 `/search?q=` 按相似度挑详情页，number=剧名）；`Website.HUANGGUOAI` 枚举、国产短剧默认名单 `(Huangguoai, JavDay, Lulubar)`、网络检测探测地址 `/series/t1ak9lim`、三个下拉注册即进。
+- **真实刮削修复**：搜索词带集数尾巴搜不到（`_EPISODE_PATTERNS` 加 re.IGNORECASE 认小写 ep18 + 爬虫再剥一次尾巴）；19 集并发 HTTP 429（`_fetch` in-flight 合并 + 短 TTL 缓存，实测 4 集并发只发 2 个 HTTP）。
+
+### 国产短剧按剧聚合展示（用户需求：一部短剧 19 集在日志/成功失败列表只占一条）
+
+- **聚合基础设施（`core/scraper.py`）**：`_TvshowAgg` 注册表 + `_tvshow_agg_key`（与 FileInfo number 归一同口径，锁定短剧且非读取/整理/更新模式才聚合）；剧内首个任务打一次「🕷 开始刮削：1/1 剧名.mp4」，其余集静默排队；详细日志块只在剧内第一个完成的集输出，其余集打一行极简进度；成功/失败列表每剧只加一行；「已累计刮削」只在剧首完成的集打一次。计数/休息/断点续刮保持文件粒度不变。
+
+### 短剧每集图按宽高比命名（用户定规：竖图叫 `-poster` 只有横图叫 `-thumb`，竖版海报被拉升成横图看着不自然）
+
+- **实现**：`_orient_episode_image`——每集缩略图落位后读实际宽高，竖图（高>宽）改名 `<naming>-poster`、横图保持 `-thumb`；仅 tvshow 分集生效；接入下载与 cd-thumb 复制两个落位点，`Flags.file_done_dic` 注册实际路径；联动修正 thumb 确认点不再回退 fanart、读模式本地图解析回落链、剧级图 copy 源跟随实际路径。
 
 ### 版本日期改定 20261217 + JavDB 网页版/JavDB_JSON 改址 javdb582.com
 
@@ -67,6 +167,14 @@
 - **用户 2026-12-17 再次定规**：JavDB / JavDB_JSON 不用 580/573/574/575 自动轮询，只用 javdb582.com 一个地址。全仓核查结论：镜像轮询逻辑在 2026-11-17「只保留单地址」轮已全部删除、本轮改址后无任何回归——javdb580/574/575/581 零引用；唯一残留 scripts/sample_check_tenhow.py 的死常量 JAVDB_APP_SEARCH（无调用方）由 javdb573.com 修正为 javdb582.com。剩余 javdb.com 引用均为 JavDB 官方主域的图片 CDN Referer/指纹归属（base/web.py）、历史迁移名单快照（migrations.py，不可改）与通用测试数据，与刮削地址无关；core/actor_name_javdb.py 的 allback_urls 是 App API 三域名（属 JavDB_APP，保持不动）。
 - **实网复核**：javdb582.com 详情页/主页正常、www 变体 301 到裸域非空壳；限速档随改址已切到 582（JAVDB_WEB_HOST）。docs/MEMORY.md 限速条目修正两处旧描述（www 空壳说法、限速常量实际在 javdb_rate_limit.py）。
 - **推送规则更新（用户定规）**：docs/MEMORY.md 推 GitHub 规则改为「一律优先走系统代理」（取代 11-16 的「直连优先」）——本机基本没代理就连不上 GitHub，直连实测超时失败，git push 直接用全局配置的 http.proxy=127.0.0.1:7897。
+## 2026-12-15
+
+### 国产短剧多集按 TMDB 电视剧格式输出（用户需求：短剧多集整理后要做成 TMDB 整理后的电视剧一样的样子和格式，参考电视归档金瓶梅完整版样式）
+
+- **触发与输出**：刮削结果类型国产短剧且普通/分离模式时，输出从单影片目录切换剧集目录——剧目录 `剧名 (年份)`（短剧无 TMDB 条目，不带 [tmdb-xxx]、NFO 不写 tmdbid/imdbid）+ 剧级 `tvshow.nfo`/`poster.jpg`/`backdrop.jpg`/`season.nfo`/`season01-poster.jpg`，每集 `剧名.年份.S01E{NN}.第{N}集.{mp4,nfo}` + `-thumb.jpg`；读取/更新/整理/补全/视频模式保持原有单影片行为，不加新配置开关，单集短剧同样按 S01E01 输出。
+- **新模块 `core/tvshow/`**：`episode_index.py`（集数识别：第N集含中文数字/SxxEyy/Eyy/EPN/结尾纯数字 + 剧名剥离，剥空回退源目录名）、`output.py`（tvshow 目录名/每集命名规则 + `TvshowOutputPaths` 全路径集合）、`nfo_series.py`（tvshow/season/episodedetails NFO 原子写 + `ensure_tvshow_level_files` 剧级三件幂等落位）；`Flags.tvshow_level_done` 按剧目录去重。
+- **番号归一**：锁定短剧未指定番号时 `number` 归一为剧名（`get_file_info_v2` 短剧分支）——同剧多集共享 number、集数存 `FileInfo.episode_number`（新字段）、`cd_part` 写 `S{01}E{NN}` 激活既有分集封面复制机制（同剧整部只下载一次三张图）并顺带跳过单集时长校验。
+
 ## 2026-12-14
 
 ### 版本日期改定 20261214
@@ -78,7 +186,51 @@
 - **核对结果**：全量声明下限逐一比对本机全局 pip 环境（Python 3.15.2 / pip 26.3.1），7 项有新版本发布，pyproject.toml 与 requirements.txt 下限随之抬升：av 19.0.2→19.1.0、curl-cffi 0.17.0→0.17.1、httpx2 2.17.1→2.18.1、openai 3.63.0→3.68.0、uvicorn 0.55.0→0.56.0、pytest-xdist 3.8.0→3.9.0、ruff 0.17.6→0.17.7（`<0.18.0` 上限保留）；其余 43 项声明与本机一致、零漂移。
 - **同步**：`uv lock` 重新解析（108 包，另带入传递依赖 httpcore2 2.17.1→2.18.1）、`uv sync --locked` 把 .venv 升级到锁定版本，pyproject / uv.lock / .venv 三方一致。
 
+## 2026-12-08
+
+### 7mmtv / Airav 网页版使用情况核查与残留清理（用户定规：有被用到就把网页版功能代码迁移到 JSON 版）
+
+- **核查结论**：两站网页版均已在 2026-11-15 Mass crawler cleanup 删除，任何功能路径都不会用到——演员工具只有 JSON fetcher、组回退各只有 JSON 版自己、番号刮削/网络检测/查看JSON 全走 JSON 版；airav_json 的 `_dom_*` 函数族就是原网页版补齐口径的独立实现，已内置无需迁移；过时引用（docstring/注释/直连白名单文案/关于页/docs 现行描述 `7mmtv` → `7mmtv_JSON`）全部清理。
+
+### 7mmtv / Airav_JSON / IQQTV 三站完整恢复（用户定规反转：三站加回网络检测页下拉，确认完整恢复功能链）
+
+- **恢复**：倒序 revert 三次删除提交——爬虫、演员取号 fetcher、枚举与别名、六类默认名单、网络检测探针、json_view 分支、tips/关于页文案、docs、专属测试整批回来；例外 Airav 只恢复 JSON 版（网页版 AIRAV 枚举与取号复用条目不恢复，旧值 airav 静默剔除、airav.cc 升级为 Airav_JSON）。
+
+### IQQTV / Airav / 7mmtv 三站彻底删除（用户定规：刮削网站追求少而精，不要全而差；7mmtv 番号又少显示又乱）
+
+- **删除范围（三站同口径）**：爬虫 + 演员取号 fetcher + 枚举成员与别名映射 + 类型默认名单 + 网络检测探针 + json_view 分支 + tips/关于页文案 + docs 现行描述 + 专属测试整删；存量配置旧值由 `_is_valid_site`/`_is_removed_airav_site` 静默剔除不炸加载；站点计数（枚举 74→71、注册表/导出表/开关显示行）全部同步。
+- **说明**：本日先有恢复轮、后有删除定规轮（先反转恢复、再逐站确认彻底删除），最终状态三站均已彻底移除。
+
+### 逐名模式三类日志行行首加「变体名：」前缀（定规：每行一眼看出对应哪个名字）
+
+- **实现**：`actor_pages.report_actor_page` 新增 `display` 参数——地址行前缀用定位编排命中的变体名、「同一演员页」说明行与未定位提示行行首统一 `{name}：{site}: …`；非逐名路径完全不变；12 个接入编排的 fetcher 把命中变体名传给 display。
+
+### 未接入编排的 20 类 fetcher 全部联网实测（本机直连 httpx + 关键词「新ありな」）
+
+- **结论**：20 类 fetcher 均有演员直达通道（演员 API / 搜索页演员链接 / 演员作品页直达 / 详情页演员链接），无「关键词搜作品当演员作品」的不完整取号；Hbox（搜索 0 结果）/FC2CMADB（空响应）标注为站点数据待复核项，代码均优雅降级；实测脚本保留为正式复核工具（`scripts/probe_actor_sites.py` / `probe_actor_search_live.py` / `probe_actor_site_responses.py`）。
+
 ## 2026-12-07
+
+### 剩余 20 个 fetcher 通道审查 + 4 个自实现详情形态站点接入统一两阶段编排（联网审查 + 逐站代码核对）
+
+- **审查结论**：全部 20 个 fetcher 都走「演员页取号」，不存在「关键词搜作品列表直接当演员作品」的不完整取号（JavBus 用 `/searchstar/{演员名}` 演员搜索接口而非作品标题搜索）；三类通道——API 演员搜索接口直达 / 搜索页直接给出演员链接 / 已接入统一编排。
+- **新接入 4 站**（旧实现均为「前 N 个详情 + 命中即返回单页」旧语义）：FreeJavBT/MGStage/JavDay（旧只开前 8 个详情）与 Hbox（旧只开第一个详情赌运气）——薄壳接入编排，番号跨页合并；保持现状 2 个：AVMOO/AVSOX/AVHEAT（定位已是全量详情遍历、比编排更彻底）与 Jav321（无演员名搜索列表页，按番号逐个尝试本质即分组详情遍历）。
+
+### 阶段一命中标准修正：详情演员命中任一变体即采用该演员页（取号）并继续遍历到「正好匹配搜索词」为止——编排返回演员页列表，9 个详情形态站点逐页取号、番号跨页合并
+
+- **定规修正**：上一版阶段一要求详情演员锚文本「正好匹配当前搜索词」才算命中——用户实测修正：详情演员显示的变体名虽不是搜索词、但在 JavDB 返回的变体列表里也要采用（同一演员在站内的多个注册名页面都要取号），继续逐一打开匹配到标题名的番号直到精确命中为止。
+- **编排升级（`resolve_actor_page_via_details`）**：返回值从单页改为演员页列表（按发现顺序去重保序）；阶段二仅在阶段一零命中时进入；9 个详情形态站点消费处全部改为逐页取号、番号跨页合并。
+
+### 通用兜底编排升级为两阶段定位：标题匹配优先 + 剩余番号每 4 个一组兜底，全部详情形态站点（9 个）统一接入（实测 Airav 新ありな/橋本ありな）
+
+- **两阶段**：阶段一标题匹配到任一变体的卡片优先打开（归一化子串判定，演员名只是标题中的一段）；阶段二剩余番号每 4 个一组全变体比对、命中即停，两阶段共享已打开详情集合。
+- **接入 6→9 站**：Airav/7mmtv/AVBase/MissAV/MadouClub/Madouqu 补标题文本 + 厂牌官网 ×30/HEYZO_JSON/Caribbean_JSON 新接入（多搜索入口支持、原「前 8 个详情」上限放开）；其余站点搜索页直接给出演员链接或纯 API，两阶段对它们无从谈起、通用模块保持可供调用。
+
+### 演员页定位抽为独立通用兜底模块 actor_page_fallback.py：未定位到演员页的变体一律走「搜索列表 → 打开详情 → 全变体比对演员链接（含「主名 (别名)」拆括号）」确定演员页（实测 Airav 橋本ありな）
+
+- **根因**：详情页演员链接锚文本是同一演员的另一变体（橋本有菜）或「主名 (别名)」括号格式（新ありな (橋本ありな)）——整串归一比对失配，该变体被误判「未定位到演员页」。
+- **新模块**：`split_actor_display_name`（按全/半角圆括号拆段）、`match_actor_display_name`（整串优先再逐段与全部变体比对）、`resolve_actor_page_via_details`（通用编排，站点差异全部参数注入）；6 个「搜索列表 → 详情 → 演员链接」形态站点先行接入，顺带修复相对路径详情地址未按 base 拼接。
+
 ### 修复：查询演员番号模拟运行三站静默 0 号/误判 + 简介残留 <br> 标签清理
 
 - **Jav321**：代表作定位 star 页由只试首个改为最多依次尝试前 5 个（去重）——JavDB 演员页首个代表作不一定被 Jav321 收录（实测藤森里穂前四个代表作都是无 star 链接桩页），整站不再静默 0 号。
@@ -104,7 +256,84 @@
 - **核对结果**：37 项主依赖、13 项 dev 依赖与构建后端 `hatchling>=1.33.0` 的声明下限逐一比对本机 .venv 实际安装版本（aiofiles 25.1.0 / aiohttp 3.14.5 / av 19.0.2 / curl-cffi 0.17.0 / openai 3.63.0 / pyqt6 6.12.1 / numpy 2.5.5 …），**全部一致、零漂移**（上轮 12-04 对齐后无新版本发布，pyproject.toml 无需改动）；`uv lock --check`（108 包解析）与 `uv sync --locked --dry-run`（Would make no changes）双重确认 uv.lock、pyproject.toml、本机环境三方一致。
 - **补漏**：`requirements.txt` dev 段补上此前引入 pytest-timeout 时漏同步的 `pytest-timeout>=2.4.0`（pyproject.toml `[dependency-groups].dev` 一直有该项，requirements.txt 漏列导致 `pip install -r requirements.txt` 装出的环境缺 120s 硬超时兜底）；位置插在 pytest-asyncio 与 pytest-xdist 之间，与 pyproject 顺序对齐。`uv pip install --dry-run -r requirements.txt` 确认 50 项下限全部被本机满足、零安装动作。
 
+## 2026-12-06
+
+### 修复：演员页重复定位静默无日志再次让用户误判「名字没查询」（定规：六变体六行日志缺一不可）
+
+- **修复（`actor_pages.py`）**：`report_actor_page` 重复页分支恢复打「同一演员页」说明行（`「{变体}」与「{首个定位者}」为同一演员页，已取过号跳过重复翻页`）——不重复打地址，同时满足「六变体六行输出」与「不刷屏」两条定规；登记表升级为记录首个定位者名字。顺带两处文案微调（未定位提示行括号改逗号、逐站统计行去站点数括注）。
+
+### JavDB 演员搜索多候选筛选定规：候选显示名必须与搜索词（或本轮任一变体）有 ≥2 个连续相同字符；唯一候选不比对直接采用
+
+- **实现**：`core/actor_name_javdb.py` 新增 `name_shares_two_chars`（最长公共连续子串 ≥2，NFKC + 繁简归一）；网页/App 两通道多候选按显示名筛选、唯一候选直接采用，删除旧「打开候选演员页验证别名区」第二轮——弱相关候选（藤森里穂 0 字符段/初音ろな 1 字符段）被过滤，不再混入翻号。
+
+### 演员页地址查询与打印抽为独立功能模块 actor_pages.py（定规：唯一演员页地址只打印一次、重复页不打印、未找到打提示）
+
+- **实现**：`report_actor_page`（首次定位打印、重复页跳翻页）、`report_missing_actor_page`（仅逐名模式打提示）、`log_actor_page`/`decode_actor_page_url` 迁入独立叶子模块；24 个 fetcher 统一改造为「resolve → report → 重复页跳翻页」次序；真网验证 新ありな 六变体 4 行日志。
+
+### 修复：演员名变体逐名查询在「站点显示主名/另一别名」的站整变体静默 0 号——24 个 fetcher 统一改为全变体匹配
+
+- **根因（架构级）**：站点演员页由内部 ID 组织、页面显示名是主名或另一别名，「搜别名 → 拿当前搜索名单名严格匹配显示名」必然失配 → 整变体静默 0 号（连日志都没有）；72 站逐站排查定位 24 个 fetcher 同病。
+- **修复**：`_ALL_VARIANTS` ContextVar 下发本轮全部变体（`_actor_match_names`），匹配目标从 1 个变全部；`_ACTOR_PAGES_TAKEN` 登记表同页去重只翻一次。实测 新ありな 六变体可定位 2/6 → 4/6。
+
+### URL 清洗抽为独立功能模块 utils/url_sanitize.py + 修复含日文/中文演员名的正常 URL 被误报「检测到异常 URL，已清理」
+
+- **误报根因**：httpx.URL 把路径非 ASCII 自动 percent-encode，纯编码差异被 `str(URL) != 原串` 判成「已清理」——修复为「仅编码非 ASCII」对比后再判定，URL 完好即原样返回不打异常日志；全项目该判定只有 `web_async` 一处，一处修复覆盖全部 72 站。
+- **模块化**：`sanitize_url`/`encode_non_ascii_only`/`collapse_inline_script_splits` 下沉独立叶子模块（纯函数零内部依赖），`web_async._sanitize_url` 改薄委托，基座 `crawlers.base` 导出供全站统一调用。
+
+### 查询演员番号模拟运行回归验证：72 站 × 藤森里穂/新ありな × 获取演员名勾选与否（真实网络）
+
+- **结果**：不勾获取演员名 藤森里穂 35 站 11422 行/新ありな 16 站 1864 行；勾选后 JavDB 解析名字变体逐名取号，藤森里穂 45 站 18168 行/新ありな 27 站 5813 行（Jav321 桩页换代表作 0→743、JavLibrary 入口回退两修复真网验证生效）；MyWife 重复请求（日志剥空格显示效应）/R18 恰好 100 部（429 正常降级）/LibreDMM 双通道 0 号（站点 500 自愈）等疑点排查为非 bug 避免误改。
+
+### 修复：补全模式漏补年份字段——「字段齐全只缺年份」的 NFO 不再原样保留（实测 Y-475）
+
+- **根因**：补全模式判定表 `_COMPLETE_REQUIRED_FIELDS` 不含年份，只有年份为空的 nfo 恰好全部通过判定被跳过联网，跳过路径又原样保留旧 nfo。
+- **修复（三层收口）**：加载本地 nfo 时年份为空且发行日期有效先本地推导（不联网）；判定表增补 `("year", "年份")`（13→14 项）、齐全日志文案改由判定表动态生成；推导年份计入 `complete_filled_fields` 触发写回，联网合并后仍缺年份也兜底推导。年份规则仍由 `date_year` 统一，绝不写 0000。
+
+### 全站刮削数据全角字符自动转半角：独立功能模块 width_normalize.py
+
+- **实现**：`to_half_width` 只转西文全角区 U+FF01–FF5E 与全角空格（片假名与汉字保持原样，刻意不用 NFKC），幂等；`normalize_width_value` 处理字符串/列表。
+- **收口点**：`CrawlerData.to_result()`（全部 72 站数据唯一出口）自动对全部元数据字段转半角，番号/马赛克/外部 ID 等身份路由字段不转；先于 date_year 的日期归一执行（全角日期先转半角再走统一规则）。
+
+### 年份回填抽为独立功能模块 date_year.py：全站统一日期/年代归一化规则
+
+- **实现**：`normalize_year`（年代必须恰好 4 位半角非 0000，绝不写 0000）、`normalize_release_date`（严格 YYYY-MM-DD，全角/英文月名自动转，零值哨兵判空，缺日补 -01）、`backfill_year`（年代合法保留原值、缺失从发行日期回填）。
+- **全站收口**：基座 `get_year` 委托 + `from .base import backfill_year` 即用；`field_parse`/`shared_fields` 改 re-export；`_deal_res`/`_call_crawlers` 汇总统一走 `backfill_year` 并删除 `reduced.year = "0000"` 哨兵；命名层空发行日期不再占位 0000-00-00。
+
+### 修复：刮到发行日期但没获取到年代时，自动从发行日期提取年份写入年代（实测 KIST-900004 @ AVBase_JSON）
+
+- **根因**：年份兜底此前只在字段优先合并路径，单站直连路径（`_call_specific_crawler`）不经过该合并，年份一直为空。
+- **修复**：`_deal_res`（所有爬取路径唯一公共出口）归一化发行日期后补同口径兜底——发行日期有效且年代无 4 位年份时写入，站点自带合法年份不覆盖。
+
 ## 2026-12-05
+
+### 修复 JavDB Cookie 检测 daemon 线程的跨线程 UI 写（产品 qFatal 真凶）
+
+- **产品 bug**：`_check_javdb_cookie` 在 daemon 线程里直接读/写控件——检测线程晚于窗口关闭返回时就是跨线程操作已销毁 QWidget → Qt qFatal（c0000409）；真实用户关窗后检测线程回 UI 同样会崩。
+- **修复（「网络在线程、UI 在主线程」收口）**：新增 `ui_task_received` 信号 + `CookieCheckMixin.run_on_ui(fn)`（窗口已销毁时静默忽略）——后台线程只做网络判定，结果应用收口到主线程 `_apply_javdb_cookie_result`；全目录 11 处 `Thread(target=…)` 逐一核查其余无直接 UI 写。
+- **测试基建配套**：conftest autouse join 后台 daemon 线程（每线程最多 8s）再销毁窗口、`--timeout=120`、xdist load 分布、worker sessionfinish 硬退、网络默认 60s 超时、`scripts/check.py` 30 分钟看门狗。
+
+### 全量测试 ~66% 挂死根治：pytest 固化 xdist 进程隔离
+
+- **根因（两层）**：①`closeEvent` 在 HIDE_CLOSE 未开时调 `ready_to_exit()` 弹模态框（测试进程里永远等待）——每个 GUI 用例 teardown 都触发；②真联网 asyncio 用例在网络阻塞时无限等待，网络快慢决定挂不挂（「崩溃位置随缘漂移」的来源）。
+- **修复**：conftest autouse `_defuse_window_close_exit` 把 `ready_to_exit` 短路成 no-op（刻意不动 exit_app，退出链路回归用例仍走真实现）+ `_join_background_check_threads`；pyproject addopts 固化 `-n 4 --dist loadfile --timeout=120` 门禁有限时间结束。
+
+### JavDB 基础模块再拆分：网页版与 App 移动端 API 相互独立
+
+- `fetch_javdb_base.py`（439→228 行）只保留网页版取号主体；新增 `fetch_javdb_app_base.py` 承接 App 移动端签名 API（演员定位/签名 headers/详情与番号补元数据/批量时长索引）；两模块互调全部走 `_as.xxx` 共享命名空间动态解析、文件之间零静态 import，任何一侧改动互不影响。
+
+### 查询演员番号模拟运行发现的问题修复
+
+- 站点摘要文案误导修复：逐站统计按导出行重建时超时/空结果站点的键丢失，把「未取到番号」误报成「无取号入口」——重建时保留原始 per_site 键如实显示。
+- 无预算路径请求挂死修复：HTTP 漏斗在 deadline 未设的上下文里不带任何超时、网络层挂起会让整站查询永不结束——无预算上下文的单请求统一走 `_NO_BUDGET_REQUEST_TIMEOUT`（300s）兜底；MyWife 残留的单请求 wait_for 移除统一走 page_budget 体系。
+
+### 翻页预算机制抽为公共模块 page_budget.py
+
+- 每翻一页续 120s 的软超时预算体系（deadline/整站总预算 contextvar、`_out_of_time`/`_renew_page_budget` 等与 `_PER_PAGE_BUDGET`）从 common.py 抽到独立公共模块，站点实现可直接 `from .page_budget import …` 复用；common.py re-export 保持调用点零改动。
+
+### 查询演员番号：演员页翻页不设总时间上限，每翻一页续120s并随取随存
+
+- **根因**：单名字查询固定 120s 硬超时叠加整站 600s 总预算——演员页有多少页只有进去翻才知道，藤森里穂 45 页 540 部固定 120s 只能取到 228 条就被截断。
+- **规则（用户定规）**：演员页取号分页循环每翻一页把本站时间预算续 120s、整站不设总时间上限，总时长随总页数自然伸缩，只由「没有下一页/页面无内容/去重集合防重」自然收尾；覆盖 30 处取号分页循环 40+ 站点，全部豁免外层固定超时（`Source.self_managed_budget`）；每页番号随取随存（`_PARTIAL_HITS` 部分结果快照），翻页再慢已取到的番号不丢。
 
 ### 欧美番号改「站名.年.月.日 演员 - 标题」长形式，形式跟随文件名
 
@@ -121,6 +350,36 @@
 - **新增用例**：`test_number_definition` 番号矩阵新增 `VIXEN_100783_2160P → VIXEN-100783`；`test_oumei_long_number_form_matrix`（长/短形式判断与搜索截短 8 例）；`test_theporndb_long_form_number_appends_actors_and_title`（长形式输入 → 结果番号拼演员/标题，短形式输入保持短形式）；番号矩阵同步更新长形式期望值（X-Art/SexArt/Viv Thomas/FansDBSonyablaze 保留原大小写与标题）。tests 番号套件 + tests/core + tests/crawlers 全目录回归通过。
 
 ## 2026-12-04
+
+### 修复关闭按钮与托盘退出无反应
+
+- **根因**：`refresh_site_combos_after_switch` 刷新站点下拉时把 `manager.config.switch_on` 覆盖成 set，破坏配置模型 `list[Switch]` 类型契约；退出时 `exit_app` 按 list 语义对 set 调 append 抛 AttributeError，异常被 crash dump excepthook 吞掉，`QApplication.quit()` 执行不到——点关闭按钮、托盘退出都没反应。
+- **修复**：刷新函数改为保持 `list[Switch]` 回写（元素统一 Switch 枚举）；`exit_app` 回写 SHOW_LOGS 开关改为重建 list；新增回归测试 `test_exit_tray_quit_regression.py` 锁定。
+
+### JavBus 改用国内直连地址，不做地址轮换
+
+- **改动**：JavBus 地址改为 https://www.busdmm.casa/（国内可直连、无需代理），只保留这一个地址，不设任何镜像/备用域名/轮换逻辑；爬虫、查询演员番号、Cookie 检测、网络检测全部指向该地址，请求失败不做备用域重试；Referer 同步更新。
+
+### 网络检测提示文案修正
+
+- 统一措辞：JavDB、JavBus 检测提示「未能判定 Cookie」改「未能判定Cookie」，共 3 处。
+
+### 官网番号有码无码分类审查与修正
+
+- **审查确认**：1pondo、heyzo、Caribbean、paco、10musume 五家无码官网 JSON 站归无码官网组，其余 35 家官网（含 MyWife）全部归有码官网组，无码前缀路由表与路由器同样只含这五家。
+- **修正**：官网番号路由分类从番号格式判型改为按来源站点分类（五家无码官网查到的路由无码组、其余一律归有码组）；官网来源行统一进官网组先获取再路由（不再被格式判型直接跳过）；官网阶段站点清单不再排除来源官网。
+
+### 查询演员番号：官网番号补全改为官网组加路由番号组的分阶段获取
+
+- 官网番号第一轮先在官网组全部启用站点获取数据、补不全的等本轮番号全部轮换一遍后重试一次；重试仍缺字段按番号判型自动路由到对应番号组（无码/FC2/欧美各归本组，其余含 MyWife 归有码组），按该组的「首选站点 → 优先刮削组 → 兜底刮削组」顺序重新获取，节奏与三阶段两遍补全完全一致。
+
+### 查询演员番号：演员、日期、时长补全改为分阶段获取
+
+- 新增各番号类型补全首选网站（有码 AVbase、无码 AVSOX、个摄 FC2/FC2CMADB、欧美 ThePornDB、国产传媒 Madou/Madouqu、国产短剧 JavDay/Lulubar、动漫里番 DMM_JSON）；补全三阶段两遍：首选网站 → 轮换重试 → 优先刮削组其他网站 → 轮换重试 → 兜底刮削网站 → 轮换重试，三遍后仍缺不再补全；逐字段生效（任一字段拿到即完成，已有值的字段不再重复请求）。
+
+### 补全链路全链路审查修复
+
+- 模拟运行审查修复四处缺陷：无首选网站类型被最后阶段重复请求一轮（现严格只跑第一遍）；同番号多阶段进展被汇总日志重复计数（现按唯一番号统计）；单番号查询异常中止整轮并发补全（现隔离只影响该番号自己）；汇总/遍日志措辞与实际统计口径对齐；顺带修复 Xcity 探针详情页方法名与 BaseCrawler 基类声明（查看JSON 统一走基类契约过类型检查）。
 
 ### 地址：AVSOX 默认地址 avsox.click → avsox.shop，json_view 地址构造收拢进爬虫类
 
