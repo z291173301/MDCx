@@ -8,6 +8,21 @@
 
 ## 2026-12-18
 
+### 软件设置-命名新增「短剧命名规则」组（用户需求：视频命名规则整组复制到其下方、字段命名规则上方，改题「短剧命名规则」，并删除复制品下方 Jinja2 长提示词）
+
+- **界面**：`naming.ui` 复制 groupBox_8 全部组件为 `groupBox_duanju`（视频目录名/文件名/标题名/排序标题名/防屏蔽字符/模板预览 + 各字段说明词），标题「短剧命名规则」，删除长说明标签（label_66 的 Jinja2 语法/字段说明块）；字段命名规则及其后 8 组整体下移，页面设计高 3555→4104；20 个新控件名登记 `manifest.json`，`build_ui.py all` 重新生成；绿提示数量 tripwire 158→163。
+- **布局同步**：`_sync_naming_template_section` 重构为 `_NAMING_SECTIONS` 双模板组驱动——短剧组与视频组同套收缩逻辑（说明贴宽/预览钉高/组高贴内容），收缩量逐级传导：视频组的由短剧组与其后所有组吃掉，短剧组的由字段命名规则及其后再吃掉；宽幅登记表同步两组高度。
+- **预览联动**：渲染体抽成 `_render_name_preview` 共用，短剧预览初值取短剧标题名输入框（短剧无番号体系，number 已归一为剧名）。
+- **配置读写**：新增 `duanju_folder_name`/`duanju_naming_file`/`duanju_naming_media`/`duanju_naming_sorttitle`/`duanju_prevent_char` 五键（models.py 默认值 + default_config.json + load/save 接线），重启不丢值；模板渲染逻辑暂用视频组同一套（后续短剧命名落地时再接）。
+- **验证**：命名页窗口矩阵 4 档宽度全过（含新增短剧组断言：预览钉高/组高贴内容/不留断层）；启动冒烟、配置模板一致性、绿提示 tripwire 全过；临时探针实测默认值加载→改值保存→清空回读→预览渲染全链路正常。
+
+### 全库 Jinja2 模板定界符紧凑化（用户规则：`{{ `→`{{`、` }}`→`}}`、`{% `→`{%`、` %}`→`%}`、` != `→`!=`）
+
+- **范围**：出厂默认模板（`default_config.json`/`models.py`/`v3.py` 的 folder_name/naming_*/duanju_*/update_* 全组）、旧配置迁移映射与 `{number}`→`{{number}}` 转换器、UI 文案（长提示词语法/示例行、两组模板预览 placeholder、主窗口预览回退串）、`docs/Configuration.md` 字段表与示例、`Development.md`/`User_Guide.md` 模板约定、13 个测试文件的模板夹具与默认值断言；渲染结果不变（定界符内空格不影响 Jinja2 语义）。
+- **明确不碰**：Python 代码 `a != b` 比较、QSS f-string 的 `{{ }}` 转义（style.py/ui_theme.py/cut_window.py/emby_actor_manager_ui.py/donate_window.py 等）、GitHub Actions `${{ }}`、QSS 相关注释——AST 定位普通字符串常量 + 注释行守卫逐文件甄别处理。
+- **连带修复（`migrations.convert_braced_template`）**：紧凑写法 `{{studio}}` 的内层恰是单花括号形态，原 `re.sub(r"\{([A-Za-z0-9_]+)\}")` 对其二次包裹变 `{{{studio}}}`（原空格写法 `{{ studio }}` 恰好自保护）——`replace_field` 加 `(?<!\{)…(?!\})` 环视，`{% if %}` 条件装配 f-string 同步紧凑。
+- **验证**：模板/配置/迁移 215 例全过；残留扫描 0（全库排除假阳性后）；ruff check/format 全绿。
+
 ### 日志页「复制日志」按钮复制成功后不再打印提示（用户需求：软件日志页点击复制日志按钮后不要打印「✅ 当前显示的日志已复制到剪贴板」）
 
 - **改动**：`pushButton_copy_logs_clicked` 复制成功后静默返回，删掉成功提示一行——复制动作本身已生效于剪贴板，无需再向日志追加自指成功提示（该提示还会混进用户刚复制走的日志内容里）；无内容时的「⛔️ 暂无可复制内容」提示保留（复制失败仍需反馈，契约测试断言）。

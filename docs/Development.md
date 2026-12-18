@@ -84,7 +84,7 @@ MVC 分层：UI → 控制器 → 核心业务 → 爬虫框架 → 基础设施
 ### 3.3 命名系统
 
 - Jinja2，24 个变量（number/title/actor/all_actor/studio/series/year/release…）。
-- 文档与 issue 里的 `{number}` 是**排版简写**，实际模板必须写 `{{ number }}` / `{% if studio %}`；单双花括号不可互换。旧单花括号模板仅由 `migrations._migrate_builtin_naming_templates` 转写。
+- 文档与 issue 里的 `{number}` 是**排版简写**，实际模板必须写 `{{number}}` / `{%if studio%}`；单双花括号不可互换。旧单花括号模板仅由 `migrations._migrate_builtin_naming_templates` 转写。
 - `year` 刮不到留空，不写哨兵 0000；`score` 同理（`_deal_res` 把 0/0.0 归一为空）。
 
 ### 3.4 评分
