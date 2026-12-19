@@ -8,6 +8,11 @@
 
 ## 2026-12-19
 
+### 短剧模板预览样例归一号改点分隔、与实际输出一致（用户 2026-12-19 需求：预览结果应命名为母上攻略.S01E01 而不是母上攻略S01E01）
+
+- **预览样例数据改点分隔**：短剧命名规则-模板预览的样例归一号「母上攻略S01E01」→「**母上攻略.S01E01**」——与回退普通流程文件名（上轮审查修复后的点分隔形态）和 NFO 标题分集后缀（.S01E01）完全一致。落点四处同步：main_window._build_name_preview_sample 短剧样例值（file_info.number/result.number/result.title）、preview_check.SAMPLE_FIELDS_LINE_DUANJU（「示例：number=…」行）、naming.ui 短剧预览结果标签初始占位（build_ui all 重编译产物同步）、测试断言（test_naming_preview_check.py 8 处 + test_duanju_naming_config_ui.py 3 处批量替换）。
+- **验证**：预览相关 29 例全过；全量 pytest 4001 passed（唯一失败 test_ui_xml_and_generated_layout_contract 为改 .ui 未提交前 git status 必红的既定契约项、提交后转绿）；ruff 全过；总结写入 docs/Changelog.md。
+
 ### NFO 标题分集后缀改点分隔、与回退普通流程文件名一致（用户 2026-12-19 需求：应命名为母上攻略.S01E01 而不是母上攻略 S01E01）
 
 - **title_cd_suffix 短剧分集后缀改点分隔**：回退普通流程（剧名身份缺失走 movie 语义 NFO）的 NFO <title>/<sorttitle> 末尾分集信息，短剧 ``SxxEyy`` 形态由空格分隔改为**点分隔**并完整保留——「母上攻略.S01E01」（nfo.py），与回退普通流程文件名的点分隔严格一致（上轮审查修复后的文件名形态）；普通电影分集（-cd1）沿用空格 + 剥横线口径（" CD1"）不变。真实文件实测：妈妈陪儿子高考.S01E01.mp4 的 NFO <title>/<sorttitle> 均为「妈妈陪儿子高考.S01E01」。
