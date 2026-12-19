@@ -8,6 +8,20 @@
 
 ## 2026-12-19
 
+### TRAWL 便携包"内置 Camoufox 缓存不完整"根因修复 + 打包流程加固（用户 2026-12-19 需求：便携包启动报"缺少浏览器构建（browsers\<repo>\<version>\camoufox.exe）"拒绝启动，修改 package-trawl.yml 流程解决）
+
+- **根因（不是包缺文件，是启动脚本的检测逻辑写错了）**：便携包 `.cache\camoufox` 一直是完整的（`config.json` 的 `active_version` 指向 `browsers/official/158.0.1-beta.41-2644bd14`，camoufox.exe / geoip mmdb / fpgen 齐备），坏的是 `trawl-start.bat` 里两处 `**` 通配符——cmd 的 `if exist` / `for /d` 中 `*` 只匹配同一层目录名、**不跨路径分隔符**，`**` 等价于 `*`，于是 `browsers\*\*\camoufox.exe` 永远匹配不到（预检恒判"缓存残缺"直接拒绝启动），`for /d "browsers\*\*"` 一条都不枚举。
+  - 实测（cmd 实跑真实包）：`if exist ...\browsers\*\*\camoufox.exe` → NOTFOUND（文件实际存在）；`for /d ...\browsers\*` → 只枚举到 `browsers\official`；两层嵌套 `for /d` → 正确解析出 `browsers\official\158.0.1-beta.41-2644bd14\camoufox.exe`。改为显式两层枚举。
+- **连带修掉的指纹回归**：`trawl-start.bat` 原设 `CAMOUFOX_INSTALL_DIR`，而 `packages/browser/src/fingerprint.ts` 用它判断字体支持哪些 OS 指纹（Win32 档案要求存在 `fonts\W` 或 `fonts\windows`）；camoufox npm 多版本布局的字体是**平铺**在 `browsers\<repo>\<version>\fonts\`（1513 个文件、Win/macOS/Linux 字体混放、无 `fonts\W` 子目录），一旦设置该变量，trawl 判"没有 Windows 字体"→指纹池被裁成只剩 Linux 档案，违背 trawl"每个浏览器随机伪装不同 OS"的设计（pool.ts 的 `os: [camoufoxOs]` 取自抽中的指纹）。camoufox 0.5.9 的 npm 包根本不读该变量（INSTALL_DIR 固定为 `%LOCALAPPDATA%\camoufox\camoufox\Cache`），已删除。
+- **首启预播种**：trawl 自己的播种（pool.ts `prepareBundledCache`）原本发生在 90s 浏览器启动预算内（`LAUNCH_TIMEOUT_MS=90_000`），实测首启 `browser 1/2 ready launchMs=47000ms`（2.8GB 拷贝占大头），慢盘必然超时；且磁盘被写满时 Firefox 抢不到 IO 会以 exit code 5 启动失败（实测出现过）。`trawl-start.bat` 改在拉起 trawl **之前**先用 robocopy 把随包缓存播到 `%LOCALAPPDATA%\camoufox\camoufox\Cache`，trawl 的播种退化成空操作（首启 launchMs 降到 31562ms），二次启动整段跳过。
+- **cmd 陷阱（影响 CI 门禁）**：`exit /b N` 嵌在括号块内、且该块之后还有同级语句时，cmd 把退出延后到块结束并把退出码重置为 0（脚本确实终止但返回 0）。自检的每条失败路径都让 `exit /b` 成为所在块的最后一句。
+- **打包流程加固（.github/workflows/package-trawl.yml）**：
+  - 烘焙完整性自检改为与运行期同口径的显式两层枚举，并新增 `config.json` 的 `active_version` 必须真实存在、浏览器构建内字体数 ≥50（字体缺失会让 OS 指纹伪装退化）、`fpgen/values.dat` 必须存在。
+  - **成品包端到端门禁**：Create Portable Package 直接执行包内 `trawl-start.bat --check-cache`（与用户双击启动同一套逻辑），非 0 退出码即中止打包——构建期 `Get-ChildItem -Recurse` 复检能过、运行期却失败，正是这类"构建期与运行期两端口径不一致"漏网的典型。
+  - **zip 内容自检**：Create ZIP 读 zip 条目表核对 camoufox.exe / config.json / geoip mmdb / fpgen values.dat / trawl-start.bat 的存在与体积下限、字体条目数，不解压 2.5GB 即拦住 Compress-Archive 整目录漏打（尤其点开头的 `.cache`）或大文件被截断成 0 字节。
+- **配套**：`scripts/windows/USAGE.md` 补自检模式用法与预播种说明，缓存路径写法由 `browsers/*/*/camoufox.exe` 改为 `<repo>\<version>\camoufox.exe`。
+- **实测结论**（真实便携包）：残缺包 `--check-cache` 退出码 1、正常包退出码 0（0.1s 完成，不触发播种）；cp437 模拟 en-US runner 下 GBK 脚本解析正常、退出码 0/1 均正确（单字节码页不产生 bat 读取偏移错位）；全新安装实测 trawl 起服务并拉起两个浏览器（`browser 1/2 ready` UA=Win32、`browser 2/2 ready` UA=MacIntel、`server.ready state=warm`），经 LAN IP 查 `/health` 为 `status=ok` 且 `pool live=2`；播种完整性源与目标均 2250 文件 / 2,926,269,894 字节、缺失 0。
+
 ### TRAWL Windows 脚本四件套稳定性增强（用户 2026-12-19 需求：审查 scripts/windows 下 trawl-start/close 的 vbs+bat 能否正常启动，并增强稳定性、健壮性、可靠性）
 
 - **审查结论**：四个脚本均可正常启动/运行（close.bat 的 ASCII 自重启 stub + start.bat 的 chcp 前置都保证 UTF-8 中文按 65001 正确解析；vbs 的 runas 提权 + 双引号包装链路正确），但存在以下健壮性缺陷，本次全部修复。
