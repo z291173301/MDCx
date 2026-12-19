@@ -6,7 +6,33 @@
 > 原先逐条重复的「校验：…门禁通过」已收敛到此处，条目里只保留新增用例名、用例数、例外与实测结论。
 > 三份文档分工：本文件只记「做了什么」，`docs/Development.md` 记原因与过程，`docs/MEMORY.md` 记长期规则。
 
+## 2026-12-20
+
+### 检查用户演员数据：数据处理与弹窗健壮性加固（用户 2026-12-20 需求：①增强检查用户演员数据数据处理逻辑、弹出窗口相关代码的健壮性/稳定性/可靠性，自动修复错误和漏洞；②弹窗最大化/最小化时「行78/行92: 简介 标签 字段含日文」等明细条目重排序观感不好，分析原因解决；总结写入 docs/changelog.md，完成后提交到 GitHub）
+
+- **明细重排序根因**（需求②）：弹窗重渲染时按窗口宽切换明细栏数（≥1600px 六栏、否则四栏，`_render_msg`），`_columns_html` 列优先填充（`per=ceil(N/cols)`，第 i 栏放第 `i*per`~`(i+1)*per` 条）——最大化/还原时 4↔6 栏切换把每条明细重新划分到不同栏位，行78/行92 等条目随之跳位；栏数不变则位置永不变化。经确认**保留 4/6 栏自适应现状**（最大化六栏布局优先，接受切换时重排），该逻辑未改动。
+- **数据处理加固**（`tools/actor_db_tool/check_fix.py`，需求①）：①新增 `_cell_str()` 单元格值归一——TMDB ID 存成数值单元格（123/123.0）时原 `str()` 得 "123.0" 被 `isdigit` 跳过校验、出生日期存成 Excel 日期单元格（datetime）时 `str()` 得 "1990-01-01 00:00:00" 误报「出生日期格式非法」；统一归一（整数值浮点→整数字符串、日期→YYYY-MM-DD）后检查与自动修复全链路一致；②出生月/日越界校验——1995-13-01/1995-01-32 这类越界日期此前被格式正则放行，现在报 `birth_format`；③工作簿无活动工作表时报告结构化错误（检查侧 `file_broken` 条目、修复侧 ValueError）而非 AttributeError 崩溃，检查侧 `wb.close()` 收进 `finally`（read_only 模式持有文件句柄）；④自动修复侧全部单元格读取改走 `_cell_str`。
+- **弹窗加固**（`controllers/main_window/actor_db.py` + `main_window.py` + `init.py`，需求①）：①明细/修复结果含库内原值，统一 `html.escape` 转义——值里出现 `<`/`>`/`&` 会吞掉后续富文本或破坏表格结构；②防御式取值——`issues["errors"]`/`result["fixed"]` 等改 `.get(..., [])`，上游结构异常不再 KeyError；③检查与自动修复后台线程化——整库 load/scan/save（数千行 xlsx，秒级）原在 UI 线程同步执行冻结界面，改为 `run_in_background` + `asyncio.to_thread`（对齐 run_all 模式），新增 `actor_db_check_ready`/`actor_db_fix_ready`（`pyqtSignal(object)`）回主线程弹窗，按钮防重入/文案恢复复用 `_run_actor_db_async`/`actor_db_finished` 统一机制，自动修复复用检查按钮防重入、杜绝与检查并发读写同一 xlsx；④弹窗防抖重渲染异常兜底扩为全捕获（渲染失败保留旧内容、交互不中断）；⑤弹窗默认尺寸公式收敛为 `_actor_db_dialog_default_size()` 唯一出处（开窗尺寸与首屏渲染宽度估算此前两处各自手算同一公式）。
+- **随手杂项**（用户同窗口径调整）：`tmdb_dup_url` 分类显示名 `TMDB_DUP_URL`→`TMDB重复URL`；「校验TMDB ID」并发日志文案微调。
+- **测试**：`tests/test_actor_db_check_fix.py` 新增 3 例（7 组参数化场景）——`test_birth_datetime_cell_not_reported`（Excel 日期单元格不误报 birth_format）、`test_birth_month_day_out_of_range`（月/日越界 4 组报 birth_format）、`test_numeric_tmdbid_cell_recognized`（数值/浮点 TMDB ID 校验不再被跳过）；全量离线 pytest 4012 passed——例外：`test_duanju_display_simulation` 6 例 setup 报错为 `F:\国产短剧` 目录当前缺少两部剧视频文件（环境数据缺失，与本轮改动无关）。
+
 ## 2026-12-19
+
+### 检查用户库弹窗：显示前一次性就位 + 几何全程交给原生窗口管理器 + 健壮性加固（用户 2026-12-19 需求：①增强弹窗相关代码健壮性/稳定性/可靠性并自动修复错误漏洞；②弹窗出现先到右下角再跳居中不自然、最大化/最小化切换不自然；③最大化后任务栏隐藏再显示丢失最大化状态；④普通态点任务栏隐藏时黑屏并漂移到左上角；⑤接问题③恢复后要点两次最大化按钮才能最大化）
+
+- **根因定位（带事件过滤器 + PostMessage 真实任务栏路径探针）**：Qt 6.12 在 Windows 上**最小化/任务栏隐藏与恢复都会派发 Hide/Show**（实测事件流 `[State=Min][Hide]` / `[State=Max][Show]`），而旧版 `showEvent` 无条件 `resize(默认尺寸)` + `singleShot(_center_on_screen)`——①窗口首次出现的事件流是 `[Show]→[Resize]→[Move(160,18)]`：先显示在 Qt 默认摆位（右下）再跳居中，两段式观感（问题②前半）；②每次从任务栏恢复都会把（原生的）最大化窗口强行拉回 1215×810 居中——最大化状态丢失（问题③）；③恢复时排下的居中定时器打在用户随后的最大化点击上、把刚最大化的窗口又拉回默认大小——要点两次才真正最大化（问题⑤）；④最小化/恢复动画期间抢几何（resize/move 与原生动画竞速）产生黑屏与位置漂移（问题④）。
+- **一次性就位**（问题②前半）：构造期先 `resize(默认尺寸)` → `winId()` 提前创建原生窗口（保持隐藏）拿到真实 frameGeometry → `_center_on_screen()` 摆到屏幕可用区正中；删除 `showEvent`。修复后事件流为 `[Move]→[Resize]→[Show]`——窗口第一次出现就已在居中位置，仅一段式动画。
+- **几何全程交给原生窗口管理器**（问题②后半/③/④/⑤）：此后不再有任何 showEvent 几何干预，最小化/任务栏隐藏/恢复/最大化/还原全部走原生路径。真实 SC_MINIMIZE/SC_RESTORE 探针验证：最大化窗口经任务栏周期后 `state=Max、isMaximized=True、geometry=(0,23,1536×793)` 状态完整保留；恢复后**单击**最大化一次到位；普通态周期几何零漂移（160,18 不动），事件流中无任何 Move/Resize 干预。
+- **健壮性加固**（问题①）：①`_center_on_screen` 全程 try/except——无屏幕/异常时降级为不摆位，绝不外泄（对齐 `utils/window_center` 的「异常不外泄」契约，同时满足 test_window_centering 的窗口类含 `_center_on_screen` 静态守卫）；②`_rerender` 判空（`_renderer`/`_content_label`）+ 最小化期间跳过 + `setText` 包 RuntimeError（弹窗被替换后定时器迟到时 C++ 对象已析构不再渲染）；③`resizeEvent` 最小化期间不排 200ms 防抖重渲染（恢复时会有 resize 重新排上，不留陈旧内容）；④`closeEvent` 等既有判空注释同步。
+- **验证**：探针四场景（一次性居中出现 / 最大化+任务栏周期保持最大化 / 恢复后单击最大化到位 / 普通态任务栏周期零漂移）全部符合预期；定向 pytest 58 passed（test_actor_db_button_modules / test_actor_db_check_fix / test_actor_db_button_consistency / test_actor_db_button_gap / test_window_centering）；ruff format/check、mypy 通过。附带排查记录：探针自身事件过滤器里 `int(QFlags)` 在 PyQt6 对多位标志抛 TypeError 会引发 qFatal 硬崩溃（0xC0000409），改用 `.value` 解析后排除——程序本体无此问题。
+
+### 检查用户库弹窗：滚动虚增空白根因修复 + 最大化回归原生窗口管理器（用户 2026-12-19 需求：①普通态滚动条拉到最下方大片空白（默认窗口大小不变）；②最大化时最小化/最大化/关闭按钮消失且滚动到底仍有大片空白；③从普通态切换最大化时先最大化又还原再最大化三连跳不自然，分析原因并解决）
+
+- **滚到底大片空白根因**（需求①与需求②的空白部分，普通态/最大化态同根因）：内容 QLabel 的 rich text 含 `<table width='100%'>` 多栏明细表时，`minimumSizeHint` 按「表格理想宽、单元格不折行」估算高度，比实际折行排版高一大截（实测 1143px 视口宽下标签高 4148px、真实内容 2820px，虚高 1328px）；QScrollArea 的 widgetResizable 以 minimumSizeHint 为缩放下限，滚动条范围因此虚增——拉到最底部就是大段空白。
+- **空白修复**：`_make_actor_db_msg_box` 新增 `_ContentLabel(QLabel)` 覆写 `minimumSizeHint` 返回 `QSize(0,0)`，滚动区只按 `heightForWidth`（真实排版高）贴合——内容超一屏→滚动条恰好到内容底；内容不足一屏→填满视口、无滚动条。高度全程由 QScrollArea 自动维护、无需手工校准；弹窗默认 1215×810 尺寸与显示逻辑不变。
+- **最大化按钮消失 + 切换三连跳根因**（需求②按钮部分与需求③）：上一轮的「拦截原生最大化改假最大化」（changeEvent 拦截 → `setWindowState(NoState)` → singleShot `_toggle_maximize_fit` → `setGeometry` 贴屏左上）把**客户区** setGeometry 到整个屏幕可用区，原生标题栏（含三键）被顶到屏幕上沿之外——最大化后三键「消失」；且拦截序列 = 原生最大化动画 → 立即还原 → 再 setGeometry 全屏，视觉上「先最大化又最小化再最大化」三连跳。
+- **最大化修复**：整体撤销假最大化拦截——删除 changeEvent 拦截与 `_toggle_maximize_fit`/`_maximized_fit_mode`/`_pre_max_geo`，最大化/还原交给原生窗口管理器：切换一次到位（单次动画）、标题栏三键全程保留、还原↔最大化行为标准。滚动区跟随撑满与明细栏数/行高的宽度自适应（200ms 防抖重渲染，≥1600px 六栏否则四栏）不变，最大化后内容仍按屏宽重排。
+- **验证**：真实 `_make_actor_db_msg_box` + 表格富文本四态探针——普通态滚到底/原生最大化（windowState 保持 Maximized、geometry=屏幕可用区、frameY−geoY=−30 标题栏在屏内）/还原回 1215×810，三态均 `标签高 == heightForWidth(视口宽)`、`vbar max == 标签高−视口高`、虚高空白 0px；最大化滚到底截图内容铺到最底端无空白断层。定向 pytest 58 passed（test_actor_db_button_modules / test_actor_db_check_fix / test_actor_db_button_consistency / test_actor_db_button_gap / test_window_centering）；ruff format/check、mypy 通过。
 
 ### 命名规则（视频/短剧）与国产短剧链路第三轮严格审查修复 + 真实文件模拟运行验证（用户 2026-12-19 需求：①全面严格审查软件设置-命名-视频命名规则/短剧命名规则的功能、逻辑、调用关系，自动修复漏洞、错误、运行时错误，同步审查关联的国产短剧刮削、重命名链路；②用 F:\国产短剧 真实视频文件 + 当前 json 配置模拟运行测试短剧展示/日志展示/界面显示功能，总结写入 docs/changelog.md 后提交）
 
