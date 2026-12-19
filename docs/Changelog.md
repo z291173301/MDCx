@@ -8,6 +8,16 @@
 
 ## 2026-12-19
 
+### 配置目录行下移居中于「选择目录」按钮，下方组件同步下移（用户 2026-12-19 需求）
+
+- **拆出独立行容器**：「配置目录：」标签、路径输入框、「选择目录」按钮从 gridLayout_20 row0 拆出，移入新 40px 高行容器 `config_row_widget`（`groupBox_12` 直接子件，绝对定位 (30,30,665,40)，内含 `gridLayout_config_row`：col0 标签 / col1 行布局）。行高 40px 不再被主网格均匀压缩（此前 host 压缩态把 row0 压到 27px，输入框与按钮均从行顶溢出、顶对齐错位 5px）。
+- **输入框/标签垂直居中于按钮**：40px 行内输入框（30px）加 `AlignVCenter`、标签加 minimumHeight 16 后由 QGridLayout 居中——输入框顶 50→**55**（下移 5px，中心 65→70 = 按钮中心 70）、标签中心 63.5→**70**；**「选择目录」按钮逐像素不变**（顶 50 底 90）。
+- **下方组件同步下移**：gridLayout_20 原 row1~15 整体上移一号（16 行→15 行 + spacer row15），`gridLayoutWidget_20` 声明几何 (30,30,665,501)→**(30,76,665,465)**——「自动任务」及下方全部组件整体下移约 12~13px（row0 顶 84→96），行距保持步进 33.2。
+- **layout_master 同步**：`HOST_MIN_H` 531→**501**（15 行内容 405 + 14 行距 84 + 行距 6 + spacer 6）；spacer 行号 row16→**row15**（setRowMinimumHeight(15,6)、setRowStretch(14,0)/(15,1)）。`_sync_advanced_page_config_folder_align` 新增 col0 对齐：`label_243` 现量现钉主网格标签列实宽（`label_308.width()`），两网格「XX：」冒号右缘严格同线；右缘对齐钩子（输入框右缘 = 休息时长框右缘）不变继续生效。
+- **不变项**：「选择目录」按钮位置逐像素不变；gb12 底 601、「调试模式/保存日志/自动更新」三组 y 620/720/820、三段间隙 19/19/19、站点显示不滚动完全可见（底 594 ≤ gb12 底 601）——全部保持；6 枚右侧按钮运行时锚定网格行中线自动跟随。
+- **关联同步**：manifest.json 登记 `config_row_widget`/`gridLayout_config_row` 归属 setting_advanced；tests/test_ui_structure.py 任务模式行契约 row5→4、移动文件 row6→5；tests/test_file_move_policy.py「移动文件行」断言 row6→5；layout_master 内行号语义注释统一 -1。
+- **验证**：build_ui all 重编译产物同步；离屏实测：按钮顶 50/中心 70、输入框顶 55/中心 70、标签中心 70、输入框右缘=休息时长框右缘、自动任务行 96、行距 33.2、三段间隙 19/19/19 全部达标；test_ui_structure + test_file_move_policy + test_ui_geometry + test_advanced_* 全系 + test_bill_import_button_align + test_device_id_button + test_window_state_matrix 共 **83 例全过**（唯一失败 `generated-source-sync` 为改动未提交前 git status 必红的既定契约项、提交后转绿）。
+
 ### 运行环境判定纪律写入 Development.md §10.43（用户 2026-12-19 定规）
 
 - **新增长期规则**：用户运行的是最新源代码（不是旧版打包），源代码与 `MDCx.exe` 共用同一个 `actor.json` 配置文件；以后排查配置/行为不一致问题时一律不得再提示「用的是旧版打包」「配置是旧版残留」之类的原因，直接从代码与配置本身找原因。落点：`docs/Development.md` §10.43。
