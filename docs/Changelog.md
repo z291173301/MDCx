@@ -8,6 +8,16 @@
 
 ## 2026-12-19
 
+### 模式判定与窗口清单守卫的用例隔离修复（用户 2026-12-19 需求：那 3 例失败也一起修）
+
+排查结论：此前报的 5 例失败里有 3 例是**真实缺陷**（不是环境噪声）——
+
+- **分离模式两例（真实断言失败）**：`is_separate_mode()` 走的是**运行时模式**（`config.extend.get_runtime_main_mode`，优先读全局量 `_runtime_main_mode`），而这两例只 monkeypatch 了 `manager.config.main_mode`。生产代码在整理模式扫到产物时会把运行时模式临时切成读取模式（`core/scraper.py` `set_runtime_main_mode(read.MODE)`），该全局量跨用例残留时用例读到的就是别的模式 → `assert False is True` 假失败（全量并行跑必现、单独跑必过，正是这个特征暴露了它）。修法：`tests/test_separate_mode.py` 的共享执行器 `_run_separate_cases` 按仓库既有写法（`tests/core/test_scrape_settings_modules.py`）隔离该全局量——`monkeypatch.setattr("mdcx.config.extend._runtime_main_mode", None)`，让「只改 main_mode」的用例真正只依赖 main_mode。
+- **窗口居中清单守卫一例（真实脆弱性）**：`tests/test_window_centering.py` 静态扫 `mdcx/` 源码树做窗口清单，遇到解析不了的文件（**正在被编辑/写入**的半截文件）旧实现直接 `continue` 静默跳过 → 该文件里的窗口类从清单里消失 → 守卫误报「窗口没居中」，报错完全指不到真正原因（并行改代码时必现）。修法：抽出 `_parse_source()`——读到坏文件先重试 6 次（间隔 50ms，等写入完成），仍失败则**明确报错**（点名文件与原因）：扫描不完整时守卫必须失真报错，不许静默放过。
+- **另 2 例（`tests/test_super_resolution.py`）**见同日「超分删目录用例不再依赖 os.unlink 恰好是删除入口」条目。
+- **测试**：`tests/test_window_centering.py` 新增 2 例（`_parse_source` 对「读到半截文件」的重试成功路径、重试后仍坏则明确报错而非静默跳过）。
+- **验证**：全量 pytest 连续两轮（`-n 8`）均 EXIT=0、**0 FAILED**；此前失败的 5 例在默认配置下 5/5 全过；`tests/test_window_centering.py` + `tests/test_separate_mode.py` + `tests/test_super_resolution.py` 全过；ruff check/format 全过。
+
 ### TRAWL 便携包"内置 Camoufox 缓存不完整"根因修复 + 打包流程加固（用户 2026-12-19 需求：便携包启动报"缺少浏览器构建（browsers\<repo>\<version>\camoufox.exe）"拒绝启动，修改 package-trawl.yml 流程解决）
 
 - **根因（不是包缺文件，是启动脚本的检测逻辑写错了）**：便携包 `.cache\camoufox` 一直是完整的（`config.json` 的 `active_version` 指向 `browsers/official/158.0.1-beta.41-2644bd14`，camoufox.exe / geoip mmdb / fpgen 齐备），坏的是 `trawl-start.bat` 里两处 `**` 通配符——cmd 的 `if exist` / `for /d` 中 `*` 只匹配同一层目录名、**不跨路径分隔符**，`**` 等价于 `*`，于是 `browsers\*\*\camoufox.exe` 永远匹配不到（预检恒判"缓存残缺"直接拒绝启动），`for /d "browsers\*\*"` 一条都不枚举。
