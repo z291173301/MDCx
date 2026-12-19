@@ -8,6 +8,13 @@
 
 ## 2026-12-19
 
+### 「短剧合并展示」/「日志合并展示」勾选即时生效（用户 2026-12-19 需求：①勾选或取消勾选短剧合并展示后立即实时更改软件界面的刮削成功/失败显示方式，不必点保存按钮；②勾选或取消勾选日志合并展示后即使刮削过程中也立即实时更改日志页面的显示方式，不必点保存按钮；总结写入 docs/Changelog.md，完成后提交到 GitHub）
+
+- **勾选即时生效接线**：`Init_Singal` 给「短剧合并展示」（`checkBox_duanju_show_agg`）与「日志合并展示」（`checkBox_duanju_log_agg`）两枚勾选框接 `toggled` 信号——勾选/取消勾选的**瞬间**写入运行时配置并应用展示，不点保存按钮也立即生效；保存按钮只负责落盘。
+- **实时应用收口**：`ResultTreeDuanjuMixin.apply_duanju_agg_display_live(show_agg=…, log_agg=…)` 一个方法收口「写运行时配置 + 结果树重排 + 日志聚合展示段复位」三步（`controllers/main_window/result_tree_duanju.py`）；树重排（`_last_show_agg_state`）与日志段复位（`_LOG_AGG_STATE_APPLIED`）自带状态比对，状态未变化时是 no-op，重复调用安全。需求①勾选瞬间界面成功/失败列表立即按剧合并↔展开每集行（每集可点击查看/编辑 NFO）；需求②刮削过程中勾选瞬间日志页聚合段复位，剧内下一个完成的集立即按新状态打剧级启动行与完整日志块——刮削中的后续文件在展示消费点（`_tvshow_agg_for_start/_for_list/_for_log`）实时读配置，立即按新状态展示。
+- **保存按钮复用**：`save_config` 里原「写配置 + 重排 + 复位」五处散代码改为调用同一方法（以界面勾选态为准再同步一遍，no-op 兜底不干扰当前展示），实时链路与保存链路同一实现。
+- **测试**：`tests/test_result_tree_agg_rerender.py` 更新 1 例、新增 1 例——`test_toggle_applies_display_live_without_save`（勾选/取消勾选不点保存树立即重排、配置即时写入、保存兜底 no-op；toggled 只在状态变化时发射，先勾选再取消覆盖两个方向）、`test_log_agg_toggle_resets_display_state_live`（日志合并展示 toggled 瞬间写配置并复位聚合段状态、ep_done 计数不受影响）；本文件 24 passed，短剧配置 UI/聚合/布局/save_config 链路相关套件 41 passed。
+
 ### 死残留全面审查：删 6 张未引用图片与孤儿编译缓存（用户 2026-12-19 需求：全面审查查找死残留文件并删除）
 
 - **审查方法**（可复用）：① 同名包+单文件并存扫描（Python 包优先于同名模块，单文件必死）——当前零并存；② 全库 AST import 图谱（含相对导入解析与字符串路径 patch 目标）——生产代码（mdcx/scripts/根目录）零孤儿；③ 资源文件反向引用（Img 全部 44 项比对 resources.py 登记、代码/ui/QSS 引用）——6 项零引用；④ 孤儿编译缓存（已删源的 __pycache__ 残余）——6 个 .pyc。
