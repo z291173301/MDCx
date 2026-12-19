@@ -8,6 +8,12 @@
 
 ## 2026-12-19
 
+### JavDB/JavDB_JSON 改址 javdb582.com → javdb585.com（用户 2026-12-19 需求：将 JavDB、JavDB_JSON 的地址从 javdb582.com 改成 javdb585.com）
+
+- **实网验证**：javdb585.com 主页正常返回真实内容（Tags/Rankings/热门影片列表完整，非空壳）；`www.javdb585.com` 301 到裸域（与 582 时代行为一致）——www 归一化（site_url.py）与空壳检测（network_check.py）逻辑原样适用。
+- **全仓替换**：字节级替换 `javdb582.com` → `javdb585.com` 共 43 个文件，落点与上次改址（2026-12-17）同口径——真源 `utils/site_url.py` 的 `JAVDB_DEFAULT_URL`、`javdb_rate_limit.py` 的 `JAVDB_WEB_HOST`（限速 host 随之切到 585）、`crawlers/javdb.py` 唯一地址、`crawlers/javdb_app.py` 的 `known_hosts` 与 `external_id`（App 库输出网页版详情外链）、`config/models.py` 直连白名单默认值、`core/cookie_check/javdb.py` 检测口径、`tools/actor_search/fetch_javdb_base.py` 域名判定（`fetch_javdb_app_base.py`/`common.py` 注释）、`core/network_check.py` 空壳检测注释、`core/actor_name_javdb.py` docstring 示例、`settings_actions.py` 网址校验提示、界面设置页网址示例（`network.ui` + `build_ui.py all` 重建 `page_setting/network.py`）、`utils/cookie_state.py` 注释、scripts 三个探针脚本与 18 个相关测试文件；docs 四份（Features/Scraper/MEMORY/Development）现用域描述同步；`test_javdb_meta_throttle.py` 测试函数名 `test_javdb582_`→`test_javdb585_`。docs/Changelog.md 历史条目按「历史记录不改」原则保留 582 字样。
+- **验证**：JavDB 相关重点测试 141 例全过（含限速 17 例）；全量 pytest 3958 例（3957 过；唯一失败 `test_ui_xml_and_generated_layout_contract` 为「改 .ui 未提交前 git status 必红」的既定契约项，提交后转绿）；ruff check/format 全过；mypy 零错误。
+
 ### Av-wiki 演员真名查询拆分为独立数据源模块 + 短剧/FC2 默认停查（用户 2026-12-19 需求：国产短剧、FC2 一律不从 av-wiki.net 获取数据，功能拆成独立模块供各类型、各网站按需调用）
 
 - **独立模块**：新增 `mdcx/core/translation/avwiki.py`，三层接口——`AVWIKI_SCRAPING_TYPES`（默认启用类型集合）+ `should_query_avwiki_actor`（决策：类型是否启用 + 演员是否值得查）、`fetch_actor_realname`（数据：番号拼 av-wiki.net 站内搜索页 `?s={番号}` 解析 `post-meta` 块演员名并按番号匹配，原 `base/web.get_actorname` 整体迁入并删除）、`apply_actor_realname`（应用：决策+查询+写回 `res.actor`/`res.all_actors`+日志一步完成，查询失败只记日志降级、不阻断刮削）。各刮削类型 / 网站需要这份数据时直接调用 `apply_actor_realname` 即可，不依赖主流程接线。

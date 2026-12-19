@@ -27,7 +27,7 @@ MDCx 支持的功能全景。只想快速上手的话，先看 [QuickStart.md](Q
 | DMM_JSON | DMM 官方 Affiliate API | 综合：有码/动漫 |
 | TheJavDB_JSON | api.thejavdb.net | 有码：仅限有码 |
 | TheJavDB | thejavdb.net | 有码：仅限有码 |
-| JavDB | javdb582.com | 综合：有码+无码+动漫 |
+| JavDB | javdb585.com | 综合：有码+无码+动漫 |
 | JavDB_JSON | JavDB 移动端 API | 综合：有码+无码+动漫 |
 | JavBus | javbus.com | 综合：有码+无码 |
 | JavLibrary | f101w.com（zlibz.com 公布的镜像，默认中文页 /cn） | 有码：仅限有码 |

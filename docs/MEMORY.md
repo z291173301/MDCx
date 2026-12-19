@@ -129,7 +129,7 @@ Qt 生命周期 · 崩溃与内存 · UI 排错 · 并发与网络库 · 站点�
 
 ## 站点与网络
 
-- **HTTP 限速档（唯一口径，2026-11-18 定规）**：JavDB 只保留 `javdb582.com` 走 `_PacedLimiter`：2 req/s + 120/min 双桶、串行化、相邻请求随机间隔 0.5–1.0 秒；App API 三域名走通用档；wiki 5/180、通用 10/600、本机 300 req/s；图片 CDN 不纳入。限速常量在 `javdb_rate_limit.py`；限速器挂 `AsyncWebClient` 单例按 host 共享；「javdb延时(秒)」只存不参与限速。
+- **HTTP 限速档（唯一口径，2026-11-18 定规）**：JavDB 只保留 `javdb585.com` 走 `_PacedLimiter`：2 req/s + 120/min 双桶、串行化、相邻请求随机间隔 0.5–1.0 秒；App API 三域名走通用档；wiki 5/180、通用 10/600、本机 300 req/s；图片 CDN 不纳入。限速常量在 `javdb_rate_limit.py`；限速器挂 `AsyncWebClient` 单例按 host 共享；「javdb延时(秒)」只存不参与限速。
 - **JavDB 时长补齐只认 App 通道且必须带登录 token**（2026-11-18）：按演员名翻 App 搜索页建时长索引批量预填 + 剩余行走 v4 详情 → v2 搜索 → 网页详情兜底；**`clean_duration` 不设上界**（只排除 0/负数），别再加 `MAX_DURATION_MINUTES`。
 - **JavDB App API 用 JD2 (X-JD v2) 设备签名，登录强制图形验证码**（2026-12-17 定规）：签名在 `crawlers/javdb_app.py` 的 `jd2_request_headers`/`jd2_sign`（HMAC-SHA256），旧 `jdsignature` 已废；设备凭据存配置三账号槽共用；签名按 URL 逐请求生成不能复用；`POST /api/v1/sessions` 必须带图形验证码（自动重登无法完成，只有「检查登录」经弹窗输码可登）。
 - **JavDB 专属 UA 指纹池与多 Cookie 轮换**（2026-11-18）：见 `docs/Development.md` §5.1。

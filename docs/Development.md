@@ -690,7 +690,7 @@ AVMOO/AVSOX/AVHeat 必须参与发行日/时长/演员补齐：来源行按详�
 
 ### TheJavDB_JSON 与 JavDB 完全解耦（2026-12-06）
 
-- 三站完全不同：TheJavDB_JSON = thejavdb.net（API 走 api.thejavdb.net）；JavDB/JavDB_JSON = javdb582.com。代码不得混在一起、不得相互引用。
+- 三站完全不同：TheJavDB_JSON = thejavdb.net（API 走 api.thejavdb.net）；JavDB/JavDB_JSON = javdb585.com。代码不得混在一起、不得相互引用。
 - thejavdb.net 全站 SPA+CF，免 CF 接口只有单番号详情 `/v1/movies/{番号}`，无演员/搜索端点——TheJavDB_JSON 已整体移出演员工具（fetcher 删除、registry 撤登记），番号刮削通道不受影响。守卫：`test_thejavdb_json_fully_decoupled_from_actor_tool`。
 - 分页取号站点必须入自管预算清单 `_SELF_MANAGED_BUDGET_SITES`；「取号后逐番号补详情」也要分批续预算（每批 `_renew_page_budget()`）。
 
