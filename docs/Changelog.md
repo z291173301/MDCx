@@ -8,6 +8,14 @@
 
 ## 2026-12-19
 
+### 死残留全面审查：删 6 张未引用图片与孤儿编译缓存（用户 2026-12-19 需求：全面审查查找死残留文件并删除）
+
+- **审查方法**（可复用）：① 同名包+单文件并存扫描（Python 包优先于同名模块，单文件必死）——当前零并存；② 全库 AST import 图谱（含相对导入解析与字符串路径 patch 目标）——生产代码（mdcx/scripts/根目录）零孤儿；③ 资源文件反向引用（Img 全部 44 项比对 resources.py 登记、代码/ui/QSS 引用）——6 项零引用；④ 孤儿编译缓存（已删源的 __pycache__ 残余）——6 个 .pyc。
+- **删除 6 张未引用图片**：`resources/Img/donate-alipaybak1.jpg`、`donate-alipaybak2.jpg`、`donate-wechatbak1.jpg`、`donate-wechatbak2.jpg`（上游继承的收款码备份图）与 `resources/Img/default-poster.jpg`、`default-thumb.jpg`（占位图，占位预览由 `core/image.py::_preview_placeholder` 纯文字绘制替代，不再读图）——全库代码/ui/QSS/文档/CI 零引用，git 历史仅上游初始提交。
+- **清理 6 个孤儿 pyc**（已删死残留源的本地编译缓存：emby_actor_manager_ui/missing/nfo/engines/preference/type_sites）与临时扫描脚本。
+- **确认非残留**（复核过不留误删）：`views/mdcx_ui/post.py`、`window.py`（主窗口组装生成物，被 `__init__` 引用）；`views/` 根 6 个文件（CustomClass/donate_window/nfo_preview_window/posterCutTool.py+ui/similar_window.py 均被引用）；`mdcx/tools/emby_actor_manager.py`（被引用）；根目录 `MDCx.config`（运行时标记文件，`consts.py::MARK_FILE`）。
+- **验证**：全量离线 pytest 通过，ruff/mypy 零错误。
+
 ### 拆分遗漏盘点：删演员管理器死残留单文件 + missing.py 按功能拆包 + 后续候选清单（用户 2026-12-19 追问：还有哪些可以拆分但是遗漏了的继续拆分）
 
 - **删除死残留**：`tools/emby_actor_manager_ui.py`（6041 行）——此前拆包时留下的旧单文件，运行时加载的是 `tools/emby_actor_manager_ui/` 包（Python 包优先于同名模块），单文件已不被任何 import 触达，删除后演员管理全套 55 例测试全过。教训入档：拆包后旧单文件必须当场删除。
