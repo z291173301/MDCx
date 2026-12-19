@@ -8,6 +8,25 @@
 
 ## 2026-12-19
 
+### 简介标点归一：半角逗号→全角、其余全角字符→半角（用户 2026-12-19 需求）
+
+- **需求根因**：2026-12-06 字宽定规在站点出口 `CrawlerData.to_result()` 对全部元数据字段做全角→半角（含全角逗号 `，`→`,`），简介里的逗号因此全部成了半角；本定规把简介标点定为「半角逗号全部换成**全角**，其余全角字符（全角字母/数字/标点/空格）全部换成半角」。
+- **实现**：`core/utils.py` 新增 `_normalize_outline_punctuation`（转换表沿用 `width_normalize` 的西文全角区 U+FF01–FF5E 口径另加全角空格），在 `replace_word()` 末尾对 `outline`/`originalplot` 两字段收口——`replace_word` 在翻译之后、NFO/日志/UI 显示之前运行，NFO、日志页字段 dump、结果树 UI、短剧剧集 NFO 四个出口读同一 `CrawlersResult` 对象自动全部生效。整体幂等；只限简介两字段，标题等其他字段不动。
+- **例外不转**：`＆ ＜ ＞`（U+FF06/FF1C/FF1E）——`ALL_REP_WORD` 此前特意把裸 `& < >` 转全角防 Emby 读 NFO 误判 XML，转回半角会让防护失效；全角逗号本身保留；`。、「」——……` 等无半角对应的中文标点原样保留（沿用 width_normalize 刻意不用 NFKC 的口径）。
+- **测试**：新增 `test_replace_word_normalizes_outline_punctuation`（逗号全角、全角字母数字标点转半角、＆＜＞保留、标题不受影响、重复归一幂等）；`test_field_value_fidelity.py` 两个旧断言按新定规同步（br 清理用例的全角！→半角!、保真用例的全角空格→半角）。
+- **验证**：全量 pytest 3965 例全过；mypy 642 文件零错误；ruff check/format 全过；用真实短剧简介实测：半角逗号全部变全角、括号等维持半角、幂等成立。
+
+### 国产短剧剧级三张图（poster/backdrop/season01-poster）改用网络图 + 短剧封面串剧根因修复（用户 2026-12-19 需求：剧级三张图必须用网络下载的图片，本地只认标准命名的剧级文件）
+
+- **串剧封面根因（真 bug）**：`crawlers/dmm_direct.py::upgrade_dmm_cover` 的 TTL 缓存键与 in-flight 合并键都取「归一化番号」，国产短剧这类**没有番号体系**的站点归一后是空串——不同作品（不同剧名）共用同一把键，先到的请求把自己的 `cover_url` 写进在途结果，后到的请求直接取到**另一部作品**的封面。实测并发刮削「母上攻略」与「妈妈陪儿子高考」时，母上攻略的 `external_id` 正确指向 `/series/fvg2fdwj`，`thumb` 却是妈妈陪儿子高考的封面（`/uploads/lib/series/157/cover.webp`）→ 剧级 `backdrop.jpg` 直接用了别的剧的图。修法：归一号为空时**跳过缓存与在途合并**，原样返回站点图。
+- **剧级海报没有网络图源**：`crawlers/huangguoai.py` 把 `poster_url` 传空串给 `upgrade_dmm_cover` → `CrawlerData.poster` 为空 → 剧级 `poster.jpg` 没有任何网络候选，下载链全空后回退成本地**分集**竖图。黄果站内只有一张 `og:image` 封面，改为 thumb / poster 同源（传 `cover_url` 作 `poster_url`）。另在 `core/web.py` 剧级网络优先模式下补一层兜底：`result.poster` 为空时用网络缩略图（封面 URL）补 poster 候选，覆盖其它短剧站点。
+- **剧级三张图口径统一（用户 2026-12-19：「说了N遍了 season01-poster.jpg、backdrop.jpg、poster.jpg 要用网络下载的图片」）**：
+  - `core/web.py::poster_download`——剧级 `poster.jpg` **一律**网络下载，**不再**受「生成剧集缩略图，本地缩略图优先」开关影响（此前开关未勾选时剧级海报仍取本地同名竖图）；网络图源全部失败时**不再**把分集竖图（`***-poster`）复制成剧级海报，改为：剧目录里已有的标准命名 `poster.jpg` 原样保留，没有就只缺剧级海报（不算刮削失败）。
+  - `core/web.py::fanart_download`——剧级 `backdrop.jpg` 同样一律网络图：thumb 是本地同名图落位（竖图或横图都算）时改下载网络封面，不再复制本地图；网络封面也拿不到时只保留剧目录里已有的标准命名 `backdrop.jpg`。
+  - `core/tvshow/nfo_series.py::ensure_tvshow_level_files`——`season01-poster.jpg` 改取剧级横图（`backdrop.jpg`）或剧级 `poster.jpg`（两者都是网络图），**不再**从剧目录里抓分集 `***-thumb` 横图（可能是本地同名图落位的本地图）；新增 `fanart_final_path` 入参，`core/scraper.py` 调用处同步传参。
+- **测试**：新增 `tests/crawlers/test_dmm_direct.py::test_upgrade_dmm_cover_no_number_inflight_not_shared`（并发两部无番号作品不互相冒用封面；回退修复后该用例失败、修复后通过）、`tests/crawlers/test_huangguoai.py::test_huangguoai_poster_falls_back_to_series_cover`；`tests/core/test_duanju_show_level_images.py` 按新口径重写 4 例并新增 5 例（剧级海报不受开关影响、网络封面补 poster 候选、网络失败保留标准命名海报/剧照、分集横图不入选 season01-poster）；`tests/core/test_tvshow_output.py` 的 season01-poster 横图优先用例改按剧级 `backdrop.jpg` 断言并新增「分集横图不入选」一例；`mdcx/core/tvshow/__init__.py` 导出 `TVSHOW_BACKDROP_NAME`。
+- **验证**：全量 pytest 3964 例（3960 过；4 例失败与本次改动无关——`test_super_resolution.py` 两例在改动前的基线代码上同样失败（Windows rmtree 行为），`test_separate_mode.py` 两例在 xdist 下因沙箱批量删除守卫杀掉 worker 偶发失败、串行 `-n0` 全过）；ruff check/format 全过；mypy 零错误；实网复测两部剧并发刮削，各自拿到本站封面（`series/448` / `series/157`），不再串剧。
+
 ### 刮削完成日志去空行（用户 2026-12-19 需求：完成进度、剧级标题与休息提示各条之间不留空行）
 
 - **空行根因**：日志页把每条 `show_log_text` 消息入队、渲染时各条之间以单个换行拼接，空行全部来自消息自带的行首/行尾 `\n` 与拼接换行的叠加（`log_console.strip_leading_indent` 原本刻意保留行首换行当「空行分隔」）。
