@@ -8,6 +8,14 @@
 
 ## 2026-12-19
 
+### Av-wiki 演员真名查询拆分为独立数据源模块 + 短剧/FC2 默认停查（用户 2026-12-19 需求：国产短剧、FC2 一律不从 av-wiki.net 获取数据，功能拆成独立模块供各类型、各网站按需调用）
+
+- **独立模块**：新增 `mdcx/core/translation/avwiki.py`，三层接口——`AVWIKI_SCRAPING_TYPES`（默认启用类型集合）+ `should_query_avwiki_actor`（决策：类型是否启用 + 演员是否值得查）、`fetch_actor_realname`（数据：番号拼 av-wiki.net 站内搜索页 `?s={番号}` 解析 `post-meta` 块演员名并按番号匹配，原 `base/web.get_actorname` 整体迁入并删除）、`apply_actor_realname`（应用：决策+查询+写回 `res.actor`/`res.all_actors`+日志一步完成，查询失败只记日志降级、不阻断刮削）。各刮削类型 / 网站需要这份数据时直接调用 `apply_actor_realname` 即可，不依赖主流程接线。
+- **停查短剧 / FC2**：av-wiki 只收录日本 AV（FANZA/MGS 系）演员，国产短剧的「番号」是标题、FC2 番号在站内均查不到结果，只会白耗重试与 CF bypass 兜底——`AVWIKI_SCRAPING_TYPES` 移除 DUANJU/FC2 只保有码（YOUMA，且仅演员为空或「未知演员」占位时兜底）；未启用类型在 `apply_actor_realname` 内直接跳过、不发请求。
+- **接线收敛**：`core/translate.py` `translate_actor` 的查询+写回块（约 20 行）收敛为一行 `apply_actor_realname` 调用（外层「演员真名」开关与非整理模式判定保留）；`AVWIKI_SCRAPING_TYPES` 与 `_should_query_avwiki_actor` 的 `core.translate` 再导出改挂新模块（名称不变）；删除无人引用的 `_has_unknown_or_empty_actor` 包装；`actor.py` docstring 与 `__all__` 同步（`has_unknown_or_empty_actor` 判定保留在演员翻译模块共用），`web.py` 随迁移移除 `lxml.etree` 依赖。
+- **测试**：新增 `tests/core/test_translation_avwiki.py` 14 例（默认集合只保有码、9 项决策矩阵含 DUANJU/FC2/OUMEI/None、占位名→真名成功写回、查询失败保留原值、未启用类型零请求断言、空响应降级不抛异常）；`test_file_crawler_runtime.py` 两个 avwiki 用例改从新模块导入断言。
+- **验证**：全量 pytest 3958 例（3957 过；唯一失败 `test_guaxiaomoshi_javdb_tip_static` 为 xdist 并发共享临时合并 XML 的既有基建偶发——该文件串行 `-n0` 8/8 通过、失败用例单独重跑通过，与本次改动无关）；ruff check/format 全过；mypy 零错误。
+
 ### 依赖下限随本机版本上抬（用户 2026-12-19 需求：所有软件包更新到本机版本）
 
 - **本机全局环境（`C:\Program Files\Python315`）比项目锁定的 7 个包更新**（`.venv` 锁在 uv.lock 旧版上不体现）：openai 3.68.0→**3.74.0**、uvicorn 0.56.0→**0.58.0**、mypy 2.4.1→**2.5.0**、ruff 0.17.7→**0.17.8**、typer 0.29.3→**0.29.5**、pyyaml 6.0.4→**6.0.5**、jiter 0.19.0→**0.21.0**（openai 传递依赖，Rust 扩展）。其余 44 项直依赖本机版本与声明下限完全一致。
