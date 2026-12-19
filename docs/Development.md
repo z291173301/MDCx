@@ -523,6 +523,10 @@ AVMOO/AVSOX/AVHeat 必须参与发行日/时长/演员补齐：来源行按详�
 - 原因：release workflow 按 `docs/Changelog.md` 提取发布正文、`test_version_consistency.py` 守卫 `LOCAL_VERSION` ↔ 同日段，双文件并存会让日常总结与发布汇总分裂漂移。
 - `scripts/stage_fix.py` 的 changelog 路径同步指向 `docs/Changelog.md`。
 
+### 10.43 运行环境判定纪律（2026-12-19 用户定规）
+
+**用户运行的是最新源代码，不是旧版打包**；源代码与 `MDCx.exe` 共用同一个 `actor.json` 配置文件（避免两边来回改）。排查配置或行为不一致的问题时，一律不得再提示/怀疑「用的是旧版打包」「配置是旧版残留」之类的原因——用户是开发者，不会犯这种低级错误，此类说法以后禁止出现，直接从代码与配置本身找原因。
+
 ---
 
 ## 11. 左下角状态区图标规范
