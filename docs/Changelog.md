@@ -8,6 +8,14 @@
 
 ## 2026-12-19
 
+### 依赖下限随本机版本上抬（用户 2026-12-19 需求：所有软件包更新到本机版本）
+
+- **本机全局环境（`C:\Program Files\Python315`）比项目锁定的 7 个包更新**（`.venv` 锁在 uv.lock 旧版上不体现）：openai 3.68.0→**3.74.0**、uvicorn 0.56.0→**0.58.0**、mypy 2.4.1→**2.5.0**、ruff 0.17.7→**0.17.8**、typer 0.29.3→**0.29.5**、pyyaml 6.0.4→**6.0.5**、jiter 0.19.0→**0.21.0**（openai 传递依赖，Rust 扩展）。其余 44 项直依赖本机版本与声明下限完全一致。
+- **声明三件套同步**：pyproject.toml（7 处下限 + jiter/pyyaml 注释补「本机版本」依据）、requirements.txt（7 处下限 + 头部 pyyaml 注释）、uv.lock（`uv lock --upgrade-package ×7` 精确升级这 7 个、避免把其余包升过本机版本，再 `uv lock` 刷新根包 specifier）；ruff 的四处声明（pyproject `>=X,<Y` / requirements / lock specifier）由 `python -m scripts.sync_ruff_version` 按 lock 真源自动同步（0.17.8，上界 <0.18.0 不变）。
+- **3.15 守卫表同步**（tests/test_dependency_floors.py：守卫表记录「当前声明」，依赖上抬必须同步，numpy 抬版先例同款）：`_REQUIRED_SPECIFIERS` jiter `>=0.19.0`→`>=0.21.0`、pyyaml `>=6.0.4`→`>=6.0.5`；`_REQUIRED_LOCKED` jiter `(0,19,0)`→`(0,21,0)`、pyyaml `(6,0,4)`→`(6,0,5)`；文档补「当前声明随本机上抬」说明。
+- **环境同步**：`uv sync --locked` 把 .venv 升到锁定新版（7 包实锁版本与本机全局逐项一致）；uv.lock 记录的 index 保持官方 PyPI（CI `uv sync --locked` 校验依赖此记录，本地升级用 `UV_DEFAULT_INDEX=清华镜像` 只作用于解析、不落盘到 lock）。
+- **验证**：`uv lock --check` 通过；ruff 0.17.8 check/format 全仓通过；`python -m mypy mdcx/` 零错误（mypy 2.5.0 对 scripts/ 独立运维脚本新增 34 处更严推断报错——stash 回退实测与本次改动无关、门禁 `check.py` 只检查 `mdcx/`，不在守卫范围）；全量 pytest 3944 例全过（含按契约同步后的 test_dependency_floors 4 组用例）。
+
 ### 命名规则与短剧刮削链路二次审查修复：防屏蔽字符归一口径补齐 + 回退流程渲染口径对齐 + 预览错误消息中文化续
 
 - **① 分集图判定剧名归一漏剥防屏蔽字符（功能缺陷修复）**：`web.py` `_series_name_key`（`folder_all_videos_have_same_name_image` 的同剧范围判定键）此前直接用源文件名 stem 剥集数归一，没有像 `file.get_file_info_v2`（番号归一）与 `scraper.py` `_tvshow_agg_key`（剧名预扫）那样**先剥离视频组/短剧组防屏蔽字符再归一**——源目录是上一轮刮削的成功输出目录时（文件名带着命名链路插入的防屏蔽字符），剥集数出来的剧名带着插入字符、与归一号对不上，同剧视频被误判成「其它剧」→ 分集 `-poster`/`-thumb` 全部不生成。修复：`_series_name_key` 先经 `strip_prevent_char` + `strip_duanju_prevent_char` 再归一，与两条归一链路同口径。
