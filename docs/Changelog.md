@@ -8,6 +8,15 @@
 
 ## 2026-12-19
 
+### 字符转换拆独立模块：简介标点归一 + 演员管理器字符转换（用户 2026-12-19 需求：两类功能各自拆成独立功能模块供其他功能调用，且相互独立、互不影响）
+
+- **简介标点归一独立模块**：新增 `mdcx/utils/outline_punctuation.py`——把 `_normalize_outline_punctuation` 及转换表从 `core/utils.py` 原样迁出，公开名 `normalize_outline_punctuation`（含 doctest）；`core/utils.py::replace_word` 末尾改 import 调用，收口点与行为不变；`width_normalize.py` 模块文档的例外指针同步改挂新模块。
+- **演员管理器字符转换独立模块**：新增 `mdcx/utils/actor_text_clean.py`——把 `models/emby.py` 里的字符转换纯函数原样迁出（`clean_overview_text` / `apply_overview_clean_rules` / `apply_tagline_clean_rules` / `_apply_text_clean_rules` / `_OVERVIEW_PLACEHOLDER_RE`），覆盖演员管理器的两类主要替换场景：演员详情中的字符替换（简介 Overview + 标签 Taglines 清洗）与数据清洗中的字符替换（「数据清洗」功能 `scan_actor_data_noise` 存量扫描 + `clean_actor_data` 写回），两者本就共用同一条「内置 minnano 占位清洗 + 用户规则替换」规则链。
+- **调用点收口**：`models/emby.py::EMbyActressInfo.dump()` 改挂新模块（emby.py 只保留模型职责：`normalize_premiere_date`/`normalize_production_year`/dataclass）；`tools` 四处（`emby_actor_clean_rules` / `emby_actor_manager` / `emby_actor_export` / `emby_actor_manager_ui` 的懒导入）与 `tests/test_emby_actor_data_clean.py` 三处导入改挂新模块，断言口径不变。
+- **相互独立、互不影响**：两个新模块都是零 mdcx 内部依赖的纯叶子模块（`outline_punctuation` 零 import；`actor_text_clean` 仅标准库 `re`/`collections.abc`/`typing`），互不 import、不共享转换表——演员侧不做字宽/逗号转换、简介侧不做 minnano 占位清洗；`width_normalize.py` 模块文档补三模块关系声明。新增 AST 契约测试 `test_two_modules_are_independent` 锁定零内部依赖。
+- **测试**：新增 `tests/test_text_clean_modules.py` 3 例（简介归一 API+幂等、演员清洗 API+幂等、独立性契约）；`test_emby_actor_data_clean.py` 导入改挂新模块，行为断言不变。
+- **验证**：全量 pytest 3969 例全过；mypy 644 文件零错误；ruff check/format 全过。
+
 ### 简介标点归一：半角逗号→全角、其余全角字符→半角（用户 2026-12-19 需求）
 
 - **需求根因**：2026-12-06 字宽定规在站点出口 `CrawlerData.to_result()` 对全部元数据字段做全角→半角（含全角逗号 `，`→`,`），简介里的逗号因此全部成了半角；本定规把简介标点定为「半角逗号全部换成**全角**，其余全角字符（全角字母/数字/标点/空格）全部换成半角」。
