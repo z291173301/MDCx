@@ -8,6 +8,18 @@
 
 ## 2026-12-20
 
+### 演员库维护十按钮第二轮复审：弹窗替换补齐 + 提交失败兜底 + 工作簿句柄泄漏兜底 + 静默空跑可见性（用户 2026-12-20 需求：全面认真深入仔细严格审查软件工具-演员库维护十个按钮及其他功能的数据处理逻辑，需要时直接联网验证，增强弹出窗口相关代码的健壮性、稳定性、可靠性，自动修复错误和漏洞，总结写入 docs/changelog.md，完成后提交到 GitHub）
+
+- **弹窗替换补齐第四处（`controllers/main_window/actor_db.py`）**：上轮「三处开新窗前统一先显式关闭旧窗」实际只覆盖 `_show_actor_db_check_dialog` 的无问题/发现问题两分支——`_on_actor_db_fix_ready`（自动修复结果窗）直接覆盖 `self._actor_db_check_box` 引用，仍显示的旧弹窗会失去最后引用被 PyQt 立即销毁 C++ 对象（可见窗口瞬间消失）。本轮补 `_close_actor_db_box()` 与其余分支同口径。
+- **`run_in_background` 提交失败兜底（`utils/qt_thread.py`，全部按钮防重入共用模板）**：`executor.submit(_run())` 拒收（解释器退出 / executor 已关闭等 RuntimeError）时协程永不执行、`finally` 永不发完成信号——按钮永久停在禁用态且无任何日志。补 try/except：恢复按钮可用 + 兜底发出 `finished_signal`（文案由主线程槽按 idle 文案恢复，避免闪空文案）+ 写「任务提交失败」日志；演员库维护十枚按钮全部走此模板。
+- **工作簿句柄泄漏兜底（Windows 文件占用防护，`tools/actor_db_tool/` 四个模块）**：`openpyxl.load_workbook` 打开的文件句柄直到 `wb.close()` 才释放——此前多处异常路径（校验/清洗落盘时文件被 Excel 占用 PermissionError、表结构损坏、配置解析失败）直接向上抛，句柄泄漏会让后续每轮跑批与用户 Excel 操作持续报「文件占用」：①`tmdb_verify.verify_tmdb_ids` / `clean_male.clean_male_actors` 的 except 分支补 `wb.close()` 兜底；②`xlsx_modes._run_actor_db_xlsx_impl` 三处异常窗口补齐——早期 `get_actor_db_sheet`/`_resolve_tmdb_config` 失败时 close 后 re-raise、「JavDB获取曾用名」专用跑批内部落盘异常时 finally close、末尾 `save_actor_db_workbook` 失败时 finally close；③`run_tool.run` 落盘失败补 `wb.close()` 兜底。
+- **`run_tool.run` 加载失败优雅降级**：`load_workbook` 此前只有 `except ImportError`——文件被 Excel 占用（PermissionError）/损坏等异常会中断整轮维护且只在后台日志出现堆栈；扩展捕获后与 openpyxl 缺失同口径置空跳过写库（本流程仅做网络补全），并写「本轮结果不落库」提示。
+- **「补全别名」TMDB 来源无 API KEY 静默空跑可见性（`tools/actor_db_tool/xlsx_modes.py`）**：未配置 TMDB API KEY 时每条此前静默 `new_keywords=""`——日志「扫描完成：N个演员需要处理」之后一条输出都没有，用户无从得知原因；现在逐条写「⚠️ 未配置 TMDB API KEY，跳过（请先在设置里配置 TMDB API）」。
+- **`clean_male` 行扫描索引防御**：行名单匹配 `row[COL_JP] or row[COL_ZH_CN]` 无 `len(row)` 保护——手工删列致 `max_column<2` 的异常库会 IndexError 使整轮剔除男演员失败（同函数 keyword/tmdbid 取值均有保护，唯独首行漏齐），补齐后与其余行防御口径一致。
+- **`_on_actor_db_finished` 运行时防御（`controllers/main_window/main_window.py`）**：具体 task_id 分支的 `getattr(self.Ui, f"pushButton_{btn_attr}")` 无默认值——未知 attr 会 AttributeError 崩槽（静态一致性测试 test_actor_db_button_consistency 保证 map 与 Ui/信号对齐，此处运行时兜底）。
+- **联网验证**：TMDB 官方文档复核 person 端点（`GET /3/person/{person_id}`，`api_key` query 参数）、gender 语义（0=未指定/1=女/2=男/3=非二元）、404=Invalid id（status_code 6）、translations 端点（`GET /3/person/{person_id}/translations`，`translations[].iso_639_1/iso_3166_1/english_name/data.name` 结构）——与代码现有口径全部一致，无需改动。
+- **测试**：`tests/test_thread_stop.py` 新增 `test_run_in_background_submit_failure_restores_button`（executor 拒收时按钮恢复可用 + finished 信号兜底发出 + 失败写日志 + 不额外发 busy 文案）；定向 pytest 演员库相关 153 + 线程/窗口回归 27 + 弹窗几何与导入边界 23 全部通过；ruff format/check、mypy 通过。附带确认：`except OSError, UnicodeDecodeError:` 无括号多异常语法为 PEP 758（Python 3.14+ 合法，本仓 requires-python>=3.15），非 bug。
+
 ### 演员库维护十按钮全量审查：跑批写锁补位 + 停止响应/统计修正 + 弹窗健壮性加固（用户 2026-12-20 需求：全面认真深入仔细严格审查软件工具-演员库维护十个按钮及其他功能的数据处理逻辑，需要时直接联网验证，增强弹出窗口相关代码的健壮性、稳定性、可靠性，自动修复错误和漏洞，总结写入 docs/changelog.md，完成后提交到 GitHub）
 
 - **跑批写锁补位（高危，`tools/actor_db_tool/xlsx_modes.py`）**：`run_actor_db_xlsx` 六种跑批模式（补全演员中文姓名/补全LibreDMM链接/补全别名/Minnano-AV补全/JavDB获取中文名/JavDB获取曾用名）的 load→并发网络请求→save 跨多个 await 点全程**不持 `_actor_db_write_lock`**——与刮削写库（update_actor_db_row/_flush_wb 持同一把锁）并发会交错丢更新，两路 save 交叠会写出「zip 能打开、唯独缺 [Content_Types].xml」的半写损坏文件（resources.py 全库审查 M5/B4 场景；verify/clean_male/sync_avdb 均已持锁，唯独本函数漏网）。修复：原实现体改名 `_run_actor_db_xlsx_impl`，外层薄包装全程持锁调用；锁内 await 的协作者（TMDB 查询/爬虫/翻译链路）逐一核查不写演员库、不再拿该锁，无死锁风险。
