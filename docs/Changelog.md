@@ -8,6 +8,15 @@
 
 ## 2026-12-19
 
+### 拆分遗漏盘点：删演员管理器死残留单文件 + missing.py 按功能拆包 + 后续候选清单（用户 2026-12-19 追问：还有哪些可以拆分但是遗漏了的继续拆分）
+
+- **删除死残留**：`tools/emby_actor_manager_ui.py`（6041 行）——此前拆包时留下的旧单文件，运行时加载的是 `tools/emby_actor_manager_ui/` 包（Python 包优先于同名模块），单文件已不被任何 import 触达，删除后演员管理全套 55 例测试全过。教训入档：拆包后旧单文件必须当场删除。
+- **missing.py 拆功能包**：`tools/missing.py`（979 行）拆为 `tools/missing/`——`entries.py`（演员条目解析与类型映射）、`names.py`（名分类与导出名选取）、`split.py`（单演员拆分）、`numbers.py`（按演员名取号）、`local_scan.py`（本地番号扫描与两代缓存合并）、`report_missing.py`（缺失报表）、`runner.py`（「检查缺失番号」「查询演员番号」共用编排入口）+ `__init__.py` 兼容门面（全部历史公开名与下划线名原样可用，`resolve_actor_names` 保持不存在）。六个子模块互不统属，编排只发生在 runner。
+- **注入点语义保真**：六个测试文件在门面命名空间 monkeypatch 注入点——子模块对本包内部函数与可替换依赖的调用一律经函数体内 `from mdcx.tools import missing as _facade` 延迟导入（signal、collect_numbers、movie_lists、_read_number_cache、_excel_target、_write_missing_excel、enrich_missing_metadata、fetch_actor_original_names、_scan_local_numbers、_fetch_actor_numbers、_report_actor_result 全走门面），拆分前后测试注入行为完全一致，测试仅一处硬编码源码路径改为遍历包目录。
+- **后续候选入档**：`docs/Development.md` 新增 §18.12——`core/network_check.py`（约 4000 行检测引擎，边界清晰、注入点集中，下一优先）、load_config/save_config 按十三大分组（暂缓：接线不是判定，回归风险高）、site_priority_dialog/json_view/html_view/nfo_library/cut_window 页面控制器、scraper/file_crawler/web/amazon 业务引擎的拆分可行性评估。
+- **测试源码扫描同步**：删残留与拆包后，5 个按单文件路径做 AST/文本扫描的测试改为遍历功能包目录——`test_actor_detail_sync_thread.py`（UI_PATH → 包内逐模块找类/方法，get_source_segment 与源同源）、`test_actor_manager_session_gen.py`（回调哨兵 `_pkg_functions` 汇总）、`test_emby_actor_stats_163.py`、`test_emby_fetch_targets.py`（两处 AST 扫描）、`test_emby_actor_role_filter.py`（`_build_actor_list` 逐模块查找）；`test_missing_number_log_has_no_leading_blank_line` 同口径改遍历 missing 包。
+- **验证**：missing 相关六文件 154 passed；工具页与 handler 40 passed；源码扫描五文件 64 passed；ruff check/format 全过、mypy 零错误；全量离线 pytest **4011 passed**（xdist -n 4，退出码 0）。
+
 ### 软件设置与页级功能拆分收尾：网站偏好三档/类型刮削网站九模块/翻译引擎六引擎独立成模块 + Development.md 章节编号纪律（用户 2026-12-19 十二条需求：网站偏好、类型刮削网站、翻译引擎等按子项拆成独立功能模块，彼此相互独立、互不影响、互不引用、互不统属；Development.md 无编号章节加上编号、以后修改后自动加上编号并写入 MEMORY.md 纪律；总结写入 docs/changelog.md；完成后提交到 GitHub）
 
 - **网站偏好三档独立模块（需求②）**：`core/scrape_sites/preference.py` 拆为包 `core/scrape_sites/preference/`——`field.py`（字段优先）、`speed.py`（速度优先）、`single.py`（指定网站）三档各自独立成模块，彼此零 import、只依赖 `_base.py` 底座（档位常量与 `preference_mode()` 归一的唯一实现），同构接口 `is_field_priority()` / `is_speed_priority()` / `is_single_site()`；「锁定类型」移出偏好（`fixed_type`/`fixed_type_enabled` 归类型刮削网站 `type_sites/lock.py`），preference 门面保留拆分前全部 API（`single_site()` 等动态查询不变），调用方零改动。

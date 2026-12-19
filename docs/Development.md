@@ -710,6 +710,23 @@ AVMOO/AVSOX/AVHeat 必须参与发行日/时长/演员补齐：来源行按详�
 - thejavdb.net 全站 SPA+CF，免 CF 接口只有单番号详情 `/v1/movies/{番号}`，无演员/搜索端点——TheJavDB_JSON 已整体移出演员工具（fetcher 删除、registry 撤登记），番号刮削通道不受影响。守卫：`test_thejavdb_json_fully_decoupled_from_actor_tool`。
 - 分页取号站点必须入自管预算清单 `_SELF_MANAGED_BUDGET_SITES`；「取号后逐番号补详情」也要分批续预算（每批 `_renew_page_budget()`）。
 
+### 18.12 拆分遗漏盘点与后续候选（2026-12-19）
+
+用户追问「还有哪些可以拆分但遗漏」后的全量盘点结论：
+
+**本轮已补拆**：
+
+- `tools/emby_actor_manager_ui.py`（6041 行）：2026-12-19 上午拆包时留下的**死残留**——运行时加载的是 `tools/emby_actor_manager_ui/` 包（Python 包优先于同名模块），单文件不再被任何 import 触达，已删除。教训：拆包后旧单文件必须当场删除，靠门面兼容而不是靠残留副本。
+- `tools/missing.py`（979 行）→ 包 `tools/missing/`：`entries.py`（演员条目解析）/ `names.py`(名分类与导出名选取) / `split.py`（单演员拆分）/ `numbers.py`（按演员名取号）/ `local_scan.py`（本地番号扫描与缓存）/ `report_missing.py`（缺失报表）/ `runner.py`（编排入口）+ `__init__.py` 兼容门面。**拆分关键纪律**：六个测试文件在门面命名空间 monkeypatch 注入点（`_scan_local_numbers`、`_fetch_actor_numbers`、`_report_actor_result`、`collect_numbers`、`movie_lists`、`_read_number_cache`、`_excel_target`、`_write_missing_excel`、`enrich_missing_metadata`、`fetch_actor_original_names`、`signal` 等）——子模块对本包内部函数与可替换依赖的调用一律经「函数体内 `from mdcx.tools import missing as _facade`」延迟导入，保持模块属性注入语义与拆分前完全一致；测试只需把硬编码的 `missing.py` 源码路径改为遍历包目录（`test_missing_number_log_has_no_leading_blank_line`）。
+
+**后续拆分候选（按优先级）**：
+
+1. `core/network_check.py`（约 4000 行，检测引擎主体）：内部边界清晰——模型层（Status/Spec/Result）→ 错误归一层（`_clean_error` 族约 400 行）→ HTTP 分类与重试（`_classify_http_result`）→ 爬虫探测（`_probe_crawler_*`）→ CF Bypass（`_try_bypass_for_check`）→ 报告格式化（`format_result_line`/`format_summary`）→ 调度主体。测试注入点集中在 `_manager`、`_build_site_specs`、`_build_static_specs`、`run_network_check_item`（字符串路径 patch `mdcx.core.network_check.xxx`），拆包时与 missing 同口径经门面延迟导入即可保住注入点。
+2. `controllers/main_window/load_config.py`（约 1700 行单体方法）与 `save_config.py`（约 1400 行）：设置页 UI↔配置读写胶水，可按十三大分组切子方法/mixin。**暂缓**——这两处是接线不是判定（判定已全部收口 core 模块），拆分收益低且 setText/信号接线回归风险高；如需拆分建议按分组逐步搬、每搬一组跑 `test_ui_structure`。
+3. `controllers/main_window/site_priority_dialog.py`（122KB）、`json_view.py`（75KB）、`html_view.py`（48KB）、`nfo_library.py`（47KB）、`controllers/cut_window.py`（39KB）：页面控制器，可按弹窗/功能区拆 mixin，同属 UI 胶水层，风险与收益同上。
+4. `core/scraper.py`（176KB）、`core/file_crawler.py`（101KB）、`core/web.py`（121KB）、`core/amazon.py`（81KB）：业务引擎单体，内部已大量引用独立模块（scrape_duanju/tvshow/keywords 等）；进一步拆分需先画清调度边界，牵一发动全身，未列入近期计划。
+
+
 ---
 
 ## 19. 界面文件拆分（2026-12-03）
