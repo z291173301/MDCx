@@ -8,6 +8,17 @@
 
 ## 2026-12-19
 
+### 命名规则（视频/短剧）与国产短剧链路第二轮严格审查修复 + 模拟运行线程异常修复（用户 2026-12-19 需求：再次严格审查大幅重构的命名规则功能/逻辑/调用关系并自动修复；F 盘真实文件+当前 json 配置模拟运行短剧展示/日志展示/界面显示功能并修复错误漏洞）
+
+- **审查范围**（逐文件通读）：core/naming 全部模块（renderer/template/sanitize/fields/video/*、duanju/*、preview_check、episode、field_rules、length、media_names、mosaic_style、quality、moword）、core/tvshow（output/episode_index）、core/file.py 命名段（_get_folder_path/_generate_file_name/get_output_name/get_file_info_v2 短剧归一分支）、core/nfo.py 标题链（nfo_title_template/title_cd_suffix/_strip_cd_suffix_variants/build_nfo_title/build_nfo_sorttitle/write_nfo）、UI 接线（duanju_naming.py/main_window 预览段/save_config/load_config 命名段）、scraper.py 短剧聚合链（_TVSHOW_AGG 预扫注册/启动行/成功失败列表行/日志块/开关切换重排）、result_tree.py 重排、keywords/duanju.py 搜索词链、core/web.py 分集封面机制（_TVSHOW_CD_PART_RE 与 nfo._looks_like_tvshow_cd_part 同口径核对）、config models/default_config.json 的 duanju_* 字段。核对结论：渲染口径（转义/兜底链/截断/稳定预算）、短剧与视频口径隔离、模板留空回退、聚合登记与两向重排、剧目录平铺、NFO 标题幂等与历史形态剥除均一致无缺陷。
+- **修复 ①（回退文件名渲染口径误判）**：_generate_file_name 的 using_duanju_template 原按「短剧模板 != 视频模板」字符串比较判定——短剧文件名模板与视频文件名模板恰好同文时误判成视频口径：错误追加画质/中字/版本后缀、丢失 {{title}} 归一号兜底链，与剧集主路径（core/naming/duanju.renderer，无后缀+兜底链）及 _get_folder_path 的 is_duanju_scraping 直判矛盾。修复：按「短剧模板是否非空」判定（非空=短剧口径），同文与否不再影响。
+- **修复 ②（文件名预算差一）**：短剧回退文件名补前导点（上轮审查修复）后 cd_part 长度 +1，主干渲染预算仍按补点前长度预留 → 主干+分集总长可超「文件名最大长度-扩展名」1 字符。修复：补点提前到预算计算之前，预算按补点后的 cd_part 长度严格预留（信息.cd_part 原值仍不受影响）。
+- **修复 ③（后台检测线程异常无感知）**：window_ops._spawn_check 只包线程启动失败——检测线程体内未捕获异常直接炸线程，状态标签永远停在「正在检测中...」且日志页毫无输出（模拟运行实测命中：conftest dummy async client 抛 NotImplementedError 即此形态）。修复：线程体加异常护栏，traceback 照常转 show_traceback_log/show_log_text，用户能看到出错原因。
+- **文档同步**：duanju_naming.py/preview_check.py 两处 docstring 的短剧预览样例描述同步为点分隔形态「母上攻略.S01E01」（正文常量上轮已改、注释漏改）。
+- **模拟运行修复**：tests/test_duanju_display_simulation.py 的 sim_win 启动自检打桩补 check_theporndb_api_token——窗口初始化的 version_check_done 排队信号会在部分用例 processEvents 时触发 _start_startup_checks 后台发真实网络请求，未打桩时 dummy client 的 NotImplementedError 让检测线程炸掉（3 例 PytestUnhandledThreadExceptionWarning）；打桩后模拟 6 例在 -W error::PytestUnhandledThreadExceptionWarning 严格模式下全过。
+- **回归测试**：tests/core/test_duanju_naming_templates.py 新增 2 例——test_duanju_file_name_uses_duanju_options_when_templates_identical（两模板同文仍走短剧口径：{{title}} 兜底归一号、不追加「-中字」）、test_duanju_fallback_file_name_budget_includes_dot_separator（file_name_max=20 下主干智能截断+「.S01E01」总长严格不超预算）。
+- **验证**：命名相关 67 例全过；模拟 6 例严格模式全过；全量 pytest 4004 passed（唯一失败 test_issue69_migration_notice 为 xdist 并发共享临时文件的既有基建偶发、串行 -n0 两连过，与本次改动无关）；ruff check/format 全过；mypy 644 文件零错误；总结写入 docs/Changelog.md。
+
 ### NFO 标题/排序标题剥掉全部历史分集后缀形态，两者严格一致（用户 2026-12-19 需求：排序标题分集后缀同点分隔，不出现标题空格分隔而排序标题点分隔或相反，视频标题名与排序标题名应该完全一致）
 
 - **历史形态兼容剥除**：build_nfo_title 的分集后缀剥除从「只剥当前形态（.S01E01）」扩展为 `_strip_cd_suffix_variants`——tvshow 分集用正则循环剥掉全部历史形态（`.S01E01` 当前实现、` S01E01` 空格完整、` 01E01`/`.01E01` 旧实现剥季号、多轮保存叠加的「母上攻略 S01E01.01E01」混合形态，正则 `[.\s]+S?\d{0,2}E\d{1,4}$` 大小写无关），剥完统一加当前点形态后缀；普通电影分集（-cd1）剥 " CD1" 口径不变。修复旧形态残留与新后缀叠加成「母上攻略 S01E01.S01E01」的问题。
