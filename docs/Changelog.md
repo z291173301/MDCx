@@ -8,14 +8,6 @@
 
 ## 2026-12-19
 
-### 配置目录回到今天修改前的位置，自动任务等下方组件同步下移一行、row1 留空（用户 2026-12-19 需求）
-
-- **行位恢复**：撤销「配置目录下移一行」后（配置目录 row0、自动任务 row1），按本次需求把「自动任务」「间歇刮削」及下方全部组件**下移一行**（row1→row2 ~ row15→row16，站点显示 row16）——回到今天修改前（`7274eaa1` 原始布局）的行位；row1 留空（提示词已上移组框标题右侧），运行时 `setRowMinimumHeight(1, 27)` 占位。配置目录 row0 **不动**。`gridLayoutWidget_20` 声明高 501→531（恢复 17 行）。
-- **bump 常量恢复原始**：`HOST_MIN_H` 555→**550**、`GB12_MIN_H` 573→**591**（17 行压 550：行高 27、步进 33——原始行距）；bump 生效 → gb12 实际底 611，`groupBox_3` y 620→**630**（= 611+19）、`groupBox_17` 720→730、`groupBox_4` 820→830、滚动内容高 1000→1010——三段间隙 19/19/19 保持。
-- **验收**：配置目录 row0（今天之前位置）、row0 底到 row2 顶间隔 33px（空一行）、内容行步进 33、站点显示 content 底 601 ≤ 视口 658 不滚动可见（距「调试模式」29px）。
-- **关联同步**：tests/test_ui_structure.py 契约任务模式 row6/移动文件 row7；tests/test_file_move_policy.py「移动文件行」断言 row7。
-- **验证**：build_ui all 重编译产物同步；离屏（QSS 渲染）实测上述全部指标；test_ui_structure + test_file_move_policy + test_advanced_* 全系 + test_bill_import_button_align + test_device_id_button + test_ui_geometry 共 **67 例全过**（唯一失败 `generated-source-sync` 为改动未提交前 git status 必红的既定契约项、提交后转绿）。
-
 ### 网格行间距恢复为上一条指令执行前的实测间距（用户 2026-12-19 要求）
 
 - **行距恢复**：上一条指令把 gridLayout_20 减为 16 行时把 host bump 缩到 520，行距随之变为 25.6px/行（row1 高 26、步进 32），与改动前（17 行压 550，实测行高 27、步进 33）不一致——用户要求恢复。离屏扫描 host 522~534 区间实测步进恒 33、行高恒 27，取区间中点：`HOST_MIN_H` 520→**531**（row15「站点显示」bottom 525，按钮底部留白 6px ≈ 目标 5px）、`GB12_MIN_H` 561→**572**（=30+531+11，< 声明 581 → bump 不触发）。
