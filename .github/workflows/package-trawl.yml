@@ -118,18 +118,49 @@ jobs:
           # -Force 列出全部顶层项，确保兼容标记等点开头文件不漏
           $Items = Get-ChildItem -Path $InstallDir -Force | ForEach-Object { $_.FullName }
           Copy-Item -Path $Items -Destination "..\camoufox-bake\" -Recurse -Force
-          # 完整性自检：缺任何一样，用户首次启动就得走外网，宁可中止打包
-          $Browsers = Get-ChildItem -Path "..\camoufox-bake\browsers" -Filter "camoufox.exe" -Recurse -ErrorAction SilentlyContinue
-          if (-not (Test-Path "..\camoufox-bake\config.json") -or -not $Browsers) {
-            Write-Host "[ERROR] 烘焙缓存不完整（缺 config.json 或浏览器可执行文件），中止打包"
+
+          # 完整性自检：缺任何一样，用户首次启动就得走外网，宁可中止打包。
+          # 浏览器构建按 camoufox 0.5+ 的多版本布局显式枚举两层
+          # （browsers\<repo>\<version>\camoufox.exe），与运行期 trawl-start.bat
+          # 的解析方式保持一致：cmd 的 * 不跨目录分隔符，"browsers\*\*" 这种写法
+          # 在 cmd 里永远匹配不到，构建期必须用同一套两层枚举才算同一个口径。
+          $Bake = "..\camoufox-bake"
+          $Browser = Get-ChildItem -Path "$Bake\browsers" -Directory -ErrorAction SilentlyContinue |
+            ForEach-Object { Get-ChildItem -Path $_.FullName -Directory -ErrorAction SilentlyContinue } |
+            ForEach-Object { Get-ChildItem -Path $_.FullName -Filter "camoufox.exe" -ErrorAction SilentlyContinue } |
+            Select-Object -First 1
+          if (-not $Browser) {
+            Write-Host "[ERROR] 烘焙缓存缺少浏览器构建（browsers\<repo>\<version>\camoufox.exe），中止打包"
             exit 1
           }
-          $GeoIP = Get-ChildItem -Path "..\camoufox-bake\geoip\mmdb" -Filter "*.mmdb" -ErrorAction SilentlyContinue | Where-Object { $_.Length -gt 10MB }
+          if (-not (Test-Path "$Bake\config.json")) {
+            Write-Host "[ERROR] 烘焙缓存缺少 config.json（camoufox 靠它挑选已安装版本），中止打包"
+            exit 1
+          }
+          # config.json 的 active_version 必须真实存在：camoufox 启动时按它选浏览器
+          $Active = (Get-Content "$Bake\config.json" -Raw | ConvertFrom-Json).active_version
+          $BuildDir = Join-Path $Bake ($Active -replace '/', '\')
+          if (-not $Active -or -not (Test-Path (Join-Path $BuildDir "camoufox.exe"))) {
+            Write-Host "[ERROR] config.json 的 active_version 无效: $Active，中止打包"
+            exit 1
+          }
+          # 字体包：trawl 按字体裁剪 OS 指纹池（packages/browser/src/fingerprint.ts），
+          # 字体缺失会让指纹伪装退化，缺少 fonts 更是直接让指纹池只剩 Linux 档案
+          $FontCount = (Get-ChildItem -Path (Join-Path $BuildDir "fonts") -File -ErrorAction SilentlyContinue | Measure-Object).Count
+          if ($FontCount -lt 50) {
+            Write-Host "[ERROR] 浏览器构建内字体过少（$FontCount 个），指纹伪装会退化，中止打包"
+            exit 1
+          }
+          $GeoIP = Get-ChildItem -Path "$Bake\geoip\mmdb" -Filter "*.mmdb" -ErrorAction SilentlyContinue | Where-Object { $_.Length -gt 10MB }
           if (-not $GeoIP) {
             Write-Host "[ERROR] 烘焙缓存缺少 GeoIP 数据库（geoip/mmdb/*.mmdb），中止打包"
             exit 1
           }
-          Write-Host ("烘焙完成: 浏览器构建 {0}，GeoIP {1:N0} 字节" -f $Browsers[0].Directory.Name, $GeoIP[0].Length)
+          if (-not (Test-Path "$Bake\fpgen\values.dat")) {
+            Write-Host "[ERROR] 烘焙缓存缺少指纹模型（fpgen/values.dat），中止打包"
+            exit 1
+          }
+          Write-Host ("烘焙完成: 浏览器构建 {0}（字体 {1} 个），GeoIP {2:N0} 字节" -f $Browser.Directory.Name, $FontCount, $GeoIP[0].Length)
 
       - name: Download Redis for Windows
         shell: pwsh
@@ -219,8 +250,26 @@ jobs:
           Copy-Item -Path $BakeItems -Destination "$PACKAGE\.cache\camoufox\" -Recurse -Force
           # 中断下载的残留不要打进包
           Get-ChildItem -Path "$PACKAGE\.cache\camoufox" -Filter "*.download" -Force -Recurse -ErrorAction SilentlyContinue | Remove-Item -Force
-          # 复检：包内缓存必须含浏览器构建 + GeoIP 数据库，否则首次启动会联网下载
-          $PkgExe = Get-ChildItem -Path "$PACKAGE\.cache\camoufox\browsers" -Filter "camoufox.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+          # 成品包自检：直接跑包内启动脚本自己的缓存检测逻辑。
+          # 起因：浏览器构建明明在包里，trawl-start.bat 却因 cmd 通配符写错
+          # （"browsers\*\*\camoufox.exe" 在 cmd 里永远匹配不到，* 不跨目录分隔符）
+          # 判成"缓存不完整"，用户双击即报"缺少浏览器构建"而无法启动。
+          # 任何 Get-ChildItem 复检都拦不住这种"逻辑对不上"的问题 ——
+          # 门禁必须与运行期同一套逻辑，所以这里直接执行成品包里的 bat。
+          Push-Location $PACKAGE
+          $SelfTest = cmd /c "trawl-start.bat --check-cache" 2>&1
+          $SelfTestCode = $LASTEXITCODE
+          Pop-Location
+          $SelfTest | ForEach-Object { Write-Host $_ }
+          if ($SelfTestCode -ne 0) {
+            Write-Host "[ERROR] 成品包未通过内置 Camoufox 缓存自检（退出码 $SelfTestCode），中止打包"
+            exit 1
+          }
+          # 自检之外再核对一遍实体文件：脚本解析出来的路径必须真有内容
+          $PkgExe = Get-ChildItem -Path "$PACKAGE\.cache\camoufox\browsers" -Directory -ErrorAction SilentlyContinue |
+            ForEach-Object { Get-ChildItem -Path $_.FullName -Directory -ErrorAction SilentlyContinue } |
+            ForEach-Object { Get-ChildItem -Path $_.FullName -Filter "camoufox.exe" -ErrorAction SilentlyContinue } |
+            Select-Object -First 1
           $PkgGeoIP = Get-ChildItem -Path "$PACKAGE\.cache\camoufox\geoip\mmdb" -Filter "*.mmdb" -ErrorAction SilentlyContinue | Where-Object { $_.Length -gt 10MB } | Select-Object -First 1
           if (-not $PkgExe -or -not $PkgGeoIP) {
             Write-Host "[ERROR] 包内 Camoufox 缓存不完整（缺浏览器构建或 GeoIP 数据库），中止打包"
@@ -241,6 +290,38 @@ jobs:
           Compress-Archive -Path $Items -DestinationPath "${PACKAGE}.zip" -Force
           $File = Get-Item "${PACKAGE}.zip"
           Write-Host ("{0} - {1:N2} MB" -f $File.Name, ($File.Length / 1MB))
+
+          # zip 内容自检：Compress-Archive 可能整目录漏掉（尤其点开头的 .cache），
+          # 也可能把大文件截断成 0 字节。这里直接读 zip 条目表核对，不解压 2.5GB。
+          # System.IO.Compression.ZipFile 在 .NET 5+（PowerShell 7）自带，无需 Add-Type。
+          $Zip = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path "${PACKAGE}.zip"))
+          try {
+            $Need = @(
+              @{ Pattern = '^\.cache\\camoufox\\(browsers\\[^\\]+\\[^\\]+\\)?camoufox\.exe$'; Min = 1MB;      Name = "浏览器构建 camoufox.exe" },
+              @{ Pattern = '^\.cache\\camoufox\\config\.json$';                           Min = 10;        Name = "config.json" },
+              @{ Pattern = '^\.cache\\camoufox\\geoip\\mmdb\\[^\\]+\.mmdb$';               Min = 10MB;     Name = "GeoIP 数据库" },
+              @{ Pattern = '^\.cache\\camoufox\\fpgen\\values\.dat$';                      Min = 1MB;      Name = "指纹模型 values.dat" },
+              @{ Pattern = '^trawl-start\.bat$';                                          Min = 500;      Name = "启动脚本 trawl-start.bat" }
+            )
+            foreach ($Item in $Need) {
+              $Hit = $Zip.Entries | Where-Object { ($_.FullName -replace '/', '\') -match $Item.Pattern -and $_.Length -ge $Item.Min } | Select-Object -First 1
+              if (-not $Hit) {
+                Write-Host "[ERROR] zip 内缺少或损坏: $($Item.Name)（$($Item.Pattern)）"
+                exit 1
+              }
+              Write-Host ("  zip 命中 {0}: {1}（{2:N0} 字节）" -f $Item.Name, $Hit.FullName, $Hit.Length)
+            }
+            # 字体条目数量：字体少了指纹伪装会退化（zip 条目名用 / 分隔，先归一化）
+            $FontEntries = @($Zip.Entries | Where-Object { ($_.FullName -replace '/', '\') -match '\\fonts\\[^\\]+\.(ttf|ttc|otf)$' })
+            if ($FontEntries.Count -lt 50) {
+              Write-Host "[ERROR] zip 内字体条目过少（$($FontEntries.Count) 个），中止打包"
+              exit 1
+            }
+            Write-Host ("zip 自检通过: 共 {0} 个条目，字体 {1} 个" -f $Zip.Entries.Count, $FontEntries.Count)
+          }
+          finally {
+            $Zip.Dispose()
+          }
 
       # 不再走 actions/upload-artifact：Actions 产物存储是账户级、按计费周期 GB-小时
       # 累计的配额，打满后删除/缩短保留期都不管用，会硬阻断上传并报
