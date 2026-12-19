@@ -8,6 +8,13 @@
 
 ## 2026-12-20
 
+### 检查用户演员数据：第三轮复审——needs_manual 行号偏移跨坐标系 bug 修复 + 弹窗回传数据防御（用户 2026-12-20 需求：全面严格审查用户演员数据处理逻辑、弹出窗口相关代码的健壮性/稳定性/可靠性并自动修复错误漏洞，总结写入 docs/changelog.md，完成后提交到 GitHub）
+
+- **行号偏移真 bug（`tools/actor_db_tool/check_fix.py` `auto_fix_actor_db`）**：needs_manual（TMDB 类需人工错误）的行号偏移换算混用两套坐标系——`delete_rows`（jp 空行）来自检查结果=**原始坐标系**，`dup_rows_to_delete`（jp 重复合并）在**删完 jp_empty 之后**的工作簿上收集=**删除后坐标系**，两者合并进 `all_deleted` 后统一供 `_adjust_row` 换算——jp_empty 与 jp_dup 同时存在时 TMDB 类错误的调整行号偏大 1~N 行，弹窗「需人工处理」指引的行号指向错误行。修复：调整修复顺序为 全角转半角 → jp 重复合并检测（原始坐标系收集待删行、不立即删行）→ jp 空行+重复行统一按原坐标逆序删除；两套行号同坐标系后 `_adjust_row` 恢复正确。行为等价性：jp 空行不参与合并（`_cell_str` 判空跳过），合并检测仍在半角化之后执行（与检查口径一致），修复结果与旧版一致、仅行号换算修正。
+- **弹窗回传数据防御**（`controllers/main_window/actor_db.py`）：①`_show_actor_db_check_dialog` 的 errors/warnings 条目统一收敛为 (行号,消息,分类) 三元组（防上游结构异常时解包 ValueError 崩溃，与既有 `.get(..., [])` 防御自洽）；②`_on_actor_db_fix_ready` 的 `fixed`/`needs_manual` 跨信号边界再加 isinstance 结构防御（结构异常按空值处理，不崩弹窗）。
+- **杂项**：①`CATEGORY_NAMES` 补 `file_broken`="文件损坏"——文件损坏错误的弹窗分类统计此前显示原始 cat「file_broken」而非中文；②清理 `auto_fix_actor_db` 死代码：`jp_rows` 收集循环（结果从未使用）与生涯无年份修复里的 `if years:` 永假分支（进入该分支即已确认无年份，`findall` 必为空）。
+- **验证**：`tests/test_actor_db_check_fix.py` 新增 `test_needs_manual_row_adjustment_mixed_deletions` 回归（8 行混合库：jp_empty×2 + jp_dup + tmdb_dup + tmdb_no_id，bug 版算出 5/6、修复后 4/5 并与复检实际行号一致）；端到端模拟运行（检查→自动修复→复检→二次修复幂等）确认 needs_manual 行号与修复后实际行位逐一对齐；定向 pytest 135 passed（check_fix 31 + 演员库相关 80 + 窗口几何 24）；ruff format/check、mypy 通过。
+
 ### 检查用户演员数据：数据处理与弹窗健壮性加固（用户 2026-12-20 需求：①增强检查用户演员数据数据处理逻辑、弹出窗口相关代码的健壮性/稳定性/可靠性，自动修复错误和漏洞；②弹窗最大化/最小化时「行78/行92: 简介 标签 字段含日文」等明细条目重排序观感不好，分析原因解决；总结写入 docs/changelog.md，完成后提交到 GitHub）
 
 - **明细重排序根因**（需求②）：弹窗重渲染时按窗口宽切换明细栏数（≥1600px 六栏、否则四栏，`_render_msg`），`_columns_html` 列优先填充（`per=ceil(N/cols)`，第 i 栏放第 `i*per`~`(i+1)*per` 条）——最大化/还原时 4↔6 栏切换把每条明细重新划分到不同栏位，行78/行92 等条目随之跳位；栏数不变则位置永不变化。经确认**保留 4/6 栏自适应现状**（最大化六栏布局优先，接受切换时重排），该逻辑未改动。
