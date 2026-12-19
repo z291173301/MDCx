@@ -8,6 +8,13 @@
 
 ## 2026-12-19
 
+### 短剧/日志合并展示默认不勾选 + 「日志合并展示」左移对齐「当停止刮削时」（用户 2026-12-19 两项需求）
+
+- **默认值改不勾选**：「短剧合并展示」「日志合并展示」出厂默认由勾选改为**不勾选**（models.py 两字段 default=True→False、default_config.json 两键 true→false）——默认行为恢复 12月16/17日合并之前的逐视频/逐文件展示（便于对单个视频的 NFO 文件编辑），勾选才按剧合并展示（=2026-12-17 合并展示行为）。是否勾选保存按钮写入配置文件（上一轮已接线 load_config 回填 + save_config 写回，本轮不动）；旧配置缺键由 Pydantic 默认值自动补 False（无需迁移函数）。
+- **日志合并展示左移对齐**：设置-高级-高级功能「界面显示」行的「日志合并展示」左移到与「当停止刮削时」**严格上下对齐**，且「当停止刮削时」位置保持不变——layout_master.py `_sync_advanced_page_align` 弹窗确认行段之后新增「界面显示行」段：以「当停止刮削时」的**实测终态 x** 为基准（两态现量现用，宽态=「显示字段来源信息」竖线、窄态=「显示字段内容信息」竖线，不写死哪条线），钉死前导项「短剧合并展示」宽度（pin = 目标x − 行x − spacing），「日志合并展示」精确落同一竖线；与弹窗确认行完全同款（col1 行内 QHBoxLayout 两项均分 + 放不下整行解除钉宽保持设计态原样），lay_agg 纳入统一 activate 列表。「短剧合并展示」「当停止刮削时」钉宽只改右侧留白，不裁字。
+- **测试**：新增 tests/test_advanced_agg_row_align.py 6 例（1100×800 至 1920×1170 六档窗宽：两枚复选框 x 严格相等、对齐重入幂等、「当停止刮削时」位置不变、三枚复选框钉宽不裁字）；tests/test_duanju_agg_config_ui.py 旧配置升级用例改为断言落默认**不勾选**并新增出厂模板 JSON false 断言 1 例；tests/core/test_tvshow_agg.py 默认值用例改为出厂 Config 断言 False（test_agg_display_switches_default_off）。
+- **验证**：全量 pytest 3987 passed；既有高级页对齐契约（row_align / tail_align / task_mode_align / scale_combo_width）11 例全过；ruff check/format 全过；mypy 零错误；总结写入 docs/Changelog.md。
+
 ### 运行时模式全局量兜底复位 + 合并 ui 临时文件并发撞名修复（用户 2026-12-19 需求：再查还有没有别的提交动了隔离行）
 
 - **历史核查结论**：用 `git log -S` 全仓 pickaxe 查「`_runtime_main_mode` 隔离写法」，共 9 个提交动过（`acb65b16` 分离模式隔离、`0e71a33e`/`92db54e3`/`0e4e7788` 随新测试带入、`03bb22ad`/`efdde9ea`/`1b3d8970`/`42cc5106`/`5b4e8287` 模式/设置/命名模块拆分时随代码搬家）——**全部是「新增」隔离行（`+`），没有任何提交删除或破坏它**，历史干净。
