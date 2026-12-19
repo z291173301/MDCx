@@ -8,6 +8,26 @@
 
 ## 2026-12-20
 
+### 演员库维护十按钮全量审查：跑批写锁补位 + 停止响应/统计修正 + 弹窗健壮性加固（用户 2026-12-20 需求：全面认真深入仔细严格审查软件工具-演员库维护十个按钮及其他功能的数据处理逻辑，需要时直接联网验证，增强弹出窗口相关代码的健壮性、稳定性、可靠性，自动修复错误和漏洞，总结写入 docs/changelog.md，完成后提交到 GitHub）
+
+- **跑批写锁补位（高危，`tools/actor_db_tool/xlsx_modes.py`）**：`run_actor_db_xlsx` 六种跑批模式（补全演员中文姓名/补全LibreDMM链接/补全别名/Minnano-AV补全/JavDB获取中文名/JavDB获取曾用名）的 load→并发网络请求→save 跨多个 await 点全程**不持 `_actor_db_write_lock`**——与刮削写库（update_actor_db_row/_flush_wb 持同一把锁）并发会交错丢更新，两路 save 交叠会写出「zip 能打开、唯独缺 [Content_Types].xml」的半写损坏文件（resources.py 全库审查 M5/B4 场景；verify/clean_male/sync_avdb 均已持锁，唯独本函数漏网）。修复：原实现体改名 `_run_actor_db_xlsx_impl`，外层薄包装全程持锁调用；锁内 await 的协作者（TMDB 查询/爬虫/翻译链路）逐一核查不写演员库、不再拿该锁，无死锁风险。
+- **联网验证**：TMDB person gender 官方语义（0=未指定/1=女/2=男/3=非二元）、person 端点与 `https://www.themoviedb.org/person/{id}` URL 格式、LibreDMM `/actresses` 搜索参数（`order=New`/`fuzzy`/`commit=Filter by name`）均与代码现有口径一致，无需改动。
+- **数据处理逻辑修复**：
+  - `tools/actor_db_tool/clean_male.py`（剔除男演员）：①gender 校验流水线的停止判定补守卫——停止后被取消任务的完成会继续补充新任务，空转重建直到迭代器耗尽（verify/xlsx_modes/javdb_fill 三处流水线均有守卫，此处漏齐）；②删除阶段被手动停止时 `removed_male` 仍按全量 `len(all_male_rows)` 赋值虚报删除数，改为按实际删除计数。
+  - `tools/actor_db_tool/tmdb_verify.py`（校验TMDB ID字段/更新TMDB ID字段）：①`VerifyTmdbIdResult.valid` 把网络失败行也算成「有效」、`kept` 字段永不赋值——改为 200 计 valid、网络失败/被取消计 kept，完成日志加「保守保留 N」；②更新NFO 对「无演员命中演员库」的文件直接 return 不计数，完成日志「检查 N」与 更新+无变化+失败 之和不闭合，现计入无变化；③更新NFO 此前全文件抓取 `<name>`（系列/合集名等非演员 name 也会进查库流程），改为只收集 `<actor>` 块内的 name。
+  - `tools/actor_db_tool/xlsx_modes.py`（补全别名/清洗别名）：①sync_aliases 新增别名排除日文原名自身——TMDB 来源的 original_name==jp 并进别名列属冗余污染（对齐 javdb_fill `_merge_and_write` 排除 jp 口径），已有别名不动、仅过滤新增部分；②cleanup_aliases 扫描正则只匹配半角括号，全角括号别名行永远得不到清洗（`_clean_alias_parens` 本身统一全角括号后再清洗），扩为半/全角都选中。
+  - `tools/actor_db_tool/check_fix.py`（检查用户库）：月/日越界出生日期（1995-13-01/1995-01-32）此前检查报 birth_format，但 auto_fix 不处理、也不在 needs_manual——弹窗列出错误却没有任何修复路径；现与年份越界 birth_range 同口径清空单元格，修复后复检闭环。
+  - `core/tmdb_actor.py`：`fetch_person_gender` 合法值集合补 3（非二元，TMDB 官方语义，联网核实）；调用方（剔除男演员/AVdb同步）只按 gender==2 判男优，3 与 0/1/失败一样保守保留，行为不变。
+- **弹窗健壮性（`controllers/main_window/actor_db.py`）**：①新增 `_close_actor_db_box()`——检查/修复结果弹窗是无 parent 顶层窗，仅由 `self._actor_db_check_box` 单引用持有，重复运行检查/修复时直接重新赋值会让仍显示的旧弹窗失去最后引用而被 PyQt 立即销毁 C++ 对象（可见窗口瞬间消失）；三处开新窗（检查无问题/发现问题/自动修复完成）前统一先显式关闭旧窗，C++ 对象已析构（用户手关）时静默跳过；②`_make_actor_db_msg_box` 图标映射未注册值此前 KeyError 崩构造，改 `.get` 降级 Warning 图标；③检查结果回传 payload 结构异常时写日志提示而非静默丢弹窗。
+- **门禁顺手修复**：`tests/test_actor_db_check_fix.py` 两处存量 mypy 误报（异构 cases 元组推断为 object）补类型标注；`tools/actor_db_tool/text.py` `_fullwidth_to_halfwidth` 注解对齐实现语义（空串/None 原样返回，docstring 既有声明）扩为 `str | None`。
+- **测试**：`tests/test_actor_db_tool.py` 新增 3 例——`test_run_actor_db_xlsx_cleanup_aliases_via_lock_wrapper`（持锁包装端到端跑通 cleanup_aliases 并正确落盘）、`test_sync_aliases_tmdb_excludes_jp_from_new_aliases`（TMDB 来源新别名排除原名）、`test_update_nfo_only_queries_actor_block_names`（只查 actor 块内 name，系列名不进查库流程）；`tests/test_actor_db_check_fix.py` 新增 `test_birth_month_day_out_of_range_cleared`（月/日越界 4 场景自动清空+复检闭环）。
+
+### 检查用户库弹窗：分类统计行改按固定顺序渲染（用户同窗口径调整）
+
+- **分类统计行排序改版**（`controllers/main_window/actor_db.py`）：错误/警告两区统计行从「按数量排序（错误降序、警告升序）」统一改为按 `CATEGORY_NAMES` 固定顺序渲染——与各项数量无关，顺序稳定可预期，未登记分类排最后；两区排序规则不再不对称。
+- **`CATEGORY_NAMES` 顺序调整**（`core/tool_page/actor_db/check_db.py`）：`tmdb_dup` 提到 `tmdb_no_id` 前，四类常见问题渲染顺序变为 出生日期格式 → TMDB ID重复 → TMDB ID空缺 → TMDB重复url；`tmdb_dup_url` 显示名 `TMDB重复URL`→`TMDB重复url`（url 小写）。
+- **测试**：`tests/core/test_actor_db_button_modules.py` 新增 `test_check_db_category_order`（钉住 birth_format < tmdb_dup < tmdb_no_id < tmdb_dup_url 键序与 dup_url 小写显示名）；定向 pytest 50 passed（test_actor_db_button_modules + test_actor_db_check_fix）。
+
 ### 检查用户演员数据：第三轮复审——needs_manual 行号偏移跨坐标系 bug 修复 + 弹窗回传数据防御（用户 2026-12-20 需求：全面严格审查用户演员数据处理逻辑、弹出窗口相关代码的健壮性/稳定性/可靠性并自动修复错误漏洞，总结写入 docs/changelog.md，完成后提交到 GitHub）
 
 - **行号偏移真 bug（`tools/actor_db_tool/check_fix.py` `auto_fix_actor_db`）**：needs_manual（TMDB 类需人工错误）的行号偏移换算混用两套坐标系——`delete_rows`（jp 空行）来自检查结果=**原始坐标系**，`dup_rows_to_delete`（jp 重复合并）在**删完 jp_empty 之后**的工作簿上收集=**删除后坐标系**，两者合并进 `all_deleted` 后统一供 `_adjust_row` 换算——jp_empty 与 jp_dup 同时存在时 TMDB 类错误的调整行号偏大 1~N 行，弹窗「需人工处理」指引的行号指向错误行。修复：调整修复顺序为 全角转半角 → jp 重复合并检测（原始坐标系收集待删行、不立即删行）→ jp 空行+重复行统一按原坐标逆序删除；两套行号同坐标系后 `_adjust_row` 恢复正确。行为等价性：jp 空行不参与合并（`_cell_str` 判空跳过），合并检测仍在半角化之后执行（与检查口径一致），修复结果与旧版一致、仅行号换算修正。
