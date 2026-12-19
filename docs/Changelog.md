@@ -8,6 +8,15 @@
 
 ## 2026-12-19
 
+### 短剧合并展示/日志合并展示切换后界面与日志页展示同步更改（用户 2026-12-19 需求：开关状态变化无需重启立即生效）
+
+- **界面结果树即时重排**：保存设置时「短剧合并展示」状态变化 → 结果树立即按新状态重组——切到未勾选：剧行展开为每集一行（每集数据进 json_array，可点击查看/编辑 NFO，与有码番号等类型的逐视频展示一致）；切回勾选：每集行合并回「剧序 剧名.mp4」一行（首集代表）。与短剧聚合无关的行（其他类型/无登记的行）保持原位置原样；状态未变化时重排是 no-op（普通保存不打扰当前展示）。
+- **实现（留存层 + 双向重排）**：signals.py 新增 `exec_record_list_entry` 信号（status/agg_key/每集普通形态名/剧行名/番号/show_data 六元组）；scraper.py 成功/失败列表段**聚合与普通两条分支每集都发 record 登记**（普通形态名进 json_array、归属剧进聚合登记表——聚合时每集也留存，这是展开重排的数据源；之前聚合分支非首集不进 json_array，展开无从谈起）；result_tree.py 新增 record_list_entry 槽（只留存不加节点）与 rerender_result_tree_for_agg 重排（按 _agg_groups 登记把剧行↔每集行双向重建，_tree_rows 维护行序、重排后 expandAll）；main_window.py 初始化留存层五属性；init.py 连接信号、init_QTreeWidget 重建树时调 reset_agg_tree_state（留存层清空 + _last_show_agg_state 置 None，首次重排总会执行）。
+- **日志页即时生效 + 聚合段复位**：刮削中的后续文件在展示消费点实时读配置，开关切换保存后本就按新状态展示；新增 scraper.reset_tvshow_log_agg_display_state（save_config 时调用）——「日志合并展示」状态变化才复位各剧 first_started/first_done，剧内下一个完成的集重新打剧级启动行与完整日志块（修复勾→不勾→再勾时剧级启动行/完整块缺失），ep_done 极简进度计数与界面 listed_* 标志不受影响；状态未变化（普通保存）不复位不干扰当前日志段。
+- **save_config.py 触发**：写回两个开关后调 rerender_result_tree_for_agg + reset_tvshow_log_agg_display_state。
+- **测试**：新增 tests/test_result_tree_agg_rerender.py 7 例（合并→展开、展开→合并、no-op 幂等、失败子树独立重排、save_config 触发链路、日志开关复位/未变化不复位/首次应用不复位、新一轮留存层重置）；tests/conftest.py 的 _DummySignals 桩补 exec_record_list_entry 信号与 record_list_entry 方法（scraper 失败列表段调用它，桩缺方法会让失败路径被外层 except 吞掉——test_license_quota/test_get_video_duration 共 3 例因此假失败）；tests/test_file_move_policy.py「移动文件行」断言从 row7 同步到 row6（并行提交 5b84695c「配置目录提示上移」删说明行后各行整体上移一位的遗漏同步）。
+- **验证**：全量 pytest 3993 passed（唯一失败 test_normal_mode_association 为 xdist 并发共享状态的既有基建偶发、单进程 7/7 全过）；ruff check/format 全过；mypy 零错误；总结写入 docs/Changelog.md。
+
 ### 配置目录提示与「高级功能」标题水平对齐 + 修复调试模式组被覆盖（用户 2026-12-19 两项需求）
 
 - **提示与标题水平对齐**：「将读取该目录的配置文件…重启程序生效」提示（`label_40`）y 8→**1**——离屏 `QStyle.subControlRect(SC_GroupBoxLabel)` 实测「高级功能」标题文字 rect `(19,1,54,15)`、中心 y=8，label y=1（16px 高内 13px 文字垂直居中，中心 y=9）与标题中心差 1px 视觉齐平；「高级功能」组框位置保持不变。
