@@ -97,6 +97,8 @@
 - **测试**：新增 `test_replace_word_normalizes_outline_punctuation`（逗号全角、全角字母数字标点转半角、＆＜＞保留、标题不受影响、重复归一幂等）；`test_field_value_fidelity.py` 两个旧断言按新定规同步（br 清理用例的全角！→半角!、保真用例的全角空格→半角）。
 - **验证**：全量 pytest 3965 例全过；mypy 642 文件零错误；ruff check/format 全过；用真实短剧简介实测：半角逗号全部变全角、括号等维持半角、幂等成立。
 
+- **回滚说明**：本轮 6 个提交（`04e6a988` 主修复 / `9e3ecff2` 季海报刷新 / `890d997c` 文档 / `b0944b1d` `a6b5ed09` `9dc8b32c` 三条测试稳定性修复）的逐条说明、耦合关系与现成回滚命令见 **`docs/ROLLBACK-2026-12-19.md`**——⚠️ 其中主修复与 `core/scraper.py` 的调用点实参有运行时耦合（回滚主修复必须一并去掉那个实参，否则生产路径 TypeError），已在该文档里实测标出。
+
 ### 国产短剧剧级三张图（poster/backdrop/season01-poster）改用网络图 + 短剧封面串剧根因修复（用户 2026-12-19 需求：剧级三张图必须用网络下载的图片，本地只认标准命名的剧级文件）
 
 - **串剧封面根因（真 bug）**：`crawlers/dmm_direct.py::upgrade_dmm_cover` 的 TTL 缓存键与 in-flight 合并键都取「归一化番号」，国产短剧这类**没有番号体系**的站点归一后是空串——不同作品（不同剧名）共用同一把键，先到的请求把自己的 `cover_url` 写进在途结果，后到的请求直接取到**另一部作品**的封面。实测并发刮削「母上攻略」与「妈妈陪儿子高考」时，母上攻略的 `external_id` 正确指向 `/series/fvg2fdwj`，`thumb` 却是妈妈陪儿子高考的封面（`/uploads/lib/series/157/cover.webp`）→ 剧级 `backdrop.jpg` 直接用了别的剧的图。修法：归一号为空时**跳过缓存与在途合并**，原样返回站点图。
