@@ -8,6 +8,14 @@
 
 ## 2026-12-19
 
+### F:\国产短剧 真实文件清单 + 当前 json 配置的模拟运行验证（用户 2026-12-19 需求：模拟运行测试新加的短剧展示/日志展示/界面显示功能，自动修复错误和漏洞）
+
+- **模拟运行测试**：新增 tests/test_duanju_display_simulation.py 5 例——movie_list 用 F:\国产短剧 的真实 24 个 mp4（母上攻略 5 个区间合集 + 妈妈陪儿子高考 19 集，目录不存在时整组跳过）；配置加载用户当前使用的 json（MARK_FILE 指向文件，只读解析 Config.model_validate、monkeypatch 替换内存配置对象，**绝不写回配置文件**）；爬虫/下载/移动全部 mock（_process_one_file 返回 OtherInfo.empty() 成功、get_file_info_v2 走真实番号归一——锁定短剧 number=剧名、episode/cd_part 真实派生）；界面（结果树）与日志页用真实 Qt 窗口+真实信号总线观察。覆盖：展开态（24 每集行+每文件完整日志）、合并态（2 剧行+剧级启动行/完整块/极简行）、切换重排（24 行↔2 行双向、save_config 触发链路）、合并态刮到一半切「日志合并展示」（切换后逐文件启动行恢复）、预扫聚合键（两部剧各一组、5+19 集、剧序/剧总数）。
+- **修复的真实缺陷 ①（合并重排丢行）**：纯展开态刮削后切「短剧合并展示」时，合并重排因剧行名（剧序/剧名形态）只在聚合分支登记而落空——普通分支（未聚合逐视频展示）record 留存时剧行名传空串，合并模式的 _rebuild_agg_rows 找不到剧行名→剧集行全部跳过且无剧行可插→界面树清空。修复：scraper.py 成功/失败列表的普通分支 record 登记时从预扫注册表 _TVSHOW_AGG 构造剧行名兜底（注册表缺失如指定番号重刮时留空＝该集不参与合并，保持既有语义）。
+- **修复的真实缺陷 ②（测试基建）**：conftest 的 _DummyComputedLease 只支持 async with——真实 get_file_info_v2 用**同步** with manager.acquire_computed()，桩缺 __enter__/__exit__ 让番号解析整段被外层异常吞成空结果（模拟运行树/日志全空的直接原因之一），补齐同步协议。
+- **模拟 harness 的保真要点**（沉淀给后续同类测试）：conftest 在 sys.modules 里预注册假 mdcx.signals 模块（signal/signal_qt 都是 _DummySignals、emit no-op），且 controllers 模块的 signal_qt 绑定在首次导入的假实例上（from-import 值拷贝、换 sys.modules 不影响）——模拟需「删假模块→重导入真实模块→创建窗口→把窗口展示槽重新 connect 到真实 signal_qt（init_signals 同款 13 条连接，teardown 断开）→scraper 模块 signal 同步指回真实总线」；show_log_text 走日志队列+定时器批量刷新（窗口 timer 已停），断言前须手动循环 win._flush_main_log_queue() 到队列空再读 textBrowser_log_main。
+- **验证**：模拟 5 例全过（约 44 秒/轮×4 轮 24 文件）；全量 pytest 3999 passed；ruff check/format 全过；mypy 零错误；总结写入 docs/Changelog.md。
+
 ### 配置目录行下移居中于「选择目录」按钮，下方组件同步下移（用户 2026-12-19 需求）
 
 - **拆出独立行容器**：「配置目录：」标签、路径输入框、「选择目录」按钮从 gridLayout_20 row0 拆出，移入新 40px 高行容器 `config_row_widget`（`groupBox_12` 直接子件，绝对定位 (30,30,665,40)，内含 `gridLayout_config_row`：col0 标签 / col1 行布局）。行高 40px 不再被主网格均匀压缩（此前 host 压缩态把 row0 压到 27px，输入框与按钮均从行顶溢出、顶对齐错位 5px）。
