@@ -8,6 +8,14 @@
 
 ## 2026-12-19
 
+### 运行时模式全局量兜底复位 + 合并 ui 临时文件并发撞名修复（用户 2026-12-19 需求：再查还有没有别的提交动了隔离行）
+
+- **历史核查结论**：用 `git log -S` 全仓 pickaxe 查「`_runtime_main_mode` 隔离写法」，共 9 个提交动过（`acb65b16` 分离模式隔离、`0e71a33e`/`92db54e3`/`0e4e7788` 随新测试带入、`03bb22ad`/`efdde9ea`/`1b3d8970`/`42cc5106`/`5b4e8287` 模式/设置/命名模块拆分时随代码搬家）——**全部是「新增」隔离行（`+`），没有任何提交删除或破坏它**，历史干净。
+- **泄漏源定位（AST 精确扫描 + 运行时探针）**：设了运行时模式且本函数内不复位的用例只有 2 个——`test_complete_mode.py`（有 autouse 兜底 ✓）与 `test_license_buttons.py::test_all_license_popups_share_one_template`（无兜底，会留下 6）。但观测到的残留值是 **5**，指向另一条来源：**生产代码** `core/scraper.py` 在整理模式扫到产物时把运行时模式切成读取模式（`set_runtime_main_mode(read.MODE)`），而 `scraper._run()` **只在开头复位、结尾不复位**（生产语义是「本次运行就按读取模式跑」，下次运行开头再复位）——测试里任何跑过该路径的用例都会把全局量留在 5，污染同 worker 后续用例（`is_separate_mode()` 等走运行时模式，读到别的模式而假失败）。
+- **修法一（治本）**：`tests/conftest.py` 新增 autouse 装置 `_reset_runtime_main_mode()`，每个用例前后复位运行时模式全局量——与既有的 DMM 升级缓存、授权额度复位同一套路，逐文件补隔离的零散做法由此收口成一处全局兜底。
+- **修法二（另一族偶发失败）**：`tests/ui_source.py::merged_ui_path()` 把合并后的 ui 写到**固定**临时路径 `%TEMP%\_mdcx_merged_ui.xml`，xdist 并行时多个 worker 同时写同一个文件，一个 worker 可能读到另一个写了一半的内容 → 解析出半截 ui → 用例误报（`test_log_page_blank_space` 偶发失败、单独跑必过）。文件名加进程号后互不干扰；该路径被 `test_actor_number_check` / `test_cookie_check_gap` / `test_fetch_actor_names` / `test_advanced_site_show_row_align` 等 6+ 个文件共用，一并受益。
+- **验证**：全量 pytest（`-n 8`）EXIT=0、**零 FAILED**；此前那 5 例失败全部消失；`tests/conftest.py` + `tests/ui_source.py` + `tests/test_log_page_blank_space.py` + `tests/test_ui_structure.py` 全过；ruff check/format 全过。
+
 ### 「界面显示」行新增短剧合并展示/日志合并展示开关（用户 2026-12-19 需求：复制弹窗确认行到隐藏窗口上方并改名，未勾选时恢复合并之前的逐视频/逐文件展示）
 
 - **设置页新行**：软件设置-高级-高级功能把「弹窗确认」行（标签 + 两个复选框）复制一份插到「弹窗确认」下方、「隐藏窗口」上方（advanced.ui gridLayout_20 原第 9-15 行整体下移一行），复制品改名——标签「弹窗确认：」→「界面显示：」、「当退出软件时」→「短剧合并展示」、「当停止刮削时」→「日志合并展示」（label_duanju_show_agg / horizontalLayout_duanju_agg / checkBox_duanju_show_agg / checkBox_duanju_log_agg，manifest.json 登记 4 个 objectName + build_ui all 重编译产物）。
