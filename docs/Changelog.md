@@ -8,6 +8,15 @@
 
 ## 2026-12-19
 
+### 命名规则（视频/短剧）与国产短剧刮削/重命名链路全面严格审查修复（用户 2026-12-19 需求：审查前天/昨天/今天大幅重构的命名规则功能/逻辑/调用关系，自动修复漏洞错误；同步审查关联的短剧刮削与重命名；真实文件模拟运行验证）
+
+- **审查范围**（逐文件通读 + F 盘 24 个真实 mp4 全链路探针）：core/naming 包全部（renderer/fields/sanitize/template/video/*、duanju/*、preview_check、field_rules、length、episode、mosaic_style、quality）、core/tvshow（output/episode_index/nfo_series）、core/file.py 命名段（_get_folder_path/_generate_file_name/get_file_info_v2 短剧归一分支/get_output_name）、core/nfo.py（nfo_title_template/build_nfo_title/build_nfo_sorttitle/title_cd_suffix/write_nfo）、UI 接线（duanju_naming.py/main_window._render_name_preview）。基线 93 例全过后逐项核对：模板渲染口径（转义/兜底链/截断/稳定预算）、短剧与视频口径隔离、回退流程与剧集主路径一致性、剧目录平铺、区间/单集命名、防屏蔽字符接入点、NFO 标题/排序标题幂等、剧级伴生常量单一定义源（nfo_series 从 output 导入）。
+- **修复 ①（回退普通流程文件名缺分隔）**：锁定国产短剧时 cd_part 是纯 ``S01E01`` 形态（web.py 分集封面机制按纯形态 fullmatch，不能带前导点）——回退普通流程（剧名身份缺失走 movie 语义命名）文件名 = 模板主干 + cd_part 直接拼接成「母上攻略S01E01」，与剧集主路径「母上攻略.S01E01.第N集」的点分隔不一致。修复：_generate_file_name 在短剧模板分支给无分隔前缀的 cd_part 补前导点（只作用于函数内局部拼接，不影响 info.cd_part 原值；普通电影分集 -cd1 自带横线不在此列；指定番号重刮的 -cd 分集同样不受影响）。
+- **修复 ②（NFO 标题分集后缀剥掉季号）**：title_cd_suffix 对所有形态统一 ``cd_part[1:]``——短剧 SxxEyy 形态剥掉首字符后得到「标题 01E01」的怪相（丢了季号）。修复：SxxEyy 形态完整保留（" S01E01"），普通电影分集（-cd1）沿用剥横线口径（" CD1"）；tvshow 分集形态判定用本地轻量实现（nfo.py 引 web.py 会拖入重依赖）。
+- **回归测试**：tests/core/test_duanju_naming_templates.py 新增 2 例——test_title_cd_suffix_keeps_tvshow_form（S01E01/S1E2 完整保留、-cd1 剥横线口径不变、空 cd_part 无后缀）、test_duanju_fallback_file_name_adds_dot_before_tvshow_cd_part（回退文件名「母上攻略.S01E01」带点分隔）。
+- **模拟运行验证扩展**：tests/test_duanju_display_simulation.py 的 fake_scrape 纳入真实命名链路（每文件真实计算 get_tvshow_output_name 剧集主路径 + _get_folder_path/_generate_file_name 回退普通流程，res.scraping_type 按 classify_scrape_task 口径写入锁定类型）；新增 test_simulation_duanju_naming_output——24 个真实文件验证：母上攻略 5 个区间名 S01E01-E06/07-11/12-16/17-21/22-25 互不冲突、妈妈陪儿子高考 19 个单集名 S01E01.第1集…S01E19.第19集、剧目录平铺（nfo 与视频同 stem 同目录）、剧级伴生齐备（tvshow.nfo/season.nfo/season01-poster/poster/backdrop）、回退普通流程与主路径点分隔一致（妈妈陪儿子高考.S01E01…）。
+- **验证**：模拟 6 例全过；命名/预览/tvshow 相关 91 例全过；全量 pytest 4002 passed；ruff check/format 全过；mypy 零错误；总结写入 docs/Changelog.md。
+
 ### F:\国产短剧 真实文件清单 + 当前 json 配置的模拟运行验证（用户 2026-12-19 需求：模拟运行测试新加的短剧展示/日志展示/界面显示功能，自动修复错误和漏洞）
 
 - **模拟运行测试**：新增 tests/test_duanju_display_simulation.py 5 例——movie_list 用 F:\国产短剧 的真实 24 个 mp4（母上攻略 5 个区间合集 + 妈妈陪儿子高考 19 集，目录不存在时整组跳过）；配置加载用户当前使用的 json（MARK_FILE 指向文件，只读解析 Config.model_validate、monkeypatch 替换内存配置对象，**绝不写回配置文件**）；爬虫/下载/移动全部 mock（_process_one_file 返回 OtherInfo.empty() 成功、get_file_info_v2 走真实番号归一——锁定短剧 number=剧名、episode/cd_part 真实派生）；界面（结果树）与日志页用真实 Qt 窗口+真实信号总线观察。覆盖：展开态（24 每集行+每文件完整日志）、合并态（2 剧行+剧级启动行/完整块/极简行）、切换重排（24 行↔2 行双向、save_config 触发链路）、合并态刮到一半切「日志合并展示」（切换后逐文件启动行恢复）、预扫聚合键（两部剧各一组、5+19 集、剧序/剧总数）。
