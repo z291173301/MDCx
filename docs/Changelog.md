@@ -8,6 +8,13 @@
 
 ## 2026-12-19
 
+### 配置目录提示与「高级功能」标题水平对齐 + 修复调试模式组被覆盖（用户 2026-12-19 两项需求）
+
+- **提示与标题水平对齐**：「将读取该目录的配置文件…重启程序生效」提示（`label_40`）y 8→**1**——离屏 `QStyle.subControlRect(SC_GroupBoxLabel)` 实测「高级功能」标题文字 rect `(19,1,54,15)`、中心 y=8，label y=1（16px 高内 13px 文字垂直居中，中心 y=9）与标题中心差 1px 视觉齐平；「高级功能」组框位置保持不变。
+- **修复调试模式被高级功能覆盖**（上一轮遗留）：根因不在声明几何，而在 `layout_master.py` `_sync_advanced_page_align` 的 bump 常量仍按**旧 17 行布局**推导——`HOST_MIN_H=550`（新 16 行布局自然高 580，host 被压 36px）+ `GB12_MIN_H=591`，运行时把 `groupBox_12` 强制撑到 591 高（y=20 → 底 611），盖住上一轮声明改到 y=590 的「调试模式」组 21px。
+- **修法**：常量按新布局离屏重推——`HOST_MIN_H=550→586`（自然高 580 + gap，临界 585 会压行 1px，实测 586 时行底 gap=6px≈目标 5px）、`GB12_MIN_H=591→627`（= host_top 30 + 586 + bottom_margin 11）；声明几何同步为**同一终态**（声明=运行时 bump 后值，落差归零）：`gridLayoutWidget_20` 高 501→586、`groupBox_12` 高 551→627（实际底 647）、「调试模式」y 590→**656**（647+9，与改动前实际观感 9px 间隙一致）、「保存日志」690→756、「检查更新」790→856（组间 19px 不变）、滚动内容高 970→1036（底部留白 99 不变）。
+- **验证**：build_ui all 重编译产物同步；离屏终态实测 gb12 底 647 / 调试模式 y 656 无重叠、row15 gap=6、label_40 与标题中心差 1px；test_ui_structure + test_advanced_*（agg_row_align / infinite_align / page_tail_align / row_align / scale_combo_width / site_show_row_align / task_mode_align）+ test_bill_import_button_align + test_device_id_button + test_ui_geometry 共 **54 例全过**（唯一失败 `generated-source-sync` 为改 .ui 未提交前 git status 必红的既定契约项、提交后转绿）。
+
 ### 配置目录提示上移到「高级功能」标题右侧，省出一行空间（用户 2026-12-19 需求）
 
 - **布局调整**：软件设置-高级-高级功能里「将读取该目录的配置文件、映射表、水印图片、演员头像等数据，修改后重启程序生效」提示（`label_40`）由「配置目录」行下方独占一行（gridLayout_20 row=1 col=1）**上移到「高级功能」组框标题右侧**——从 gridLayout_20 摘出，改为 `groupBox_12` 直接子控件绝对定位 `setGeometry(90, 8, 600, 16)`（标题四字约止于 x≈70，x=90 起留出间距；38 字 × 13px ≈ 494px < 600px 宽一行放得下，wordWrap 兜底），样式/可选中/文案属性原样保留。
