@@ -8,6 +8,14 @@
 
 ## 2026-12-19
 
+### NFO 标题/排序标题剥掉全部历史分集后缀形态，两者严格一致（用户 2026-12-19 需求：排序标题分集后缀同点分隔，不出现标题空格分隔而排序标题点分隔或相反，视频标题名与排序标题名应该完全一致）
+
+- **历史形态兼容剥除**：build_nfo_title 的分集后缀剥除从「只剥当前形态（.S01E01）」扩展为 `_strip_cd_suffix_variants`——tvshow 分集用正则循环剥掉全部历史形态（`.S01E01` 当前实现、` S01E01` 空格完整、` 01E01`/`.01E01` 旧实现剥季号、多轮保存叠加的「母上攻略 S01E01.01E01」混合形态，正则 `[.\s]+S?\d{0,2}E\d{1,4}$` 大小写无关），剥完统一加当前点形态后缀；普通电影分集（-cd1）剥 " CD1" 口径不变。修复旧形态残留与新后缀叠加成「母上攻略 S01E01.S01E01」的问题。
+- **编辑NFO override 同款兼容**：write_nfo 的所见即所得分支同样先剥历史形态再统一加当前后缀——编辑NFO 输入旧形态标题保存后 <title>/<sorttitle> 归一为「母上攻略.S01E01」，不会一个空格一个点。
+- **一致保证**：<title> 与 <sorttitle> 共用 build_nfo_title 同一函数与同一后缀（title_cd_suffix），历史形态统一剥除后两者严格一致——真实文件实测 5 种历史/当前形态（空格完整/剥季号/混合叠加/点形态/无后缀）全部归一为「妈妈陪儿子高考.S01E01」，title == sorttitle。
+- **回归测试**：test_nfo_title_strips_legacy_cd_suffix_variants——6 种历史/叠加/当前形态逐一断言归一点形态且 sorttitle == title。
+- **验证**：命名相关 14 例全过；全量 pytest 4003 passed；ruff/mypy 全过；总结写入 docs/Changelog.md。
+
 ### 短剧模板预览样例归一号改点分隔、与实际输出一致（用户 2026-12-19 需求：预览结果应命名为母上攻略.S01E01 而不是母上攻略S01E01）
 
 - **预览样例数据改点分隔**：短剧命名规则-模板预览的样例归一号「母上攻略S01E01」→「**母上攻略.S01E01**」——与回退普通流程文件名（上轮审查修复后的点分隔形态）和 NFO 标题分集后缀（.S01E01）完全一致。落点四处同步：main_window._build_name_preview_sample 短剧样例值（file_info.number/result.number/result.title）、preview_check.SAMPLE_FIELDS_LINE_DUANJU（「示例：number=…」行）、naming.ui 短剧预览结果标签初始占位（build_ui all 重编译产物同步）、测试断言（test_naming_preview_check.py 8 处 + test_duanju_naming_config_ui.py 3 处批量替换）。
