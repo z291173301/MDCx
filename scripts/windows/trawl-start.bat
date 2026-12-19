@@ -1,4 +1,4 @@
-﻿@echo off
+@echo off
 setlocal enabledelayedexpansion
 chcp 65001 >nul
 title TRAWL - Cloudflare Bypass
@@ -10,6 +10,127 @@ echo ========================================
 echo.
 
 cd /d "%~dp0"
+
+rem Mode switch: --check-cache only verifies that the bundled Camoufox offline
+rem cache resolves to a usable browser build and then exits. It starts no
+rem service, so the packaging workflow can run it against the finished
+rem package as an end-to-end gate (exit code 0 = pass).
+set "SELF_TEST=0"
+if /i "%~1"=="--check-cache" set "SELF_TEST=1"
+
+rem ------------------------------------------------------------------
+rem Bundled Camoufox offline cache (camoufox 0.5+ multi-version layout):
+rem   .cache\camoufox\browsers\<repo>\<version>\camoufox.exe
+rem   .cache\camoufox\config.json  {"active_version":"browsers/<repo>/<version>"}
+rem   .cache\camoufox\geoip\mmdb\*.mmdb  GeoIP database
+rem   .cache\camoufox\fpgen\              fingerprint model
+rem
+rem IMPORTANT: in cmd, a * inside if exist / for /d matches within one path
+rem component and never crosses a separator, so "browsers\*\*\camoufox.exe"
+rem can never match ( ** is just * ). The browser build was in the package all
+rem along, yet the preflight called the cache incomplete and refused to
+rem start. Enumerate the two directory levels explicitly instead.
+rem ------------------------------------------------------------------
+set "CAMOUFOX_CACHE_ROOT=%~dp0.cache\camoufox"
+set "CAMOUFOX_BUILD_DIR="
+set "CAMOUFOX_BROWSER_EXE="
+for /d %%D in ("%CAMOUFOX_CACHE_ROOT%\browsers\*") do (
+    for /d %%E in ("%%~fD\*") do (
+        if exist "%%~fE\camoufox.exe" (
+            set "CAMOUFOX_BUILD_DIR=%%~fE"
+            set "CAMOUFOX_BROWSER_EXE=%%~fE\camoufox.exe"
+        )
+    )
+)
+rem Legacy flat layout (camoufox < 0.5): the browser files sit in the cache root.
+if not defined CAMOUFOX_BUILD_DIR if exist "%CAMOUFOX_CACHE_ROOT%\camoufox.exe" (
+    set "CAMOUFOX_BUILD_DIR=%CAMOUFOX_CACHE_ROOT%"
+    set "CAMOUFOX_BROWSER_EXE=%CAMOUFOX_CACHE_ROOT%\camoufox.exe"
+)
+
+rem Seed dir: trawl copies it into camoufox's real INSTALL_DIR on startup
+rem (pool.ts prepareBundledCache), so the first launch stays offline instead
+rem of downloading a 663MB browser inside the launch window.
+if exist "%CAMOUFOX_CACHE_ROOT%" (
+    set "TRAWL_CAMOUFOX_CACHE_SEED_DIR=%CAMOUFOX_CACHE_ROOT%"
+    echo [INFO] 检测到内置 Camoufox 离线缓存，启动时将播种到用户缓存目录
+)
+
+rem Keep the bundled GeoIP DB from being re-downloaded online once its build
+rem date goes stale (the re-download runs inside the 90s launch window and
+rem stalls startup).
+set CAMOUFOX_GEOIP_AUTO_UPDATE=0
+
+rem Do NOT set CAMOUFOX_INSTALL_DIR here.
+rem trawl uses it to decide which OS fingerprints the bundled fonts support:
+rem the Win32 profile survives only when fonts\W (or fonts\windows) exists
+rem under it (packages/browser/src/fingerprint.ts). The camoufox npm
+rem multi-version layout keeps every OS font flat in
+rem browsers\<repo>\<version>\fonts\ - there is no fonts\W subdirectory - so
+rem pointing this variable at the bundle makes trawl believe no Windows fonts
+rem exist and narrows the fingerprint pool down to the Linux profile only,
+rem defeating the "every browser spoofs a different OS" design (pool.ts
+rem derives the camoufox `os` from the fingerprint it drew). Upstream
+rem unmanaged camoufox installs leave this variable unset for the same
+rem reason, and the npm library resolves its own install dir
+rem (LOCALAPPDATA\camoufox\camoufox\Cache) no matter what we put here.
+rem The bundled cache only needs to be handed over as the seed dir above.
+
+rem Self-test mode: the bundled cache must be complete and usable.
+rem cmd quirk worth knowing: an "exit /b N" that is not the last statement of
+rem its enclosing block loses its exit code - cmd defers the exit until that
+rem block ends and resets the errorlevel on the way. Every failure path below
+rem therefore keeps "exit /b" as the final statement of its own block.
+set "SELF_TEST_ERR="
+if "%SELF_TEST%"=="1" (
+    if not defined CAMOUFOX_BROWSER_EXE set "SELF_TEST_ERR=no browser build under browsers"
+    if not exist "%CAMOUFOX_CACHE_ROOT%\geoip\mmdb\*.mmdb" set "SELF_TEST_ERR=missing GeoIP database geoip\mmdb\*.mmdb"
+    if not exist "%CAMOUFOX_CACHE_ROOT%\fpgen\values.dat" set "SELF_TEST_ERR=missing fingerprint model fpgen\values.dat"
+)
+if "%SELF_TEST%"=="1" if defined SELF_TEST_ERR (
+    echo [CHECK] FAIL: %SELF_TEST_ERR%
+    exit /b 1
+)
+if "%SELF_TEST%"=="1" (
+    echo [CHECK] PASS: %CAMOUFOX_BROWSER_EXE%
+    exit /b 0
+)
+
+rem Preflight: a missing browser build means the zip was not extracted in
+rem full. Fail fast with a clear message instead of letting pool init time
+rem out after 90s of online downloading.
+if defined TRAWL_CAMOUFOX_CACHE_SEED_DIR if not defined CAMOUFOX_BROWSER_EXE (
+    echo [ERROR] 内置 Camoufox 缓存不完整: %TRAWL_CAMOUFOX_CACHE_SEED_DIR%
+    echo [ERROR] 缺少浏览器构建（browsers\^<repo^>\^<version^>\camoufox.exe）
+    echo [ERROR] 请重新完整解压便携包；或删除 .cache\camoufox 目录后由 trawl 在线下载
+    pause
+    exit /b 1
+)
+
+rem ------------------------------------------------------------------
+rem Pre-seed the bundled cache into camoufox's real install dir
+rem (LOCALAPPDATA\camoufox\camoufox\Cache) before trawl starts.
+rem trawl seeds it too (pool.ts prepareBundledCache), but that copy runs
+rem inside trawl's browser-launch deadline (pool.ts LAUNCH_TIMEOUT_MS =
+rem 90s): while 2.8GB are being written the disk is saturated, Firefox
+rem sometimes cannot get the IO it needs and dies with exit code 5, and
+rem the copy alone can eat most of the 90s budget. Seeding here first
+rem turns trawl's own seeding into a no-op. Skipped when the target
+rem already holds a browser build, so later starts cost nothing.
+rem ------------------------------------------------------------------
+set "CAMOUFOX_CACHE_TARGET=%LOCALAPPDATA%\camoufox\camoufox\Cache"
+if exist "%CAMOUFOX_CACHE_ROOT%\browsers" if not exist "%CAMOUFOX_CACHE_TARGET%\browsers" (
+    echo [INFO] 首次启动：正在把内置 Camoufox 缓存播种到用户缓存目录（约 2.8GB，请稍候）...
+    if not exist "%CAMOUFOX_CACHE_TARGET%" mkdir "%CAMOUFOX_CACHE_TARGET%" >nul 2>&1
+    robocopy "%CAMOUFOX_CACHE_ROOT%" "%CAMOUFOX_CACHE_TARGET%" /E /NFL /NDL /NJH /NJS /NP /R:1 /W:1 >nul
+    rem robocopy exit codes below 8 are success (including "files copied");
+    rem 8 and above mean a real failure
+    if errorlevel 8 (
+        echo [WARN] 缓存预播种失败（robocopy 退出码 !errorlevel!），改由 trawl 自行播种
+    ) else (
+        echo [INFO] 内置 Camoufox 缓存播种完成
+    )
+)
 
 rem locate bun: support both bun\bun.exe and bun\bun-windows-x64\bun.exe layouts
 set "BUN_EXE="
@@ -38,6 +159,8 @@ if exist "apps\api\src\index.ts" (
     echo [INFO] 使用 src\ 目录源码
 ) else (
     echo [INFO] 未发现源码，正在克隆上游仓库到 src\ ...
+    rem 先确认 git 存在：缺失时给出准确指引，而不是笼统的「克隆失败请检查网络」
+    where git >nul 2>&1 || goto :NoGit
     git clone --depth 1 https://github.com/germondai/trawl.git src
     if errorlevel 1 (
         echo [ERROR] 克隆失败，请检查网络连接
@@ -88,40 +211,6 @@ set MITM_PROXY_ENABLED=false
 set PORT=8191
 rem browser pool default 2 (stability/memory tradeoff; override via BROWSER_POOL_SIZE in .env)
 set BROWSER_POOL_SIZE=2
-rem bundled Camoufox offline cache (baked by package-trawl.yml via `camoufox fetch`):
-rem browsers\<repo>\<version>\ pinned build + geoip\mmdb\ GeoIP DB + fpgen\ fingerprint model.
-rem TRAWL_CAMOUFOX_CACHE_SEED_DIR makes trawl seed camoufox's real INSTALL_DIR
-rem (%LOCALAPPDATA%\camoufox\camoufox\Cache) from it on startup (pool.ts prepareBundledCache),
-rem so the first launch is fully offline - no online 663MB browser download that used to
-rem blow the 90s startup deadline.
-if exist ".cache\camoufox\browsers" (
-    set "TRAWL_CAMOUFOX_CACHE_SEED_DIR=%~dp0.cache\camoufox"
-    echo [INFO] 检测到内置 Camoufox 离线缓存，启动时将播种到用户缓存目录
-)
-rem keep the bundled GeoIP DB from being re-downloaded online once its build date
-rem goes stale (the re-download runs inside the 90s launch window and stalls startup)
-set CAMOUFOX_GEOIP_AUTO_UPDATE=0
-
-rem CAMOUFOX_INSTALL_DIR: trawl's fingerprint font detection scans fonts\ under this
-rem dir to decide which OS fingerprints are usable. In the multiversion layout fonts
-rem live inside the browser build dir, so point there; legacy flat layout (camoufox
-rem < 0.5, fonts at cache root) keeps pointing at the root.
-set "CAMOUFOX_INSTALL_DIR=%~dp0.cache\camoufox"
-for /d %%D in ("%CAMOUFOX_INSTALL_DIR%\browsers\*\*") do (
-    if exist "%%D\camoufox.exe" set "CAMOUFOX_INSTALL_DIR=%%~fD"
-)
-
-rem bundled cache preflight: a missing browser build means a bad extract - fail fast
-rem with a clear message instead of a 90s online-download timeout inside pool init.
-rem (exist with wildcards: browsers\<repo>\<version>\camoufox.exe; legacy flat layout
-rem packages carry version.json at the cache root and stay accepted.)
-if defined TRAWL_CAMOUFOX_CACHE_SEED_DIR if not exist "%TRAWL_CAMOUFOX_CACHE_SEED_DIR%\browsers\*\*\camoufox.exe" if not exist "%TRAWL_CAMOUFOX_CACHE_SEED_DIR%\version.json" (
-    echo [ERROR] 内置 Camoufox 缓存不完整: %TRAWL_CAMOUFOX_CACHE_SEED_DIR%
-    echo [ERROR] 缺少浏览器构建（browsers\^<repo^>\^<version^>\camoufox.exe）
-    echo [ERROR] 请重新完整解压便携包；或删除 .cache\camoufox 目录后由 trawl 在线下载
-    pause
-    exit /b 1
-)
 
 rem bundled Redis: auto-start for TRAWL session cache (Tier 2 fast-path)
 rem locate redis-server.exe: support both redis\redis-server.exe and redis\Redis-*\redis-server.exe layouts
@@ -145,15 +234,30 @@ if defined REDIS_EXE (
         rem 系统缺少 Windows Script Host 时回退为最小化窗口启动
         start "TRAWL-Redis" /min "%~dp0%REDIS_EXE%" --port 6380 --save "" --appendonly no
     )
-    if not errorlevel 1 (
-        set REDIS_URL=redis://127.0.0.1:6380
-        echo [INFO] Redis 已启动，TRAWL 会话缓存已启用
-    )
     del "%TEMP%\trawl-redis-hidden.vbs" >nul 2>&1
+    set "REDIS_LAUNCHED=1"
 ) else (
     echo [INFO] 未发现内置 Redis，TRAWL 将以无缓存模式运行
 )
-if defined REDIS_URL set REDIS_URL=redis://127.0.0.1:6380
+rem cscript/start 本身成功不等于 redis-server 真起来了（端口被残留实例占用、exe 损坏时
+rem 它会静默退出），旧的「看 cscript 退出码」判断会造成假成功。改为以端口 6380 实际进入
+rem LISTENING 为准，最多等约 20 秒，超时则明确降级为无缓存模式。
+if not "%REDIS_LAUNCHED%"=="1" goto :RedisDone
+set /a REDIS_WAIT=0
+:WaitRedis
+netstat -ano | findstr /R /C:":6380 .*LISTENING" >nul 2>&1 && goto :RedisReady
+set /a REDIS_WAIT+=1
+if %REDIS_WAIT% lss 20 (
+    rem 用 ping 做延时：timeout 在输入重定向/非交互场景下会直接报错
+    ping -n 2 127.0.0.1 >nul
+    goto :WaitRedis
+)
+echo [WARN] Redis 启动后未就绪（端口 6380 未监听，可能被残留实例占用），TRAWL 将以无缓存模式运行
+goto :RedisDone
+:RedisReady
+set REDIS_URL=redis://127.0.0.1:6380
+echo [INFO] Redis 已就绪（端口 6380），TRAWL 会话缓存已启用
+:RedisDone
 
 echo.
 echo [INFO] 服务启动中...
@@ -171,3 +275,11 @@ if errorlevel 1 (
     echo [ERROR] 服务启动失败
     pause
 )
+exit /b %errorlevel%
+
+rem ---------- 未安装 git 且本地无源码时的明确报错 ----------
+:NoGit
+echo [ERROR] 本机未安装 git，且便携包内没有自带源码，无法在线获取 TRAWL 源码。
+echo [ERROR] 请先安装 git（https://git-scm.com）后重试，或重新完整解压自带源码的便携包。
+pause
+exit /b 1

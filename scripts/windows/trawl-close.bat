@@ -6,6 +6,8 @@ rem captured when its cmd process starts; parsing UTF-8 bytes as GBK (936)
 rem corrupts CJK lines into bogus commands. This ASCII-only stub is immune to
 rem that and guarantees clean parsing on any system default code page.
 if /i "%~1"=="u8" goto :u8ready
+rem 记住进入前的原代码页（如 936），整个流程结束后恢复，避免把用户的控制台留在 65001
+for /f "tokens=2 delims=:" %%C in ('chcp') do set "ORIG_CP=%%C"
 chcp 65001 >nul
 cmd /d /c "%~f0" u8 %*
 exit /b %errorlevel%
@@ -84,15 +86,23 @@ if "%STILL_BLOCKED%"=="0" goto :FinishClose
 net session >nul 2>&1
 if %errorlevel%==0 goto :FinishClose
 echo [INFO] 部分端口仍被占用，正在请求管理员权限后重试...
-if "%~1"=="" (
-    powershell -NoProfile -ExecutionPolicy Bypass -Command "Start-Process -FilePath '%~f0' -Verb RunAs"
-) else (
-    powershell -NoProfile -ExecutionPolicy Bypass -Command "Start-Process -FilePath '%~f0' -ArgumentList '%*' -Verb RunAs"
-)
+rem 组装提权重启命令：带参时透传参数（u8 hidden 会走快速通道）；hidden（vbs 隐藏调用）
+rem 时提权重启的窗口同样保持隐藏，避免关闭流程中途弹出黑色控制台。
+set "RELAUNCH_PS=Start-Process -FilePath '%~f0'"
+if not "%~1"=="" set "RELAUNCH_PS=%RELAUNCH_PS% -ArgumentList '%*'"
+if /i "%~1"=="hidden" set "RELAUNCH_PS=%RELAUNCH_PS% -WindowStyle Hidden"
+rem try/catch 把 UAC 取消/提权失败转成非零退出码；2>nul 吞掉可能漏出的错误流
+powershell -NoProfile -ExecutionPolicy Bypass -Command "try { %RELAUNCH_PS% -Verb RunAs } catch { exit 1 }" 2>nul
 if errorlevel 1 (
-    echo [WARN] 提权失败或 UAC 已取消。请右键本脚本选择“以管理员身份运行”。
-    if /i not "%~1"=="hidden" pause
+    if /i "%~1"=="hidden" (
+        rem 隐藏模式下用户看不到任何输出：UAC 取消/提权失败时弹窗告知，避免「以为关了其实没关」
+        powershell -NoProfile -Command "Add-Type -AssemblyName System.Windows.Forms; [void][System.Windows.Forms.MessageBox]::Show('部分 TRAWL 端口（8191/8192/6380）未被释放，且管理员授权（UAC）被取消或提权失败。请右键 trawl-close.bat 选择「以管理员身份运行」后重试。', 'TRAWL 关闭未完成', 0, 48)" >nul 2>&1
+    ) else (
+        echo [WARN] 提权失败或 UAC 已取消。请右键本脚本选择“以管理员身份运行”。
+        pause
+    )
 )
+if defined ORIG_CP chcp %ORIG_CP% >nul
 endlocal
 exit /b 0
 :FinishClose
@@ -101,6 +111,7 @@ if /i "%~1"=="hidden" (
     endlocal
     exit /b 0
 )
+if defined ORIG_CP chcp %ORIG_CP% >nul
 pause
 endlocal
 exit /b 0
