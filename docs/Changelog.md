@@ -8,6 +8,22 @@
 
 ## 2026-12-19
 
+### TRAWL Windows 脚本四件套稳定性增强（用户 2026-12-19 需求：审查 scripts/windows 下 trawl-start/close 的 vbs+bat 能否正常启动，并增强稳定性、健壮性、可靠性）
+
+- **审查结论**：四个脚本均可正常启动/运行（close.bat 的 ASCII 自重启 stub + start.bat 的 chcp 前置都保证 UTF-8 中文按 65001 正确解析；vbs 的 runas 提权 + 双引号包装链路正确），但存在以下健壮性缺陷，本次全部修复。
+- **trawl-start.bat**：
+  - **去掉 UTF-8 BOM（真实启动缺陷）**：cmd 在系统默认代码页（中文系统 936）下解码首行时 BOM 三字节变成乱码前缀，`@echo off` 失效——首行报「不是内部或外部命令」且整个脚本命令回显污染输出。去 BOM 后首行纯 ASCII 无歧义，实测 --check-cache 输出干净。
+  - **Redis 假启动修复**：原先只看 cscript 退出码就宣称「Redis 已启动」（cscript 成功 ≠ redis-server 真起来：端口被残留实例占用、exe 损坏时它会静默退出），改为启动后轮询端口 6380 实际进入 LISTENING（最多约 20 秒，ping 延时——timeout 在输入重定向场景会直接报错），就绪才设置 REDIS_URL，超时明确降级为无缓存模式并告警。
+  - **git 缺失时准确报错**：本地无源码需要克隆时先 `where git` 预检，缺失走 :NoGit 给出「未安装 git + 安装指引」，不再误报「克隆失败请检查网络连接」；主流程尾部补 `exit /b %errorlevel%` 防止落入错误标签段。
+- **trawl-close.bat**：
+  - **提权重启窗口泄漏修复**：vbs hidden（隐藏调用）模式下，提权重启的 Start-Process 未指定窗口样式，会突然弹出黑色控制台；现按参数拼装 relaunch 命令，hidden 时加 `-WindowStyle Hidden`，全程无窗。
+  - **UAC 取消可感知**：提权 powershell 改 try/catch 把 UAC 取消/提权失败转成非零退出码（2>nul 吞错误流）；hidden 模式下弹中文 MessageBox 告知「端口未释放且授权被取消」（原先隐藏模式下用户完全无感知，以为关了其实没关），可见模式保留 echo+pause。
+  - **控制台代码页还原**：进入时记录原代码页（ORIG_CP），流程结束与提权失败两条退出路径 `chcp %ORIG_CP%` 还原，不再把用户控制台留在 65001。
+- **trawl-start.vbs / trawl-close.vbs**：
+  - **UAC 取消不再弹英文报错**：ShellExecute 的 runas 被用户点「否」时抛错，原先由 wscript 弹英文「权限被拒绝」对话框；现 On Error 捕获并弹中文提示（常见原因 + 重试指引），退出码 1；组件创建失败（COM 损坏等极端场景）同样有明确中文提示。
+  - **编码修正**：两文件含中文，保存为 UTF-16 LE（带 BOM）——wscript 只认 ANSI/UTF-16，UTF-8 无 BOM 会被按 ANSI 误读致乱码或语法错误；文件头注释注明编码要求防维护者误存。
+- **验证**（dry-run 替换全部杀进程/提权命令后实测，未触碰真实进程）：start.bat --check-cache 真跑通过（无回显污染、FAIL 路径 exit 1 干净）；close.bat hidden 全流程 EXIT=0、提权失败分支 WARN+pause+代码页还原正常；两个 vbs 经 cscript 编译 + 正常路径 + bat 缺失分支实测通过；四文件字节头复核（bat 无 BOM、vbs FF FE）。
+
 ### 超分删目录用例不再依赖「os.unlink 恰好是删除入口」（用户 2026-12-19 需求：修掉全量 pytest 里那几例失败）
 
 - **用例脆弱性**：`tests/test_super_resolution.py` 的两个 `_rmtree_force` 用例靠 monkeypatch `os.unlink` 模拟「文件被占用删不掉」，断言 `_rmtree_force` 必须抛错并点名被占的文件。夹具原本建在 pytest 的 `tmp_path` 上——一旦所在目录被「删除转发层」接管（agent 沙箱把 `shutil.rmtree` 换成「整棵树先丢回收站」、**不逐文件调 `os.unlink`**），monkeypatch 根本不触发，用例误判成「删得掉」而假失败（`DID NOT RAISE OSError`）。
