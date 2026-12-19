@@ -8,6 +8,12 @@
 
 ## 2026-12-19
 
+### NFO 标题分集后缀改点分隔、与回退普通流程文件名一致（用户 2026-12-19 需求：应命名为母上攻略.S01E01 而不是母上攻略 S01E01）
+
+- **title_cd_suffix 短剧分集后缀改点分隔**：回退普通流程（剧名身份缺失走 movie 语义 NFO）的 NFO <title>/<sorttitle> 末尾分集信息，短剧 ``SxxEyy`` 形态由空格分隔改为**点分隔**并完整保留——「母上攻略.S01E01」（nfo.py），与回退普通流程文件名的点分隔严格一致（上轮审查修复后的文件名形态）；普通电影分集（-cd1）沿用空格 + 剥横线口径（" CD1"）不变。真实文件实测：妈妈陪儿子高考.S01E01.mp4 的 NFO <title>/<sorttitle> 均为「妈妈陪儿子高考.S01E01」。
+- **测试**：test_title_cd_suffix_keeps_tvshow_form 断言同步（S01E01/S1E2 → .S01E01/.S1E2、-cd1 → " CD1" 不变、空 cd_part 无后缀）。
+- **验证**：命名相关 91 例全过；全量 pytest 4002 passed；ruff/mypy 全过；总结写入 docs/Changelog.md。
+
 ### 命名规则（视频/短剧）与国产短剧刮削/重命名链路全面严格审查修复（用户 2026-12-19 需求：审查前天/昨天/今天大幅重构的命名规则功能/逻辑/调用关系，自动修复漏洞错误；同步审查关联的短剧刮削与重命名；真实文件模拟运行验证）
 
 - **审查范围**（逐文件通读 + F 盘 24 个真实 mp4 全链路探针）：core/naming 包全部（renderer/fields/sanitize/template/video/*、duanju/*、preview_check、field_rules、length、episode、mosaic_style、quality）、core/tvshow（output/episode_index/nfo_series）、core/file.py 命名段（_get_folder_path/_generate_file_name/get_file_info_v2 短剧归一分支/get_output_name）、core/nfo.py（nfo_title_template/build_nfo_title/build_nfo_sorttitle/title_cd_suffix/write_nfo）、UI 接线（duanju_naming.py/main_window._render_name_preview）。基线 93 例全过后逐项核对：模板渲染口径（转义/兜底链/截断/稳定预算）、短剧与视频口径隔离、回退流程与剧集主路径一致性、剧目录平铺、区间/单集命名、防屏蔽字符接入点、NFO 标题/排序标题幂等、剧级伴生常量单一定义源（nfo_series 从 output 导入）。
