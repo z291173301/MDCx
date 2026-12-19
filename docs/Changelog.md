@@ -8,10 +8,11 @@
 
 ## 2026-12-19
 
-### 「高级功能」与「调试模式」组间距统一为 19px（用户 2026-12-19 需求）
+### 整体回滚设置-高级页三轮布局改动，恢复站点显示可见的原始布局（用户 2026-12-19 要求：改回去）
 
-- **间距统一**：设置-高级页「高级功能」与「调试模式（日志页面）」两组的间隙由 9px 加大到 **19px**，与「保存日志 → 检查更新」的 19px 完全一致——`groupBox_3` y 656→**666**（= gb12 实际底 647 + 19），下方「保存日志」756→766、「检查更新」856→866 顺延（三者自身高度与组间 19px 间距不变），滚动内容高 1036→1046（底部留白 99 不变）；`layout_master.py` 常量推导注释同步 y=666。
-- **验证**：build_ui all 重编译产物同步；离屏终态实测三段间隙 19/19/19、底部留白 99；test_ui_structure + test_advanced_* 全系 + test_bill_import_button_align + test_device_id_button + test_ui_geometry 共 **54 例全过**（唯一失败 `generated-source-sync` 为改 .ui 未提交前 git status 必红的既定契约项、提交后转绿）。
+- **回滚内容**：`git revert` 本日三轮高级页布局提交（`5b84695c` 提示上移标题右侧、`c63ddec7` 标题对齐+覆盖修复、`e636b29f` 组间距 19px）——恢复「配置目录提示」回 gridLayout_20 row=1 col=1 原位、网格恢复 17 行（0-16）、`gridLayoutWidget_20` 高 531 / `groupBox_12` 高 581、「调试模式」y=620 /「保存日志」720 /「检查更新」820、滚动内容高 1000、`layout_master.py` bump 常量恢复 `HOST_MIN_H=550` / `GB12_MIN_H=591`。回滚动机：改动后真机上「自动任务」「间歇刮削」等网格内容整体下移、底部「站点显示」行被遮盖不可见。
+- **关联同步**：tests/test_file_move_policy.py「移动文件行」断言改回 row7（`b21847de` 曾配合 5b84695c 同步到 row6，行号回滚后需还原）。
+- **验证**：build_ui all 重编译产物与回滚后 .ui 一致；离屏（QSS 渲染）实测 bump 后「站点显示」行 content 底 y=601 < 「调试模式」y=620，可见不被遮盖；test_ui_structure + test_file_move_policy + test_advanced_* 全系 + test_bill_import_button_align + test_device_id_button + test_ui_geometry + test_type_site_scrape_rows 共 **72 例全过**（唯一失败 `generated-source-sync` 为改动未提交前 git status 必红的既定契约项、提交后转绿）。
 
 ### 短剧合并展示/日志合并展示切换后界面与日志页展示同步更改（用户 2026-12-19 需求：开关状态变化无需重启立即生效）
 
@@ -21,20 +22,6 @@
 - **save_config.py 触发**：写回两个开关后调 rerender_result_tree_for_agg + reset_tvshow_log_agg_display_state。
 - **测试**：新增 tests/test_result_tree_agg_rerender.py 7 例（合并→展开、展开→合并、no-op 幂等、失败子树独立重排、save_config 触发链路、日志开关复位/未变化不复位/首次应用不复位、新一轮留存层重置）；tests/conftest.py 的 _DummySignals 桩补 exec_record_list_entry 信号与 record_list_entry 方法（scraper 失败列表段调用它，桩缺方法会让失败路径被外层 except 吞掉——test_license_quota/test_get_video_duration 共 3 例因此假失败）；tests/test_file_move_policy.py「移动文件行」断言从 row7 同步到 row6（并行提交 5b84695c「配置目录提示上移」删说明行后各行整体上移一位的遗漏同步）。
 - **验证**：全量 pytest 3993 passed（唯一失败 test_normal_mode_association 为 xdist 并发共享状态的既有基建偶发、单进程 7/7 全过）；ruff check/format 全过；mypy 零错误；总结写入 docs/Changelog.md。
-
-### 配置目录提示与「高级功能」标题水平对齐 + 修复调试模式组被覆盖（用户 2026-12-19 两项需求）
-
-- **提示与标题水平对齐**：「将读取该目录的配置文件…重启程序生效」提示（`label_40`）y 8→**1**——离屏 `QStyle.subControlRect(SC_GroupBoxLabel)` 实测「高级功能」标题文字 rect `(19,1,54,15)`、中心 y=8，label y=1（16px 高内 13px 文字垂直居中，中心 y=9）与标题中心差 1px 视觉齐平；「高级功能」组框位置保持不变。
-- **修复调试模式被高级功能覆盖**（上一轮遗留）：根因不在声明几何，而在 `layout_master.py` `_sync_advanced_page_align` 的 bump 常量仍按**旧 17 行布局**推导——`HOST_MIN_H=550`（新 16 行布局自然高 580，host 被压 36px）+ `GB12_MIN_H=591`，运行时把 `groupBox_12` 强制撑到 591 高（y=20 → 底 611），盖住上一轮声明改到 y=590 的「调试模式」组 21px。
-- **修法**：常量按新布局离屏重推——`HOST_MIN_H=550→586`（自然高 580 + gap，临界 585 会压行 1px，实测 586 时行底 gap=6px≈目标 5px）、`GB12_MIN_H=591→627`（= host_top 30 + 586 + bottom_margin 11）；声明几何同步为**同一终态**（声明=运行时 bump 后值，落差归零）：`gridLayoutWidget_20` 高 501→586、`groupBox_12` 高 551→627（实际底 647）、「调试模式」y 590→**656**（647+9，与改动前实际观感 9px 间隙一致）、「保存日志」690→756、「检查更新」790→856（组间 19px 不变）、滚动内容高 970→1036（底部留白 99 不变）。
-- **验证**：build_ui all 重编译产物同步；离屏终态实测 gb12 底 647 / 调试模式 y 656 无重叠、row15 gap=6、label_40 与标题中心差 1px；test_ui_structure + test_advanced_*（agg_row_align / infinite_align / page_tail_align / row_align / scale_combo_width / site_show_row_align / task_mode_align）+ test_bill_import_button_align + test_device_id_button + test_ui_geometry 共 **54 例全过**（唯一失败 `generated-source-sync` 为改 .ui 未提交前 git status 必红的既定契约项、提交后转绿）。
-
-### 配置目录提示上移到「高级功能」标题右侧，省出一行空间（用户 2026-12-19 需求）
-
-- **布局调整**：软件设置-高级-高级功能里「将读取该目录的配置文件、映射表、水印图片、演员头像等数据，修改后重启程序生效」提示（`label_40`）由「配置目录」行下方独占一行（gridLayout_20 row=1 col=1）**上移到「高级功能」组框标题右侧**——从 gridLayout_20 摘出，改为 `groupBox_12` 直接子控件绝对定位 `setGeometry(90, 8, 600, 16)`（标题四字约止于 x≈70，x=90 起留出间距；38 字 × 13px ≈ 494px < 600px 宽一行放得下，wordWrap 兜底），样式/可选中/文案属性原样保留。
-- **空行回收**：gridLayout_20 原第 2-16 行整体上移一行（现 0-15 连续无空洞）；声明几何同步回收 30px——`gridLayoutWidget_20` 高 531→501、`groupBox_12` 高 581→551、下方「调试模式」「保存日志」「检查更新」三组 y 各减 30（620→590 / 720→690 / 820→790，组间 19px 间距不变）、滚动内容高 1000→970（底部留白不变）。
-- **测试**：tests/test_ui_structure.py 任务模式行契约同步上移一行（任务模式 row=6→5、移动文件 row=7→6）。
-- **验证**：build_ui all 重编译产物同步；test_ui_structure 11/12 过（唯一失败 `generated-source-sync` 为改 .ui 未提交前 git status 必红的既定契约项、提交后转绿）；test_ui_geometry + test_type_site_scrape_rows 10 例全过；离屏装配实测 `label_40` 挂 QGroupBox、几何 (90,8,600,16)、文案与网格行 0-15 连续。
 
 ### 短剧/日志合并展示默认不勾选 + 「日志合并展示」左移对齐「当停止刮削时」（用户 2026-12-19 两项需求）
 
