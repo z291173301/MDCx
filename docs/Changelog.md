@@ -8,6 +8,13 @@
 
 ## 2026-12-19
 
+### 超分删目录用例不再依赖「os.unlink 恰好是删除入口」（用户 2026-12-19 需求：修掉全量 pytest 里那几例失败）
+
+- **用例脆弱性**：`tests/test_super_resolution.py` 的两个 `_rmtree_force` 用例靠 monkeypatch `os.unlink` 模拟「文件被占用删不掉」，断言 `_rmtree_force` 必须抛错并点名被占的文件。夹具原本建在 pytest 的 `tmp_path` 上——一旦所在目录被「删除转发层」接管（agent 沙箱把 `shutil.rmtree` 换成「整棵树先丢回收站」、**不逐文件调 `os.unlink`**），monkeypatch 根本不触发，用例误判成「删得掉」而假失败（`DID NOT RAISE OSError`）。
+- **改法**：两个用例的夹具改用 `tempfile.mkdtemp()` 建在**系统临时目录**（走原生删除路径，行为与普通环境一致），monkeypatch 改用 `monkeypatch.context()` 局部生效、退出即恢复（收尾清理不会撞上自己的假 unlink），末尾显式 `shutil.rmtree(..., ignore_errors=True)` 收尾。
+- **另 3 例（`test_separate_mode.py` 两例、`test_window_centering.py` 一例）不是代码缺陷**：它们在 xdist 并行下偶发失败，原因是 agent 沙箱的「批量删除守卫」在 pytest 回收含 ≥50 个文件的临时目录时直接 `SystemExit` 杀掉 worker，正在跑的用例被误记为失败；串行 `-n0` 全过，关掉守卫后并行全量跑到 100% 且零 FAILED。本机（无沙箱）跑全量同样全过。
+- **验证**：`tests/test_super_resolution.py`（37 例）+ `tests/test_separate_mode.py` + `tests/test_window_centering.py` 共 46 例全过；上述 5 例在**默认配置**（不设 `--basetemp`、不关守卫）下 5/5 全过；ruff check/format 全过。
+
 ### 字符转换拆独立模块：简介标点归一 + 演员管理器字符转换（用户 2026-12-19 需求：两类功能各自拆成独立功能模块供其他功能调用，且相互独立、互不影响）
 
 - **简介标点归一独立模块**：新增 `mdcx/utils/outline_punctuation.py`——把 `_normalize_outline_punctuation` 及转换表从 `core/utils.py` 原样迁出，公开名 `normalize_outline_punctuation`（含 doctest）；`core/utils.py::replace_word` 末尾改 import 调用，收口点与行为不变；`width_normalize.py` 模块文档的例外指针同步改挂新模块。
@@ -34,7 +41,7 @@
   - `core/web.py::fanart_download`——剧级 `backdrop.jpg` 同样一律网络图：thumb 是本地同名图落位（竖图或横图都算）时改下载网络封面，不再复制本地图；网络封面也拿不到时只保留剧目录里已有的标准命名 `backdrop.jpg`。
   - `core/tvshow/nfo_series.py::ensure_tvshow_level_files`——`season01-poster.jpg` 改取剧级横图（`backdrop.jpg`）或剧级 `poster.jpg`（两者都是网络图），**不再**从剧目录里抓分集 `***-thumb` 横图（可能是本地同名图落位的本地图）；新增 `fanart_final_path` 入参，`core/scraper.py` 调用处同步传参；季海报每次都跟随剧级海报刷新（此前「已存在就跳过」会让上一轮的旧季海报——本地分集图——在重刮后残留，同剧并发去重仍由 `Flags.tvshow_level_done` 注册表负责）。
 - **测试**：新增 `tests/crawlers/test_dmm_direct.py::test_upgrade_dmm_cover_no_number_inflight_not_shared`（并发两部无番号作品不互相冒用封面；回退修复后该用例失败、修复后通过）、`tests/crawlers/test_huangguoai.py::test_huangguoai_poster_falls_back_to_series_cover`、`tests/core/test_tvshow_output.py::test_ensure_tvshow_level_files_refreshes_existing_season_poster`（重刮刷新季海报）；`tests/core/test_duanju_show_level_images.py` 按新口径重写 4 例并新增 5 例（剧级海报不受开关影响、网络封面补 poster 候选、网络失败保留标准命名海报/剧照、分集横图不入选 season01-poster）；`tests/core/test_tvshow_output.py` 的 season01-poster 横图优先用例改按剧级 `backdrop.jpg` 断言并新增「分集横图不入选」一例；`mdcx/core/tvshow/__init__.py` 导出 `TVSHOW_BACKDROP_NAME`。
-- **验证**：全量 pytest 3966 例（3961 过；5 例失败均为环境原因、与本次改动无关——`test_super_resolution.py` 两例在改动前的基线代码上同样失败（Windows rmtree 行为），`test_separate_mode.py` / `test_window_centering.py` 三例在 xdist 下因沙箱批量删除守卫杀掉 worker 偶发失败、串行 `-n0` 全过）；ruff check/format 全过；mypy 零错误；实网复测两部剧并发刮削，各自拿到本站封面（`series/448` / `series/157`），不再串剧；端到端模拟（本地分集竖图 + 网络封面走完整链路）确认 `poster.jpg` / `backdrop.jpg` / `season01-poster.jpg` 三张全部落成站点封面（MD5 一致、均非本地分集图）。
+- **验证**：全量 pytest 3966 例（3961 过；5 例失败均为环境原因、与本次改动无关——`test_super_resolution.py` 两例在改动前的基线代码上同样失败（Windows rmtree 行为），`test_separate_mode.py` / `test_window_centering.py` 三例在 xdist 下因沙箱批量删除守卫杀掉 worker 偶发失败、串行 `-n0` 全过；该 5 例已由同日「超分删目录用例不再依赖 os.unlink 恰好是删除入口」条目一并修掉，详见该条）；ruff check/format 全过；mypy 零错误；实网复测两部剧并发刮削，各自拿到本站封面（`series/448` / `series/157`），不再串剧；端到端模拟（本地分集竖图 + 网络封面走完整链路）确认 `poster.jpg` / `backdrop.jpg` / `season01-poster.jpg` 三张全部落成站点封面（MD5 一致、均非本地分集图）。
 
 ### 刮削完成日志去空行（用户 2026-12-19 需求：完成进度、剧级标题与休息提示各条之间不留空行）
 
