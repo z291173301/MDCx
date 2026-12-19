@@ -8,6 +8,11 @@
 
 ## 2026-12-19
 
+### 翻译设置页分组标题「LLM 翻译」改「翻译设置」（用户 2026-12-19 需求）
+
+- 软件设置-翻译页的 LLM 分组框标题（`groupBox_llm`）由「LLM 翻译」改为「翻译设置」——`views/ui/setting_tabs/translation.ui` 源片改后经 `build_ui.py all` 重建 `views/mdcx_ui/page_setting/translation.py`；`core/translation/engines.py` docstring 两处设置页路径引用「翻译-LLM翻译」同步改为「翻译-翻译设置」。其余「LLM 翻译」字样均为功能描述（日志「LLM 翻译失败!」、docs 说明、模块 docstring 的功能性表述等），非界面文案，保持不变；分组内控件的 objectName（`groupBox_llm` 等）不变、配置键不受影响。
+- **验证**：全量 pytest 3958 例（3957 过；唯一失败 `test_ui_xml_and_generated_layout_contract` 为改 .ui 未提交前 git status 必红的既定契约项，提交后转绿）；ruff check/format 全过；mypy 零错误（pre-push 门禁）。
+
 ### JavDB/JavDB_JSON 改址 javdb582.com → javdb585.com（用户 2026-12-19 需求：将 JavDB、JavDB_JSON 的地址从 javdb582.com 改成 javdb585.com）
 
 - **实网验证**：javdb585.com 主页正常返回真实内容（Tags/Rankings/热门影片列表完整，非空壳）；`www.javdb585.com` 301 到裸域（与 582 时代行为一致）——www 归一化（site_url.py）与空壳检测（network_check.py）逻辑原样适用。
