@@ -8,6 +8,13 @@
 
 ## 2026-12-19
 
+### 刮削完成日志去空行（用户 2026-12-19 需求：完成进度、剧级标题与休息提示各条之间不留空行）
+
+- **空行根因**：日志页把每条 `show_log_text` 消息入队、渲染时各条之间以单个换行拼接，空行全部来自消息自带的行首/行尾 `\n` 与拼接换行的叠加（`log_console.strip_leading_indent` 原本刻意保留行首换行当「空行分隔」）。
+- **五处去自带换行**（`core/scraper.py`）：短剧剧级标题「N/M (xx%) round(x) 剧名.mp4    新的刮削线程」（聚合分支与单文件分支两处 `scrape_info_begin = "\n" + …` 前缀）、剧内其余集极简进度行「🕷 时间 └ 剧名.mp4 第N集完成（k/N）」与极简失败行「🔴 … 第N集失败（k/N）：原因」的行首 `\n`、⏸ 休息提示「⏸ 休息 X 秒，将在…继续刮削剩余的 N 个任务...」的行首+行尾 `\n`（行尾那个会叠加旧下一行的行首 `\n`，在休息提示后连出两个空行）。
+- **保留不动**：剧首完整日志块内明细行之间、明细与「🕷 …刮削完成！用时 X 秒！」之间的单个换行（`LogBuffer` 写入自带前缀拼行必需）；休息判定仍按文件粒度计数，聚合展示不受影响；`scraper.py` 显示刮削结果段注释补 2026-12-19 定规。
+- **验证**：`test_tvshow_agg.py` + `test_advanced_modules.py` + `test_debug_log_switches.py` 共 31 例全过；以真实清洗管线（`log_console.strip_leading_indent` + `utils.strip_log_spaces` + 单换行拼接口径）模拟实测段落渲染，输出与目标逐行一致、全程无空行；ruff check/format 全过。
+
 ### 翻译设置页分组标题「LLM 翻译」改「翻译设置」（用户 2026-12-19 需求）
 
 - 软件设置-翻译页的 LLM 分组框标题（`groupBox_llm`）由「LLM 翻译」改为「翻译设置」——`views/ui/setting_tabs/translation.ui` 源片改后经 `build_ui.py all` 重建 `views/mdcx_ui/page_setting/translation.py`；`core/translation/engines.py` docstring 两处设置页路径引用「翻译-LLM翻译」同步改为「翻译-翻译设置」。其余「LLM 翻译」字样均为功能描述（日志「LLM 翻译失败!」、docs 说明、模块 docstring 的功能性表述等），非界面文案，保持不变；分组内控件的 objectName（`groupBox_llm` 等）不变、配置键不受影响。
