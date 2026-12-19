@@ -8,6 +8,20 @@
 
 ## 2026-12-19
 
+### 命名规则（视频/短剧）与国产短剧链路第三轮严格审查修复 + 真实文件模拟运行验证（用户 2026-12-19 需求：①全面严格审查软件设置-命名-视频命名规则/短剧命名规则的功能、逻辑、调用关系，自动修复漏洞、错误、运行时错误，同步审查关联的国产短剧刮削、重命名链路；②用 F:\国产短剧 真实视频文件 + 当前 json 配置模拟运行测试短剧展示/日志展示/界面显示功能，总结写入 docs/changelog.md 后提交）
+
+- **审查范围**（三轮复审，前两轮见同日早前条目）：命名模板层（`core/naming/renderer.py` 智能截断/标题哨兵还原、`fields.py` 上下文构建、`sanitize.py`、`template.py` Jinja2 沙箱）、视频组与短剧组各七个子功能模块（目录名/文件名/标题名/排序标题名/防屏蔽字符/未知演员/模板预览）、UI 接线（`duanju_naming.py` Mixin、`main_window._setup_name_template_preview`、`load_config`/`save_config` 十二项读写）、NFO 双链路（`nfo/duanju.py`/`nfo/video.py` 分集后缀与幂等还原）、剧集输出（`tvshow/output.py` 模板优先+固定格式回退）、文件归一（`file.py get_file_info_v2`、`file_duanju.py`）、聚合展示（`scrape_duanju/agg.py`、`result_tree_duanju.py`、`init.py` toggled 接线、`save_config` 兜底）。确认配置读写（1450-1476 键名）、预览三态校验（`preview_check.py` 中文化）、加载/保存对称性无回归。
+- **修复1（高）自动路由短剧 FileInfo 归一缺失**（`file_duanju.py` + `core/file.py`）：`classify_auto_scrape_task` 的纯汉字剧名分支会把「自动判断」类型下的短剧文件刮削为国产短剧，但 FileInfo 层的番号归一此前只在**锁定**国产短剧时执行——自动模式下 `episode_number=0` 使剧集输出每集都按第 1 集命名（全部 `S01E01.第1集`）互相覆盖，同剧判定/分集图/`file_done` 合并键全部失效。`normalize_number_and_episode` 扩展为与刮削分类严格同口径（`classify_scrape_task`，锁定直接归一、自动按分类判定），新增 `_classify_scraping_type`（`moword.is_oumei_pre_scrape` 同款 CrawlTask 构建方式）；`get_file_info_v2` 的归一调用移到马赛克识别之后并把 `number/file_path_str/mosaic` 与刮削任务同源传入（指定番号重刮仍不归一、锁定其它类型仍不归一）。实测六场景：锁定归一 ✓、自动路由归一 ✓、番号文件不归一 ✓、指定番号不归一 ✓、锁定其它类型不归一 ✓、路径含国产传媒关键词（GUOCHAN）不归一 ✓。
+- **修复2（高）剧级共享 thumb 不再消费本地同名图**（`core/web.py` thumb_download）：「不是每个视频都有同名图」时所有集的 thumb 目标是剧级共享 `thumb.jpg`，本地同名横图仍会按**移动**语义落位到这里——随后被其它集的网络下载/已下载副本覆盖，源图永久丢失且从未真正用作分集图。新增 `show_level_network_first_thumb` 挡板（剧集输出 cd_part 命中 SxxEyy 且目标为剧级 `TVSHOW_THUMB_NAME` 时跳过本地同名图消费），与 poster_download 的剧级网络优先同口径；分集图目标（`***-thumb.jpg`，目录级判定通过 / 「生成剧集缩略图，本地缩略图优先」开关强制）不受影响。`tvshow/output.py` 模块文档同步更新（剧级三张图→剧级图片含共享 thumb）。
+- **修复3（中）合并展示重排丢行**（`result_tree_duanju.py _rebuild_agg_rows`）：剧行名缺失/不可用时（普通态刮削注册表兜底失败、剧行被删除）该集普通行此前被直接丢弃——从树中消失且切回展开也回不来；改为保留该集普通行。同时整轮重排加 json_array 存活守卫（已删除的行不复活回树）。
+- **修复4（中）展开态刮削剧行不可点击**（`result_tree_duanju.py record_list_entry`）：展开态刮削的剧行名只进聚合登记表、不进 `json_array`——切「短剧合并展示」后重排出的剧行点击/右键操作全部失效；现在剧行名同步登记首集数据副本进 `json_array`（合并态刮削由 `show_list_name` 登记，此处补齐普通态对称入口）。
+- **修复5（中）删除结果行后留存层不同步**（`result_tree_duanju.py` 新增 `forget_result_entries` + `result_tree.py _remove_deleted_result_items` 接线）：删除行此前只清 `json_array` 与树节点，`_tree_rows/_agg_groups/_agg_episode_owner/_agg_row_owner` 残留——之后切换合并/展开时已删行从留存层复活回树（且不可点击）；现在删除时同步移出全部留存层（duck-typed 调用，通用树逻辑不 import 短剧模块、两 Mixin 仍互不引用），剧内每集与剧行都删光时清整组登记。
+- **修复6（低）聚合复位竞态**（`core/scrape_duanju/agg.py reset_tvshow_log_agg_display_state`）：主线程遍历 `_TVSHOW_AGG.values()` 与事件循环线程 `tvshow_agg_register` 兜底插入并发——改 `list(...)` 快照遍历，消除 `dictionary changed size during iteration`。
+- **修复7（低）空番号展示名损坏守卫**（`agg.py plan_success/fail_list_entry`）：刮削返回空番号时 `file_show_name.replace("", …)` 会在每个字符间插入替换值；空番号直接沿用原展示名（两处）。
+- **修复8（文档）**：`agg.py` 两处「展示层开关…默认勾选」注释与 `models.py` 实际 `default=False` 矛盾，统一为「默认不勾选」（`tests/core/test_tvshow_agg.py::test_agg_display_switches_default_off` 断言出厂不勾选）。
+- **模拟运行验证**：`tests/test_duanju_display_simulation.py` 用 F:\国产短剧 真实 29 个文件（母上攻略 5 个多集合并文件 + 妈妈陪儿子高考 S01E01~E25）+ 当前 json 配置跑完整 `process_one_file` 链路——合并态/展开态树行数、启动行次数、`└` 极简进度行、完整日志块、开关中途切换、注册表键/集数/序号全部断言通过；命名链路（`母上攻略.S01E01` 点分隔形态）顺带覆盖。
+- **测试**：`tests/test_result_tree_agg_rerender.py` 新增 3 例——`test_plain_mode_rows_merge_with_clickable_group_row`（展开态刮削切合并后剧行在 json_array 可点击）、`test_merge_keeps_episode_row_when_group_row_missing`（剧行名缺失时保留每集行不丢失）、`test_deleted_rows_do_not_resurrect_on_rerender`（删除行后留存层同步、切合并/展开已删行不复活）；本文件 11 passed，定向套件（聚合/模拟/命名模板/关键词/回归/爬虫运行时）123 passed，ruff/mypy 零错误。
+
 ### 检查用户库弹窗：结果内容允许复制 + 明细四栏并行显示（用户 2026-12-19 需求：①「检查用户库-发现文件」（即「检查用户库 — 发现问题」弹窗）的内容改成允许复制；②警告（建议处理）明细由单列改成四栏并行显示，充分利用窗口宽度；总结写入 docs/changelog.md，完成后提交到 GitHub）
 
 - **允许复制**：`_make_actor_db_msg_box` 的内容 QLabel 增加 `setTextInteractionFlags(TextSelectableByMouse | TextSelectableByKeyboard)`——鼠标拖选、Ctrl+A/Ctrl+C、右键菜单「复制」全部可用；「检查用户库」三个弹窗（无问题 / 发现问题 / 无自动修复项）共用该构造口，一处修改全部生效。
