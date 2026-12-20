@@ -6,6 +6,31 @@
 > 原先逐条重复的「校验：…门禁通过」已收敛到此处，条目里只保留新增用例名、用例数、例外与实测结论。
 > 三份文档分工：本文件只记「做了什么」，`docs/Development.md` 记原因与过程，`docs/MEMORY.md` 记长期规则。
 
+## 2026-12-21
+
+### 网络检测页不再打印「获取中/保存中」等待提示，只打印获取失败内容（用户 2026-12-21 需求：网络检测页不打印 ⏳ Xcity_JSON 正在获取中，请稍候… 这样的内容，只打印获取失败的内容）
+
+- **「查看JSON」入口（`controllers/main_window/json_view.py`）**：`request_json_view` 同站点在飞时重复点击由打印「⏳ X 正在获取中，请稍候…」改为静默忽略（在飞线程照常跑，结果弹窗不受影响）；查看弹窗的「获取JSON」（`_on_refetch_clicked`）同站点在飞时同样静默，不再打印「⏳ X 正在重新获取中，请稍候…」。
+- **「保存HTML」入口（`controllers/main_window/html_view.py`）**：`request_html_save` 在飞重复点击不再打印「⏳ X 正在保存中，请稍候…」；批量 `request_html_save_all` 在飞成员静默跳过（不再打印「⏳ X 正在保存中，已跳过」），整批开跑也不再打印「⏳ 已开始保存N个站点页面…」，各站完成时的 ✅ 已保存 / ❌ 存档失败逐站提示保持不变。
+- **效果**：检测页这类点击动作只在取数失败（缺凭据、暂不支持、请求失败等 ❌ 文案）时打印，在飞重复点击静默丢弃。「重试失败项」按钮的「⏳ 上一次检测仍在进行，请稍后再试」属按钮忙碌守卫、不是取数提示，不在本需求范围、保持原样。
+- **测试**：`tests/test_json_view_refetch.py` 新增 `test_request_json_view_inflight_is_silent`（在飞重复点击 0 打印 0 起线程）；`tests/test_html_save_browser.py` 新增 `test_batch_save_inflight_members_skip_silently`（在飞成员静默跳过且正常成员照常入队）与 `test_single_save_inflight_is_silent`（单站在飞静默不再起第二个存档任务）。
+
+### Xcity_JSON「查看JSON」改打探针详情页 + 链接地址改主站 HTML 搜索页（用户 2026-12-21 需求：Xcity 的 tc 子域 /api/search 已被 WAF 对全部来源 403——真实浏览器直开也返回 {"error":"Forbidden"}，带 Referer/会话 Cookie 均不放行，「查看JSON」与字段表「链接地址」全都打不开；总结写入 docs/changelog.md，完成后提交到 github）
+
+- **「查看JSON」目标改探针详情页（`controllers/main_window/json_view.py`）**：`json_view_target` 的 Xcity_JSON 分支由 `number_link` 的 `tc /api/search?q=` 改为 `XcityCrawler.build_probe_url(_base)`（tc 探针详情页 `https://tc.xcity.jp/avod/detail?id=187796`，与「浏览器」按钮同地址），请求头改 HTML 口径（`Accept: text/html,...` + `Accept-Language: ja,en-US;q=0.9`）；`_fetch_payload` 新增 Xcity_JSON 分支——`get_text_sync` 同步拉详情页（60 秒超时，代理/编码透传），`build_view_payload` 抠内嵌 ld+json VideoObject 并用 DOM 字段补齐，空 payload 报「详情页未找到 ld+json VideoObject」（7mmtv / Airav 同款模式）。
+- **`build_view_payload` 新增（`crawlers/xcity.py`）**：纯文本 + lxml 独立实现（json_ld 口径，不复用 `_parse_html_detail` 的 parsel 解析，网页版改版不会带坏查看 JSON）；LD VideoObject 原样字段（标题/简介/时长/封面缩图），DOM 只补 LD 缺失字段且**两套模板都认**——主站 xcity.jp 日文 `koumoku` li 行（出演/発売日/収録時間/シリーズ/メーカー・レーベル/メーカー品番），tc 子域繁中 Tailwind `font-medium` 标签行（發售日期/播放時間/系列/製造商/製造商品番）；`メーカー・レーベル` 按 ` / ` 拆 studio/label；`_get_headers` 注释同步说明 API 已全面 403、搜索由 HTML 回退 URL 接管。
+- **链接地址改主站 HTML 搜索页（`crawlers/site_fields.py::number_link`）**：Xcity_JSON 由 `tc /api/search?q=` 改为 `https://xcity.jp/result/?q={番号}`——tc /api/search 全面 403、tc 子域又没有 /result/ 路由（恒 404），主站 HTML 搜索页与爬虫 HTML 回退同源（该站镜像只有 tc / 主站两个域，HTML 搜索页只存在于主站）。
+- **测试**：`tests/crawlers/test_xcity.py` 新增 2 例（`build_view_payload` LD+DOM 合并字段全断言：演员/标签/发行日/时长/系列/片商/厂牌/品番 + 无 ld+json 页面返回空 dict）；`tests/crawlers/test_json_channels.py` 查看目标期望改详情页并新增 `test_xcity_json_view_target_hits_detail_page`；`tests/test_site_fields_export.py` 链接断言改 `https://xcity.jp/result/?q=ABF050`。
+
+### Xcity_JSON「查看JSON」字段补齐：改打主站详情页 + 三模板 DOM 兜底 + 失败重试（用户 2026-12-21 追问：改详情页后拿到的字段比原 tc /api/search 少了哪些？想办法补齐；总结写入 docs/changelog.md，完成后提交到 github）
+
+- **字段对比结论**：原 tc /api/search 回包含日文 title/titleKana(读音)/synopsis/person(演员+站内 id)/genre/releaseDate/duration/series/maker/label/front+backPackageImage；第一轮改 tc 详情页后少了 ①日文原名/简介/演员/标签（tc 繁中模板全是翻译）②label 厂牌 ③背面封面 backPackageImage（tc LD 仅一张 medium 缩图）④titleKana；actors/tags/release 等纯文本字段 tc DOM 可补但 tc LD 没有。
+- **改打主站详情页（`controllers/main_window/json_view.py::json_view_target`）**：Xcity_JSON 查看目标固定 `https://xcity.jp/avod/detail/?id=187796`（日文全字段 + koumoku「メーカー・レーベル」含厂牌 + LD thumbnailUrl 含样照与背面 package-b，字段最全；tc 繁中模板拿不到），探针详情 ID 随探针号固定（avod/detail 路由不透明）。
+- **失败重试（`_fetch_payload` Xcity_JSON 分支）**：主站偶发 SSL 抖动（curl 35 SSL_ERROR_SYSCALL，实测秒级恢复）退避 1.5 秒重试一次，两次都失败才报错。
+- **`build_view_payload` 三模板兜底（`crawlers/xcity.py`）**：同一详情 URL 服务端按请求特征返回**不同变体**——实测客户端请求拿到 115KB SEO 变体（`<span class='dt'>标签</span><span class='dd'>值</span>` 行，原 koumoku 行由 JS 渲染 HTML 里没有），与浏览器直抓的 koukoku 版、tc Tailwind 版并存；新增 `dtdd` / `dtdd_links` 提取（值 span 带 `dd credit` 修饰类按 starts-with 匹配），每字段按 koumoku → tc Tailwind → dt/dd 顺序兜底；dt/dd 变体的片商/厂牌是独立「メーカー」「レーベル」行；新增 `cover` 字段（og:image，对应原 API 的 frontPackageImage——主站 LD thumbnailUrl 只有样照+背面）；三个真实样例全部验证：koumoku 版/SEO 变体全字段齐，tc 版 LD 键名 actor/genre+DOM 补齐。
+- **仍缺的字段**：`titleKana`（读音）为 tc /api/search 独有，主站/tc 详情页均无该数据，无法补齐；SEO 变体页无系列（页面上没有，不强造，koumoku 版有）；演员站内 id（person[].id）展示无实用价值不补。
+- **测试**：`tests/crawlers/data/xcity/` 新增 2 个真实样例（`abf050_detail_tc.html` tc Tailwind 版 + `abf050_detail_seo.html` SEO dt/dd 变体版）；`tests/crawlers/test_xcity.py` 新增 `test_build_view_payload_tc_tailwind_template`（tc 双模板断言：LD actor/genre + DOM 發售日期/播放時間/標籤厂牌）与 `test_build_view_payload_seo_dtdd_variant`（dt/dd 变体全字段断言 + 变体无系列不强造），主站样例断言补 `cover`（og:image）；`tests/crawlers/test_json_channels.py` 查看目标期望改主站详情页。
+
 ## 2026-12-20
 
 ### 剧级伴生文件已存在不再重复下载/生成（用户 2026-12-20 需求：国产短剧刮削时目标剧目录已存在 tvshow.nfo、backdrop.jpg、poster.jpg、season.nfo、season01-poster.jpg 中的一个或多个时——绝大多数是用户已刮削一部分剧集后追加刮削新集/视频/STRM——不再重复下载、生成这几个文件；这种情况一般只需要生成 妈妈陪儿子高考.2026.S01E02.第2集.nfo / .mp4 / -poster.jpg、母上攻略.2026.S01E22-E25.mp4 / .nfo / -poster.jpg 这类按追加文件名确定的分集文件就好；总结写入 docs/changelog.md，完成后提交到 github）
