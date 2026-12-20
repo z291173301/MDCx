@@ -8,6 +8,13 @@
 
 ## 2026-12-20
 
+### 成功/失败列表 A-Z 排序拆分独立模块 + 番号/视频/STRM 全类型统一排序 + 7 种模式读取顺序 A-Z（用户 2026-12-20 需求：①所有番号/视频/STRM刮削完成后在软件界面成功/失败列表也和国产短剧一样按照从A-Z的顺序排序，同一个番号/视频/STRM的不同分集也按照A-Z的顺序排在一起；②全部所有7种刮削模式在处理完国产短剧、视频/STRM后全部在软件界面的成功/失败列表全部都要按照从A-Z的顺序排序，所有7种刮削模式读取文件时也按照从A-Z的顺序依次读取、分析、处理，读取、刮削、处理、移动等等操作依然使用目前的并行处理流程，只是展示时按照从A-Z的顺序重新排序，因为串行处理会极大拖慢处理效率增加处理时间；③将软件界面成功/失败列表的排序功能拆分成独立的功能模块供国产短剧、其他视频/STRM或其他功能调用，总结写入到docs/changelog.md，完成后提交到github）
+
+- **排序功能拆分独立功能模块（需求③）**：新增 `mdcx/utils/natural_sort.py`（纯函数层：`natural_key` 自然排序键——数字段按数值比较（"第2集" 排在 "第10集" 前）、非数字段 lower 字典序，键为同构元组任意文本可安全比较无 TypeError；`strip_serial_prefix` 锚定行首正则剥掉「轮次-序号.」完成序号前缀——番号/剧名里的数字与点号不受影响，"1-5.FC2-PPV-123.4" 剥出 "FC2-PPV-123.4"）与 `mdcx/controllers/main_window/result_tree_sort.py`（`ResultTreeSortMixin`：`_result_row_sort_key` 排序键、`_move_result_row_sorted` 加行后实时插序——留存层 `_tree_rows` 与树控件节点同步单行移动 takeChild/insertChild、`_sort_result_rows_az` 全量稳定排序）。上一轮收口在短剧 Mixin 的排序三件套与模块级函数全部迁出删除：`result_tree_duanju.py` 开关重排改调 `_sort_result_rows_az`、`result_tree.py::show_list_name` 改调 `_move_result_row_sorted`（duck-typed，各 Mixin 互不 import），MyMAinWindow 补混入 `ResultTreeSortMixin`，类级注解声明 `_tree_rows/item_succ/item_fail` 供 mypy 静态检查。
+- **排序键统一单键，番号/视频/STRM 行也参与 A-Z（需求①）**：上一轮短剧行按「剧名主键+集名组内键」排序、非短剧行不参与保持原位；本轮所有行统一为 `natural_key(strip_serial_prefix(行名))` 单键——短剧行剥前缀后开头就是剧名（同剧分集/剧行靠公共剧名前缀自然聚集），番号/视频/STRM 行剥前缀后是番号/文件名（同一番号的 -cd1/-cd2 等分集靠公共番号前缀聚集），**不需要归属登记即可排序**；短剧归属登记（_agg_row_owner/_agg_episode_owner）只服务「短剧合并展示」的重排分组，与本模块解耦。混合列表（番号+短剧+STRM）整体 A-Z：英文按字母序、中文按码点序（与项目既有 site_fields/site_routes/nfo_library 的 `_natural_key` 口径一致）排在英文字母后。7 种刮削模式（正常/整理/读取/更新/分离/视频/补全）的成功/失败展示行全部生效——`Scraper` 主链路成功失败分支与整理管理员重试（`_record_organize_success/_record_organize_failure`）都走 `signal.show_list_name`；「短剧合并展示」开关切换重排（合并剧行/展开集行两形态）保持同一排序口径。
+- **7 种模式读取顺序 A-Z（需求②，并行流程不变）**：`core/scraper.py` 新增模块级 `sort_movie_list_az`（待刮削列表按完整路径自然 A-Z 排序），`_run` 在断点续刮过滤/失败恢复后的最终列表上调用（`Flags.remain_list` 快照之前）——全量扫描/续刮子集/Again/单文件等入口统一收口，全部刮削模式入队投喂顺序 A-Z；并行线程按 A-Z 顺序领任务，刮削/移动等操作流程零改动（仅改入队顺序，不串行化）；短剧预扫 `_build_tvshow_agg` 的剧序号随入队顺序按 A-Z 分配，与成功/失败列表展示排序一致。
+- **测试**：新增 `tests/test_result_tree_sort.py` 6 例（natural_key 数值序与大小写不敏感/空串中文数字键安全比较/strip_serial_prefix 含番号数字点号边界与无前缀/`_sort_result_rows_az` 全量稳定排序（短剧+番号混合）/`sort_movie_list_az` 路径自然排序）；`test_result_tree_agg_rerender.py` 期望随「普通行也参与排序」更新（SSIS 等番号行按字母序排中文剧名前）+ 新增 2 例（番号/视频/STRM 行与短剧行统一 A-Z、同一番号分集 -cd1/-cd2 聚集），该文件 17 例 + 短剧模拟 6 例 + scraper 链路（remain_list/单文件/共享番号/完成摘要）5 例 + 主窗口启动冒烟全过；ruff check/format、mypy 通过。
+
 ### 成功/失败列表 A-Z 排序：短剧按剧名排序、同剧分集聚在一起（用户 2026-12-20 需求：国产短剧在刮削完成后软件界面的成功/失败列表按照从A-Z的顺序排序，同一部剧所有分集按照A--Z的顺序排在一起，现在乱七八糟的既难看又难找，总结写入docs/changelog.md，完成后提交到github）
 
 - **根因**：成功/失败列表（结果树）的行由刮削链路每集完成时 `signal.show_list_name` 追加，短剧多集异步并发完成、完成序即树序——哪集先刮完哪集排前面，剧与剧、集与集交错，没有任何排序。
