@@ -8,6 +8,12 @@
 
 ## 2026-12-20
 
+### 国产短剧跳过 MGStage 官方直构兜底（用户 2026-12-20 需求：国产短剧刮削没有 DMM/MGStage 兜底这一步，因为 DMM/MGStage 这两个站点上就没有国产短剧；总结写入 docs/Changelog.md，完成后提交到 github）
+
+- **排查结论**：DMM 兜底三处（thumb 兜底、poster 链路、`_direct_image_candidates` 定序候选）本就有 `dmm_images_allowed` 白名单门禁（`DMM_IMAGE_ALLOWED_SCRAPING_TYPES = {YOUMA, DONGMAN, OFFICIAL}`，不含 DUANJU），国产短剧本来就不走，无需改；**MGStage 三处都没排除短剧**——thumb 兜底、poster 兜底只判 `image_source_plan(result) != "wuma"`，`_direct_image_candidates` 的 MGStage 分支 docstring 明写「不受类型门禁影响」，短剧会白跑直构探测请求。
+- **修复（`core/web.py`）**：新增共享门禁 `mgstage_images_allowed(result)`（`DUANJU` 一律 False），三处接入——thumb 链路 MGStage 兜底条件、poster 链路 MGStage poster 兜底条件、`_direct_image_candidates` MGStage CDN 候选分支（docstring「不受类型门禁影响」同步改「跳过国产短剧」）。其余类型（YOUMA/WUMA/欧美/国产/动漫/FC2 等）行为不变，`image_source_plan != "wuma"` 原判断保留。
+- **验证**：compileall 通过；实测 `mgstage_images_allowed`：DUANJU→False、YOUMA→True；`tests/test_dmm_image_type_gate.py` + `tests/test_image_source_priority.py` + `tests/core/test_duanju_show_level_images.py` 29 例通过（`test_direct_image_candidates_skip_dmm_but_keep_mgstage` 用 OUMEI 验证「跳 DMM 留 MGStage」，不受影响）。
+
 ### 分集缩略图改为每集先下载自己的封面 + copy cd-thumb → copy part-thumb（用户 2026-12-20 需求：①对每一个分集都下载封面，避免源站给不同分集配了不同封面时 B 集显示 Copy Cd-Thumb 复制了 A 集的图；②分集目录里有同名本地图的集走 local same name（甚至 local same name (portrait poster)），没有本地图的集只走网络下载不走 copy cd-thumb；③Copy Cd-Thumb 改成 Copy Part-Thumb；总结写入 docs/Changelog.md，完成后提交到 github）
 
 - **顺序调整（`core/web.py` thumb 链路）**：原「复制其他分集」块从下载前置位（每集直接短路 return，不下载）挪到站点图源 + DMM/MGStage 官方兜底**全部失败后**作最后兜底——每集都先下载自己的封面，源站分集封面不同时不再拿错图；无同名本地图的集只走网络下载（local same name 落位优先级不变）。复制块内部逻辑（同目录校验、保留源扩展名、剧级共享路径直接复用 return、`_orient_episode_image` 竖图改名 -poster 横图保持 -thumb、file_done_dic 锁内读取）原样保留。
