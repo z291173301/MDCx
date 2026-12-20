@@ -8,6 +8,14 @@
 
 ## 2026-12-20
 
+### 依赖对齐基准定规写入军规 + 11 个落后传递依赖随本机全局上抬 + 版本日期 bump（用户 2026-12-20 需求：是把所有依赖包更新到本电脑安装的版本而不是 venv 的版本，这一点写入 Development.md，日期由 20261219 改成 20261220）
+
+- **对齐基准定规（2026-12-20 用户定规，写入 docs/Development.md §8「依赖升级军规」）**：「本机版本」的基准是**本电脑全局环境（`C:\Program Files\Python315` 全局 pip）安装的版本，不是项目 `.venv` 的版本**——`.venv` 是被同步的一方（`uv sync --locked` 跟进 lock），声明下限跟随全局版本上抬（降级不管）。
+- **核对结果**：全局环境 50 项声明依赖（37 主 + 13 dev）与 pyproject.toml / requirements.txt 当前下限逐项比对**全部一致、零漂移**（2026-12-19 那轮已对齐到位），pyproject / requirements / 守卫表本轮零改动。
+- **落后的是 11 个传递依赖**（`.venv` / uv.lock 旧、本机全局新，均在声明之外）：distlib 0.4.4→**0.4.5**、filelock 4.3.2→**4.7.0**、idna 3.20→**3.22**、markdown-it-py 4.3.0→**4.4.0**、multidict 7.2.1→**7.3.0**、platformdirs 4.14.9→**4.16.0**、pyinstaller-hooks-contrib 2026.10→**2026.11**、python-discovery 1.9.9→**1.9.15**、soupsieve 4.1.4→**4.1.6**、types-html5lib 1.1.11.20260518→**1.1.11.20261218**、virtualenv 21.15.14→**21.19.0**。`uv lock --upgrade-package ×11` 精确升级（清华镜像只作用解析、lock 的 index 保持官方 PyPI；其余包不动、不升过本机版本）→ `uv sync --locked` 把 `.venv` 抬到与本机全局逐项一致。
+- **版本日期 bump**：`consts.py LOCAL_VERSION` 20261219 → **20261220**（按当天日期递增定规；`VERSION_NAME` 保持 3.0）。
+- **验证**：`uv lock --check` 通过、`uv sync --locked --dry-run` Would make no changes（venv/lock/pyproject 三方一致）；`tests/test_dependency_floors.py` + `test_ruff_version_sync.py` + `test_version_consistency.py` + `test_version_metadata.py` 共 11 例通过；`sync_ruff_version --check` 报告 ruff 0.17.8 声明一致；quick-check 全过。
+
 ### 依赖声明全量对齐本机版本：docs/Development.md §8 残留旧下限清零（用户 2026-12-20 需求：所有软件包更新到本机版本；总结写入 docs/Changelog.md，完成后提交到 GitHub）
 
 - **核对结果（零漂移，无需升级任何包）**：本机 `.venv` 实际安装版本与 `pyproject.toml`（37 主依赖 + 13 dev 依赖 + 构建后端 `hatchling>=1.33.0`）、`requirements.txt`、`uv.lock` 逐项比对全部一致——`uv lock --check`（108 包解析）与 `uv sync --locked --dry-run`（Would make no changes）双重确认三方一致；`tests/test_dependency_floors.py` 守卫表此前已随本机上抬（av>=19.1.0 / jiter>=0.21.0 / pyqt6-sip>=13.13.2 / pyyaml>=6.0.5），亦一致。

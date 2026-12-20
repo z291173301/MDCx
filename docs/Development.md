@@ -256,7 +256,7 @@ pyyaml>=6.0.5
 ```
 
 - `requires-python` 固定 `>=3.15`（唯一构建目标），不带 upper bound。
-- **依赖升级军规**（真源顺序：`uv.lock` > `pyproject.toml` > `requirements.txt`）：本机升级过的包，下限同步上调（降级不管）；标准流程 `uv lock --upgrade-package <pkg>` → `uv sync --locked` → 同步 requirements.txt → 涉及 cp315 起步包同步 `tests/test_dependency_floors.py` → ruff 走 `python -m scripts.sync_ruff_version`。
+- **依赖升级军规**（真源顺序：`uv.lock` > `pyproject.toml` > `requirements.txt`）：**「本机版本」的基准是本电脑全局环境（`C:\Program Files\Python315` 全局 pip）安装的版本，不是项目 `.venv` 的版本**（2026-12-20 用户定规）——`.venv` 是被同步的一方（`uv sync --locked` 跟进 lock），声明下限跟随全局版本上抬（降级不管）；标准流程 `uv lock --upgrade-package <pkg>` → `uv sync --locked` → 同步 requirements.txt → 涉及 cp315 起步包同步 `tests/test_dependency_floors.py` → ruff 走 `python -m scripts.sync_ruff_version`。
 - 例外 cap 不动：`ruff<0.18`（同步脚本按 lock 自动推导）。
 - ruff 版本以 `uv.lock` 为唯一来源；升级后跑同步脚本，`tests/test_ruff_version_sync.py` 钉死一致性。
 
