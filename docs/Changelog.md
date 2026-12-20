@@ -8,6 +8,14 @@
 
 ## 2026-12-20
 
+### 日志打印顺序调整：番号→文件→网站→通知→时长校验 + 站点耗时段「翻译选项为」文案（用户 2026-12-20 需求：①🕒 分集视频跳过时长校验排到 🌐 [网站] 站点摘要之后；②🚘 [番号] 排到 🙈 [文件] 之前、🌐 [网站] 排到 😸 [通知] 之前；③「翻译为简体中文标题」改成「翻译选项为简体中文标题」；总结写入 docs/changelog.md，完成后提交到 github）
+
+- **时长段整体后移（`core/scraper.py`）**：时长校验 + 补全时长整段从 `show_result()` 之前挪到之后——根因是「🌐 [网站]」站点摘要存在 `res.site_log`、由 `show_result()` 统一写入，而「🕒 分集视频Sxx跳过时长校验 / 时长校验通过 / 已从xx读取补全时长」此前都在它前面落日志。后移后所有时长类日志统一排在站点摘要（及 🍀 数据下载完成）之后；时长校验失败（番号错误）时站点摘要会先显示，便于核对来源站点；`update_nfo` / `complete_filled_fields` 的记账仍发生在翻译与写盘之前，数据行为不变。
+- **主流程两行对调（`core/scraper.py`）**：`🚘 [番号]` 提到 `🙈 [文件]` 之前。
+- **「😸 [通知] 单站点提示」后移（`core/scraper.py`）**：从主流程爬虫前删除，挪到子流程 `show_result()`（🌐 [网站]）之后、时长段之前；判断条件原样（指定单一网站、非单文件模式、非读取/整理模式）。行为变化：与 🌐 [网站] 一样属于「刮削有结果才显示」——爬虫失败或额度用完时这行不再出现。
+- **站点耗时段文案（`core/file_crawler.py`）**：`sprint_source_elapsed` 格式 `翻译为{name}标题` → `翻译选项为{name}标题`（站点耗时行 `site_log` 与请求链两处耗时段三个消费点同步生效；UNDEFINED/UNKNOWN 省略翻译说明的形态不变）。
+- **验证**：`py_compile` 通过；pytest `tests/test_scraper_finished_summary.py` / `test_scraper_remain_list.py` / `test_scraper_single_file_inputs.py` / `test_scraper_shared_number.py` / `test_get_video_duration.py` 52 例通过（本机 pytest 访问系统 Temp 目录 PermissionError，`--basetemp` 指到项目内绕过，环境问题非代码回归）；`ruff check` / `ruff format --check` / `mypy` 对 `scraper.py` + `file_crawler.py` 通过。
+
 ### copy cd-poster → copy part-poster（用户 2026-12-20 需求：Copy Cd-Poster 改成 Copy Part-Poster，与 thumb 侧 copy part-thumb 命名对齐；总结写入 docs/Changelog.md，完成后提交到 github）
 
 - **标注改名（`core/web.py` poster 链路 2 处）**：`result.poster_from` `"copy cd-poster"` → `"copy part-poster"`（显示经 `.title()` 为 `Copy Part-Poster`）；日志 `🍀 Poster done！(copy part-poster)`。复制其他分集海报的内部逻辑（同目录校验、保留源扩展名、剧级共享路径直接复用）不变。
