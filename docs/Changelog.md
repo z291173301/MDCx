@@ -8,6 +8,21 @@
 
 ## 2026-12-20
 
+### 扫描完成行 + 图片成功日志中文化「中文描述，耗时N秒」（用户 2026-12-20 需求：①「完成！找到24个，跳过已刮削0个，重复软链0个，耗时0.29s」改成「搜索完成！找到24个视频/STRM，跳过已刮削0个，重复软链0个，耗时0.29s」；②🍀 Episode poster done！(local same name) / 🍀 Poster done！(Huangguoai) / 🍀 Fanart done！(network thumb) 等括号来源改中文描述、耗时改「耗时N秒」，经确认 Poster/Fanart 全部成功变体统一处理）
+
+- **扫描完成行（`base/file.py` 2 处）**：`🎉 完成！找到 {n} 个，跳过已刮削 {skip} 个，重复软链 {n} 个，耗时 {t}s` → `🎉 搜索完成！找到{n}个视频/STRM，跳过已刮削{skip}个，重复软链{n}个，耗时{t}s`（show_traceback_log 与 log_text 两通道同步）。
+- **图片成功日志统一「中文描述，耗时N秒」（`core/web.py` 11 处 + `core/image.py` 2 处）**：来源括号改中文、耗时后缀 `(t)s` → `耗时{t}秒`——Episode poster done！使用本地同名图片；Poster done！网站{source} / 使用本地同名图片 / 复制局部海报 / 复制Thumb / MGStage备用图源；Fanart done！网络下载Thumb / 复制Thumb / 复制CD-Fanart（措辞后按同日需求定为复制Part-Fanart，见下条）；ExtraFanart done！{source}，成功{succ}/{total}张。`local same name, {scraping_type}` / `copy thumb, {scraping_type}` 的英文刮削类型后缀一并去掉（`poster_from` 内部标识不变，仅日志显示）。
+- **`core/image.py` 新增 `POSTER_CROP_DONE_LABELS`**：`thumb center/right/face` → 居中裁剪 / 右侧裁剪 / 人脸识别裁剪，未知来源值原样显示。
+- **验证**：ruff format/check + mypy（改动 5 文件）通过；全量 pytest 4119 例通过（`test_duanju_display_simulation.py` 6 例 ERROR 为 F:\国产短剧 外部素材缺失既有环境问题）。
+
+### 「🍀 数据下载完成」后移到时长类日志之后（用户 2026-12-20 需求：🍀 数据下载完成！耗时6.62秒 永远打印在「🕒 分集视频S01E17跳过时长校验：单集实际时长与整部刮削时长不可比」之后）
+
+- **`show_result` 拆分（`core/utils.py`）**：`show_result(res)` 不再打印「🍀 数据下载完成」，新增独立 `show_done(start_time)` 打印该行——原实现把完成行写在站点摘要函数内，导致它排在 🕒 时长类日志之前。
+- **主流程后移（`core/scraper.py`）**：`show_done` 移到时长校验/补全整段之后，显示顺序定稿 番号 → 文件 → 网站 → 通知 → 时长校验 → 数据下载完成；时长校验失败（番号错误）提前返回时不打印完成行。
+- **提前返回分支补齐**：读取模式 / 整理模式原地锁定两个 `show_result` 后提前 return 的分支紧跟 `show_done`，原有输出不变。
+- **测试同步**：`tests/core/test_debug_log_switches.py` 两处调用改 `show_result(res)` 新签名。
+- **验证**：pytest `tests/core` 654 例通过。
+
 ### 日志文案逗号全角化 `,` → `，` + Amazon 跳过行去括号与类型中文化（用户 2026-12-20 需求：①🔎 Amazon搜索：仅「有码番号/官方网站」保留，当前(类型=duanju,马赛克=国产)已跳过 改成 当前类型=国产短剧，马赛克=国产，已跳过；②软件日志页的所有 `,` 全部改成 `，`；总结写入 docs/changelog.md，完成后提交到 github）
 
 - **Amazon 跳过行（`core/web.py` `_get_big_poster`）**：`(类型={result.scraping_type.value}, 马赛克=…) 已跳过` → `类型={type_title(result.scraping_type)}，马赛克=…，已跳过`——去括号、半角逗号换全角；类型值从英文枚举值（如 `duanju`）改走 `core/scrape_sites/type_sites/_base.py::type_title` 中文名（与「锁定刮削类型」下拉框同口径：DUANJU→国产短剧、GUOCHAN→国产传媒等，未匹配档回退枚举值）。
