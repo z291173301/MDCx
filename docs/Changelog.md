@@ -8,6 +8,11 @@
 
 ## 2026-12-21
 
+### 全仓库语法复扫（venv 3.15）0 损坏 + 语法扫描解释器纪律入档 Development.md（用户 2026-12-21 需求：再扫一遍还有没有别的语法损坏，把 Python 3.13 误判修掉；结论写入 docs/Changelog.md）
+
+- **复扫结论**：用项目 venv 解释器（`uv run python`，Python 3.15.3）ast.parse 扫 mdcx/tests/scripts 共 1279 个 py 文件，**0 语法损坏**——此前「except A, B: 语法损坏」系用 WorkBuddy 自带 Python 3.13 扫描的误判（PEP 758 在 Python 3.14+ 合法、ruff `--target-version py315` 规范写法），误报未入库、未污染任何历史提交。
+- **解释器纪律（`docs/Development.md` §21 补充）**：语法扫描/静态解析必须用项目 venv 解释器（`uv run python`，Python 3.15.3），判断语法合法性一律以它的 ast.parse 结果为准；低版本解释器（如 WorkBuddy 自带 3.13）会把全仓库上百处大面积误报成「语法损坏」。
+
 ### CF bypass 未配独立代理时回退主代理（修 TheJavDB_JSON 恒「TRAWL 返回 HTTP 502」）+ 「查看JSON」双击 ⏳ 只打一次定稿（用户 2026-12-21 需求：点 TheJavDB_JSON 查看JSON 报 遭遇Cloudflare挑战页且Bypass失败: HTTP 502 + TRAWL 返回 HTTP 502，浏览器手动验证能过但不能次次手动；另确认双击查看JSON按钮 ⏳ 提示打两次，改只打一次）
 
 - **根因（bypass 链路出口 IP 不对齐）**：直连请求按代理分流走主代理（实测 `http://127.0.0.1:7897`）命中 CF 挑战后，bypass 把目标交给 TRAWL（`127.0.0.1:8191`）时**不带任何代理**——solver 的 Camoufox 直连：被墙/强 CF 站点直连到不了站或解不出挑战（TRAWL 对浏览器层失败统一回 HTTP 502），即便偶而解出，cf_clearance 绑定在 solver 直连出口 IP 上，换到走代理的直连请求也无效，挑战永远解不掉。

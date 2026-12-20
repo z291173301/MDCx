@@ -767,3 +767,4 @@ AVMOO/AVSOX/AVHeat 必须参与发行日/时长/演员补齐：来源行按详�
 - 性质澄清：Temp\pytest-of-ZhouHan 不是「复制测试文件去跑」——测试代码始终在 `D:\@Data\MDCx\tests` 原地运行；那是 pytest tmp_path 夹具给用例写真实文件（输出目录/配置/图片夹具等）的**测试数据临时目录**，pytest 按轮次自动编号（pytest-N）并保留最近几轮、更旧的自动清理。用例要写真实文件，临时目录无法取消（2026-12-21 用户定稿：非用不可就保持默认 Temp\pytest-of-ZhouHan，不往项目里落 .pytest_tmp）。
 - 已知故障模式：Temp 被系统/清理工具波及时，pytest 的临时根可能失联，出现全量用例 setup 集体 FileNotFoundError（2026-12-20 实测 4162 例 ERROR）——这不是测试或代码问题，**直接重跑即可恢复**；不要为此改 basetemp 或搬测试。
 - 执行口径：以后任何人/会话跑测试都是项目根下 uv run pytest ...（全量或指定 tests/xxx.py），禁止把 tests 复制到 Temp 或其他目录执行；若发现 pytest-of-ZhouHan 之外的临时落点（如项目内 .pytest_tmp），视为违反本条，检查 addopts 是否被改动并恢复默认。
+- 解释器纪律（2026-12-21 补充，源于一次误判教训）：任何语法扫描/静态解析**必须用项目 venv 解释器**（`uv run python`，Python 3.15.3）。`except A, B:` 不加括号是 PEP 758（Python 3.14+）合法语法、也是本项目规范写法——ruff `--target-version py315` 会主动把 `except (A, B):` 去掉冗余括号；拿低版本解释器（如 WorkBuddy 自带 3.13）ast.parse 会把全仓库上百处误报成「语法损坏」（2026-12-21 实际发生过一次，幸未入库）。判断语法是否合法，以 `uv run python` 的 ast.parse 结果为准。
