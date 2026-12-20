@@ -8,6 +8,12 @@
 
 ## 2026-12-20
 
+### 启动自检日志分组：Cookie 检查全部完成后才打印 JavDB_APP 登录（用户 2026-12-20 需求：优先打印 Cookie 检查相关日志，然后再打印 JavDB_APP 登录相关日志，Cookie 检查与 JavDB_APP 登录日志内部顺序随机即可；总结写入 docs/changelog.md，完成后提交到 github）
+
+- **哨兵线程 join 后置（`controllers/main_window/window_ops.py`）**：原先 JavDB_APP Token 自检虽最后 start，但与各 Cookie 检查线程并发执行，日志落页随响应快慢漂移（实测 JavDB_APP 登录行穿插在数据库/AVEntertainments/JavBus/FC2CMADB 行之间）。现 `_spawn_check` 加 keyword-only `_collector` 参数收集 Cookie 检查线程对象（FC2 / JavBus / FC2CMADB / ThePornDB / AVEntertainments / JavDB Cookie×3），末尾改由哨兵线程 join 全部收集线程后才执行 `startup_check_javdb_app_token`（内部三账号顺序校验原口径不变）——JavDB_APP 登录行必然晚于全部 Cookie 检查行，两组内部顺序仍随机；哨兵为 daemon 线程，conftest 后台线程 join 兜底不受影响。
+- **注释同步（`main_window.py`）**：首帧检测网络面板处的过时注释（`_startup_checks_serial` 串行队列）改为当前事实（并发调度 + 哨兵 join 后置）。
+- **测试**：`tests/test_javbus_cookie_check.py` `_SyncThread` 桩补 `join()`（同步线程 start 即执行完、无事可等，供哨兵 join 调用），启动顺序用例补断言 `calls[-1] == "javdb_app_token"`（JavDB_APP 必须最后启动）；同文件 + `tests/test_javdb_app_startup_token.py` 37 例通过。
+
 ### 日志页分隔线补位：完成块/🏖 休息进度行/⏸ 休息提示三处之后各补一条 112 格分隔线（用户 2026-12-20 需求：🏖 已累计刮削…行后、⏸ 休息0秒…行后、21/24 …新的刮削线程行后各加一条分隔线；总结写入 docs/changelog.md，完成后提交到 github）
 
 - **三处以分隔线收尾（`core/scraper.py`，新增模块常量 `LOG_SEPARATOR_LINE` = 112 格等号）**：①任务完成块（普通逐文件完整块与短剧聚合剧首块，即「新的刮削线程」行所在块）之后补分隔线——聚合路径按 `first_done` 判定，剧内其余集的 └ 行不跟分隔线；②🏖 休息进度行（普通 `🏖 已累计刮削 N/M，已连续刮削 …` 与短剧聚合剧级行）之后补分隔线；③⏸ 休息提示行（`⏸ 休息 N 秒，将在 … 继续刮削剩余的 M 个任务...`）之后补分隔线。
