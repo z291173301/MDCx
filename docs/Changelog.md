@@ -8,6 +8,13 @@
 
 ## 2026-12-20
 
+### 国产短剧提取标题季标记等价归一：第二季 = 第2季 = 第02季 = S2 = s2（用户 2026-12-20 需求：国产短剧提取标题时第二季等价于第2季等价于第02季等价于S2等价于s2，第一季等价于第1季等等价于第01季等价于S1等价于s1，其他的以此类推；总结写入 docs/changelog.md，完成后提交到 github）
+
+- **新增 `normalize_season_marks`（`core/tvshow/episode_index.py`）**：季标记等价归一成中文「第N季」形态（站上条目剧名即此形态，如「母上攻略第二季」）——「第X季」（阿拉伯含补零 `第2季`/`第02季`、中文数字 `第二季`~`第九十九季`）与 `S2`/`s2`/`S02` 统一归一；`series_name_from_file` 对文件名与目录名先归一再剥集数，「剧名 第二季」「剧名 第2季」「剧名第02季」「剧名S2」「剧名s2」提取出的剧名同为「剧名第二季」（前邻汉字时分隔空格一并消费，五种写法 number 归一严格等价，Same Number 共享随之生效）。
+- **边界防护**：`S01E05`/`剧名S2E5` 的 S 前缀是 SxxEyy 集数标记的季前缀，整体随集数剥除不参与归一（S 后不跟数字/E/e）；S 前是字母/数字不归一（防番号 `MKBD-S39`、`X2S3` 误伤）；「S01E05 第二季」组合里季标记前的空格是 SxxEyy 剥尾锚定边界、保留不动；季数 >99（`第123季`）原样保留。
+- **搜索词链路（`core/keywords/duanju.py`）**：`normalize_title_key` 比较前先归一季标记——搜索词「剧名S2」与站上条目「剧名第二季」直接全等 100 分（原共同字覆盖率仅 ~33）；书名号剧名 `《剧名S2》EP3` 同样归一；以「第N季」结尾的剥尾剧名紧跟一个去季变体兜底（站上条目可能不带季名，带季词搜不到时用去季词再试）。
+- **测试**：`tests/core/test_tvshow_output.py` 新增 `test_season_mark_equivalence`（8 种后缀 × 3 种位置全等价）、`test_normalize_season_marks`（14 例边界防护）、`test_series_name_from_file_keeps_sxxeyy_strip_behavior`（SxxEyy 既有剥尾不变）；`tests/core/test_keywords.py` 新增 `test_build_keywords_duanju_season_mark_equivalence`（6 种写法搜索词等价 + 去季兜底）与 `test_title_match_score_season_marks_equivalent`（全等 100 + 不同季仍区分）。
+
 ### 图片下方来源提示 local same name (portrait poster) 翻译为中文（用户 2026-12-20 需求：软件界面缩略图、封面图下方的刮削完成后的 local same name (portrait poster) 翻译为中文，英文太长了不好显示会占两行；总结写入 docs/Changelog.md，完成后提交到 github）
 
 - **显示层映射 `_FROM_DISPLAY_NAMES`（`image.py`）**：`PreviewImageLoader._load_one` 组装来源标签时按映射取中文短名——`local same name` → `本地同名`、`local same name (portrait poster)` → `本地同名(竖版海报)`，显示为 `本地同名(竖版海报): 800*538/123KB`（原英文 `.title()` 后 34 字符，一行放不下折两行）；映射未命中的来源走原 `removeprefix("Official·").title()` 链路，`Official·` 前缀剥离规则不变。
