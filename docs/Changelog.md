@@ -8,6 +8,13 @@
 
 ## 2026-12-20
 
+### 日志文案：复制CD-Fanart→复制Part-Fanart、Nfo done→NFO done（用户 2026-12-20 需求：①复制CD-Fanart 改成 复制Part-Fanart；②Nfo done 改成 NFO done；总结写入 docs/changelog.md，完成后提交到 github）
+
+- **Fanart 复制行（`core/web.py` 1 处）**：`🍀 Fanart done！复制CD-Fanart，耗时…秒` → `复制Part-Fanart`，与 poster/thumb 侧已定稿的 Copy Part-Poster / Copy Part-Thumb 分集命名对齐（内部标识无 `copy cd-fanart`，仅此一处日志文案）。
+- **NFO 完成行（`core/nfo/video.py` + `core/nfo/duanju.py` 各 2 处）**：`🍀 Nfo done！(old)/(new)` → `NFO done！`——缩写规范全大写；(old)/(new) 与耗时后缀不变。
+- **注释同步（`utils/file.py`）**：原子写入 docstring 引用的日志文案「Nfo done!」同步为「NFO done!」（`tests/test_write_atomic_verify.py` docstring 为 v2.0.9 历史实测描述，保留原文）。
+- **验证**：py_compile 4 文件通过；源码 grep 无 `Nfo done` / `复制CD-Fanart` / `cd-fanart` 残留；`tests/test_write_atomic_verify.py` 4 例通过。
+
 ### 启动自检日志分组：Cookie 检查全部完成后才打印 JavDB_APP 登录（用户 2026-12-20 需求：优先打印 Cookie 检查相关日志，然后再打印 JavDB_APP 登录相关日志，Cookie 检查与 JavDB_APP 登录日志内部顺序随机即可；总结写入 docs/changelog.md，完成后提交到 github）
 
 - **哨兵线程 join 后置（`controllers/main_window/window_ops.py`）**：原先 JavDB_APP Token 自检虽最后 start，但与各 Cookie 检查线程并发执行，日志落页随响应快慢漂移（实测 JavDB_APP 登录行穿插在数据库/AVEntertainments/JavBus/FC2CMADB 行之间）。现 `_spawn_check` 加 keyword-only `_collector` 参数收集 Cookie 检查线程对象（FC2 / JavBus / FC2CMADB / ThePornDB / AVEntertainments / JavDB Cookie×3），末尾改由哨兵线程 join 全部收集线程后才执行 `startup_check_javdb_app_token`（内部三账号顺序校验原口径不变）——JavDB_APP 登录行必然晚于全部 Cookie 检查行，两组内部顺序仍随机；哨兵为 daemon 线程，conftest 后台线程 join 兜底不受影响。
