@@ -8,6 +8,13 @@
 
 ## 2026-12-20
 
+### 日志文案中文化：站点耗时行/Thumb done!/Movie done!（用户 2026-12-20 需求：①🌐 [网站] JavDay (zh_cn) (0.00s) → 🌐 [网站] JavDay，翻译为简体中文标题，耗时0.00秒；②🍀 Thumb done! → 🍀 缩略图下载完成！；③🍀 Movie done! → 🍀 影片信息刮削完成！；总结写入 docs/changelog.md，完成后提交到 GitHub）
+
+- **站点耗时段收口为 `sprint_source_elapsed`（`core/file_crawler.py`，替代 `sprint_source`）**：三个消费点统一——站点耗时行（`site_log`）、请求链两处耗时段（`req_info`），格式 `JavDay，翻译为简体中文标题，耗时0.00秒`（耗时保持原 `.2f` 两位小数）；语言中文名映射 `_TITLE_LANGUAGE_LOG_NAMES`——zh_cn 简体中文 / zh_tw 繁体中文 / jp 日语 / en 英语，UNDEFINED/UNKNOWN 省略翻译说明显示 `JavDay，耗时0.00秒`；docstring 对旧函数的引用同步。
+- **`🍀 Thumb done！` → `🍀 缩略图下载完成！`（`core/web.py` 5 处）**：`(来源)(耗时s)` 后缀不动；来源含 local same name / copy cd-thumb / 站点名 / dmm_fallback / mgstage_fallback。
+- **`🍀 Movie done！` → `🍀 影片信息刮削完成！`（`core/file.py` 8 处）**：无后缀 6 处；带中文说明后缀 2 处（目标已存在同名文件按「保留目标文件」策略不移动）顺带把残留的半角叹号统一为全角；`(源与目标相同，跳过软/硬链接)` 后缀保留。
+- **验证**：实测六种语言态输出（zh_cn/zh_tw/jp/en/undefined/unknown）全部符合口径；全包编译 + ruff format/check、mypy 通过；定向 pytest `tests/test_file_crawler_runtime.py`（含 site_log 站名断言）69 例 + `tests/core/test_debug_log_switches.py` 4 例全部通过。
+
 ### 日志文案标点全角化：! → ！、: → ：+「📺文件数量」紧贴回归 + 界面片段源同步修复（用户 2026-12-20 需求：软件日志页的所有 `!` 改成 `！`、所有 `:` 改成 `：`、`📺 文件数量: 24` 改成 `📺文件数量：24`；确认口径：图标紧贴 + 全角冒号，冒号后不加空格；总结写入 docs/changelog.md，完成后提交到 github）
 
 - **354 处文案标点批量替换（39 个文件）**：用 ast 定位「写入软件日志页」的调用区间（`LogBuffer.log/error/info/web/req()` 链上的 `.write()` + `show_log_text`/`show_log_text_color`）+ tokenize 只改区间内 `STRING`/`FSTRING_MIDDLE` 文案 token——f-string 表达式、`{e!s}` 转换、`:<13` 格式说明符都在非文案 token 内天然免疫；显式排除 URL `://`、时间 `12:30:45`、盘符与格式符冒号（后接字母数字或 `./,;<>^=+-#%\/"'` 保留半角）；`! ` / `: ` 后紧跟的一个半角空格随全角标点吸收（`读取失败: boom` → `读取失败：boom`）。示例：`🍀 Move {f} done!` → `🍀 Move {f} done！`、`🥺 Download failed! {url}` → `🥺 Download failed！{url}`、` Mediainfo 已存在，跳过: {p}` → `…跳过：{p}`。
