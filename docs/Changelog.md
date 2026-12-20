@@ -8,6 +8,18 @@
 
 ## 2026-12-20
 
+### 软件日志页分隔线统一 112 字符（用户 2026-12-20 需求：软件日志页的分隔线全部改成 112 格；总结写入 docs/changelog.md，完成后提交到 GitHub）
+
+- **28 处分隔线统一为 112 个 `=`**：24 处 108 字符字面量（`base/file.py` 4、`base/image.py` 1、`base/video.py` 2、`controllers/main_window/scrape_control.py` 1、`controllers/main_window/settings_actions.py` 1、`controllers/main_window/window_ops.py` 1、`core/main_page/scrape_stop.py` 2、`core/scraper.py` 4、`core/file_crawler.py` 1 处 `'=' * 108`、`core/scraper.py` 另有 1 处 `"=" * 108`、`tools/emby_actor_image.py` 4、`tools/emby_actor_info.py` 2、`tools/subtitle.py` 2）+ `base/file.py` 清理空文件夹流程 2 处 `"=" * 80`，全部改为 112 字符（乘法写法改 `"=" * 112`）。
+- **不属软件日志页的分隔线不动**：`core/net_check/report.py` 的 `REPORT_SEPARATOR = "=" * 88`（网络诊断剪贴板报告）、`core/amazon_database.py` 的 `"=" * 60`（统计报告写文件）、`core/tool_page/` 的 `"=" * 80` / `"=" * 60`（工具页日志）、源码注释装饰线与 docstring 表格线。
+- **验证**：全包编译 + ruff format/check、mypy 通过；定向 pytest `tests/test_log_left_align.py` + `tests/core/test_debug_log_switches.py` 11 例通过（分隔线无长度断言，无回归）。
+
+### 补记：日志标点全角化 + 「📺文件数量」紧贴定规二改（上一轮未提交成果随本轮一并入库）
+
+- **日志标点全角化（40 文件 296 行）**：写入软件日志页的字符串字面量内英文 `!` → `！`、`:` → `：`（`://`、`!s`/`:.2f` 等格式符不动；ast+tokenize 定位 LogBuffer/show_log_text 调用实参内文案段，一次性脚本已清理）；41 个修改文件 UTF-8 严格解码校验全部合法，全包编译/ruff/mypy 通过。
+- **「📺文件数量」统计行定规二改（撤销同日早前「图标后一格」口径，93 行条目作废）**：`mdcx/utils/__init__.py` 的 `_ICON_TIGHT_EXCEPTIONS` 置入 `("📺文件数量",)`（图标紧贴），`core/scraper.py` 源码改 `"📺文件数量".ljust(15) + f"：{task_count}"`（冒号全角）；实测源码带不带图标后空格清洗后统一为 `📺文件数量：24`，旧版程序半角冒号行显示 `📺文件数量: 24`（冒号后一格保留，英文标点后留格规则）。
+- **测试同步**：`tests/test_log_left_align.py` 的 `_case_strip_log_spaces_icon_gap_20261220_rules` 断言随新定规更新——紧贴 + 全角冒号（3 种源码写法归一）、半角冒号旧行口径、⏳ 清理空文件夹两格例外与幂等保持不变。
+
 ### 日志文案中文化：新文件夹创建成功提示（用户 2026-12-20 需求：把 "🍀 New Folder done!" 改成 "🍀 新文件夹创建成功！"）
 
 - `mdcx/core/file.py` 创建目标文件夹成功后的日志由英文 "🍀 New Folder done!" 改为 "🍀 新文件夹创建成功！"，与该函数其余中文日志口径一致。
