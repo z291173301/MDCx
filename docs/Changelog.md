@@ -8,6 +8,13 @@
 
 ## 2026-12-20
 
+### 演员库维护：并发进度跳档修复（跨阈值打印+耗时/剩余预估）+ 未命中日志统一加行号（用户 2026-12-20 需求：①一键维护「剔除男演员」跑批时进度停在 876/2928 很久没有任何输出，分析原因给出解决方案并修复；②⚪/⚠️ 未命中日志加行号方便回表定位；总结写入 docs/changelog.md，完成后提交到 GitHub）
+
+- **进度跳档根因**：五个演员库维护模块的进度日志统一是 `completed % progress_interval == 0 or completed == total` 取模打印（interval=总数//10）——`asyncio.wait(FIRST_COMPLETED)` 一批可能同时完成多个任务，`completed` 一次跳多个时 292 这类倍数档位会永远命不中，中间档位静默丢失；实测 2928 条、批完成 3~5 个的场景下 10 档只能打出 3 档（876 → 2628 → 2928），加上 TMDB 自适应限流（约 2~3.5 条/秒，全量本需 20~50 分钟），观感即「卡死」。用户日志中 1168/1460/1752/2044/2336 五档全部被跳过即此 bug。
+- **修复：新增 `_ProgressReporter` 跨阈值进度打印（`tools/actor_db_tool/models.py`）**：改为「自上次打印起累计完成数跨过 interval 即打印」（`completed - last_logged >= interval`），并发批跳档不再丢档；每档附百分比、已用时长与预计剩余（`_fmt_duration`：65→"1分05秒"），可直观区分「慢请求在正常跑」与「真卡死」。五模块统一接入：`clean_male`（剔除男演员）、`tmdb_verify`（校验TMDB ID字段）、`javdb_fill`（JavDB获取中文名/曾用名，两轮 `_drain` 各自独立计时）、`xlsx_modes`（六种跑批模式）、`sync_avdb`（AVdb同步）——其中 sync_avdb 用 `finally` 挂接打印，覆盖 `continue` 路径（跳过男优/新建行/空条目此前根本不进进度计数）。
+- **未命中/失败日志统一加行号（`tools/actor_db_tool/xlsx_modes.py` 7 处，格式 `行N 名字`，无方括号）**：此前 `⚪ 名字: JavDB无中文名`、`⚠️ 名字: JavDB 未匹配到演员`、`⚠️ 名字 未在 LibreDMM 找到链接`、`⚠️ 名字 TMDB 未查询到数据`、`⚠️ 名字 未配置 TMDB API KEY`、`⚠️ 名字: Minnano未找到且原简介为空`、`❌ 名字 处理失败` 均无行号，数千行日志无法回表定位；现统一 `行{row_idx} ` 前缀（row_idx 为 xlsx 实际行号）。✅ 命中行保持既有 `[行N]` 格式不变。
+- **测试**：行为验证（2928 条、批完成 3~5 个 → 10 档完整打印不丢档、末档必为总数；重复/回退计数不打印；小总量逐条打印）；定向 pytest 演员库相关 154 个全部通过（test_actor_db_tool / test_actor_db_filter_male / test_avdb_actor_sync / test_actor_db_button_modules / test_actor_stop / test_actor_clean / test_actor_db_check_fix / test_actor_manager_modules），无回归。
+
 ### 演员库维护十按钮第二轮复审：弹窗替换补齐 + 提交失败兜底 + 工作簿句柄泄漏兜底 + 静默空跑可见性（用户 2026-12-20 需求：全面认真深入仔细严格审查软件工具-演员库维护十个按钮及其他功能的数据处理逻辑，需要时直接联网验证，增强弹出窗口相关代码的健壮性、稳定性、可靠性，自动修复错误和漏洞，总结写入 docs/changelog.md，完成后提交到 GitHub）
 
 - **弹窗替换补齐第四处（`controllers/main_window/actor_db.py`）**：上轮「三处开新窗前统一先显式关闭旧窗」实际只覆盖 `_show_actor_db_check_dialog` 的无问题/发现问题两分支——`_on_actor_db_fix_ready`（自动修复结果窗）直接覆盖 `self._actor_db_check_box` 引用，仍显示的旧弹窗会失去最后引用被 PyQt 立即销毁 C++ 对象（可见窗口瞬间消失）。本轮补 `_close_actor_db_box()` 与其余分支同口径。
