@@ -8,6 +8,12 @@
 
 ## 2026-12-20
 
+### 日志页分隔线补位：完成块/🏖 休息进度行/⏸ 休息提示三处之后各补一条 112 格分隔线（用户 2026-12-20 需求：🏖 已累计刮削…行后、⏸ 休息0秒…行后、21/24 …新的刮削线程行后各加一条分隔线；总结写入 docs/changelog.md，完成后提交到 github）
+
+- **三处以分隔线收尾（`core/scraper.py`，新增模块常量 `LOG_SEPARATOR_LINE` = 112 格等号）**：①任务完成块（普通逐文件完整块与短剧聚合剧首块，即「新的刮削线程」行所在块）之后补分隔线——聚合路径按 `first_done` 判定，剧内其余集的 └ 行不跟分隔线；②🏖 休息进度行（普通 `🏖 已累计刮削 N/M，已连续刮削 …` 与短剧聚合剧级行）之后补分隔线；③⏸ 休息提示行（`⏸ 休息 N 秒，将在 … 继续刮削剩余的 M 个任务...`）之后补分隔线。
+- **⏸ 行首尾空行定规被分隔线取代**：2026-12-19 的「⏸ 休息提示前后各留一个空行」自本次起改为行后补分隔线，提示行不再带首尾 `\n`——分隔线与相邻行紧贴（按用户示例效果），避免「空行+分隔线」双重分隔；`scrape_duanju/agg.py` 完成日志 docstring 的旧定规描述同步。
+- **验证**：py_compile 通过；pytest `tests/test_scraper_finished_summary.py` / `test_scraper_remain_list.py` / `test_scraper_shared_number.py` / `test_scraper_single_file_inputs.py` / `tests/core/test_debug_log_switches.py` 9 例通过（`tests/test_duanju_display_simulation.py` 6 例 ERROR 为 F:\国产短剧 外部素材缺失的既有环境问题，与本改动无关）；ruff format/check + mypy（改动文件）通过。
+
 ### 统计行「🎬 文件数量」图标后一格回归（用户 2026-12-20 需求：🎬文件数量：24 改成 🎬 文件数量：24；总结写入 docs/changelog.md，完成后提交到 github）
 
 - **源码加空格（`core/scraper.py` 统计行）**：`"🎬文件数量".ljust(15)` → `"🎬 文件数量".ljust(15)`（撤销同日的「图标紧贴」定规，回到与 ⏰ 开始时间 / 🏁 结束时间 / ⏱ 总计耗时 / 🍕 平均耗时 一致的「图标后一格」；全角冒号与 ljust(15) 数字列对齐不变）。
