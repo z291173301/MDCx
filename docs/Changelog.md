@@ -8,6 +8,11 @@
 
 ## 2026-12-20
 
+### copy cd-poster → copy part-poster（用户 2026-12-20 需求：Copy Cd-Poster 改成 Copy Part-Poster，与 thumb 侧 copy part-thumb 命名对齐；总结写入 docs/Changelog.md，完成后提交到 github）
+
+- **标注改名（`core/web.py` poster 链路 2 处）**：`result.poster_from` `"copy cd-poster"` → `"copy part-poster"`（显示经 `.title()` 为 `Copy Part-Poster`）；日志 `🍀 Poster done！(copy part-poster)`。复制其他分集海报的内部逻辑（同目录校验、保留源扩展名、剧级共享路径直接复用）不变。
+- **验证**：compileall 通过；源码 grep 无 `copy cd-poster` 残留。
+
 ### 国产短剧跳过 MGStage 官方直构兜底（用户 2026-12-20 需求：国产短剧刮削没有 DMM/MGStage 兜底这一步，因为 DMM/MGStage 这两个站点上就没有国产短剧；总结写入 docs/Changelog.md，完成后提交到 github）
 
 - **排查结论**：DMM 兜底三处（thumb 兜底、poster 链路、`_direct_image_candidates` 定序候选）本就有 `dmm_images_allowed` 白名单门禁（`DMM_IMAGE_ALLOWED_SCRAPING_TYPES = {YOUMA, DONGMAN, OFFICIAL}`，不含 DUANJU），国产短剧本来就不走，无需改；**MGStage 三处都没排除短剧**——thumb 兜底、poster 兜底只判 `image_source_plan(result) != "wuma"`，`_direct_image_candidates` 的 MGStage 分支 docstring 明写「不受类型门禁影响」，短剧会白跑直构探测请求。
