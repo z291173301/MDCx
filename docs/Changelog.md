@@ -8,6 +8,13 @@
 
 ## 2026-12-20
 
+### 依赖声明全量对齐本机版本：docs/Development.md §8 残留旧下限清零（用户 2026-12-20 需求：所有软件包更新到本机版本；总结写入 docs/Changelog.md，完成后提交到 GitHub）
+
+- **核对结果（零漂移，无需升级任何包）**：本机 `.venv` 实际安装版本与 `pyproject.toml`（37 主依赖 + 13 dev 依赖 + 构建后端 `hatchling>=1.33.0`）、`requirements.txt`、`uv.lock` 逐项比对全部一致——`uv lock --check`（108 包解析）与 `uv sync --locked --dry-run`（Would make no changes）双重确认三方一致；`tests/test_dependency_floors.py` 守卫表此前已随本机上抬（av>=19.1.0 / jiter>=0.21.0 / pyqt6-sip>=13.13.2 / pyyaml>=6.0.5），亦一致。
+- **唯一漂移处：`docs/Development.md` §8 依赖段 6 处旧版本同步到本机版本**：核心清单 PyQt6 6.11.0→**6.12.1**、curl-cffi>=0.17.0→**>=0.17.1**；cp315 wheel 下限清单 av>=19.0.2→**>=19.1.0**、jiter>=0.19.0→**>=0.21.0**、PyQt6-sip>=13.13.1→**>=13.13.2**、pyyaml>=6.0.4→**>=6.0.5**；「例外 cap 不动」列表移除早已删除的 `pyqt6<6.12`（pyproject.toml / requirements.txt 均无此上限，6.12.1 起无 cap），仅保留 `ruff<0.18`。
+- **不改项**：`docs/Changelog.md` 历史条目里的旧版本号是按日期记载的历史记录；`mdcx/views/posterCutTool.py` 头部「PyQt6 UI code generator 6.11.0」是 pyuic6 生成时戳，均非包版本声明，保持原样。
+- **校验**：`tests/test_dependency_floors.py` + `tests/test_ruff_version_sync.py` 共 6 例通过；`python -m scripts.sync_ruff_version --check` 报告 ruff 0.17.8 声明一致（纯文档改动，无代码变更）。
+
 ### 演员库维护：并发进度跳档修复（跨阈值打印+耗时/剩余预估）+ 未命中日志统一加行号（用户 2026-12-20 需求：①一键维护「剔除男演员」跑批时进度停在 876/2928 很久没有任何输出，分析原因给出解决方案并修复；②⚪/⚠️ 未命中日志加行号方便回表定位；总结写入 docs/changelog.md，完成后提交到 GitHub）
 
 - **进度跳档根因**：五个演员库维护模块的进度日志统一是 `completed % progress_interval == 0 or completed == total` 取模打印（interval=总数//10）——`asyncio.wait(FIRST_COMPLETED)` 一批可能同时完成多个任务，`completed` 一次跳多个时 292 这类倍数档位会永远命不中，中间档位静默丢失；实测 2928 条、批完成 3~5 个的场景下 10 档只能打出 3 档（876 → 2628 → 2928），加上 TMDB 自适应限流（约 2~3.5 条/秒，全量本需 20~50 分钟），观感即「卡死」。用户日志中 1168/1460/1752/2044/2336 五档全部被跳过即此 bug。

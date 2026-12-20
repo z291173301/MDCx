@@ -243,21 +243,21 @@ MVC 分层：UI → 控制器 → 核心业务 → 爬虫框架 → 基础设施
 
 ## 8. 依赖
 
-核心：PyQt6 6.11.0、httpx、curl-cffi>=0.17.0、lxml + parsel + beautifulsoup4、Pillow + opencv-contrib-python-headless、Jinja2、openpyxl、uvicorn。
+核心：PyQt6 6.12.1、httpx、curl-cffi>=0.17.1、lxml + parsel + beautifulsoup4、Pillow + opencv-contrib-python-headless、Jinja2、openpyxl、uvicorn。
 
 **cp315 wheel 下限清单**（改依赖务必守住）：
 
 ```
-aiohttp>=3.14.5      av>=19.0.2          lxml>=6.2.1
+aiohttp>=3.14.5      av>=19.1.0          lxml>=6.2.1
 pillow>=13.0.0       numpy>=2.5.5        pyinstaller>=6.22.3,<7
-aiofiles>=25.1.0     cffi>=2.1.1         jiter>=0.19.0
-markupsafe>=3.0.4    pydantic-core>=2.50.5  PyQt6-sip>=13.13.1
-pyyaml>=6.0.4
+aiofiles>=25.1.0     cffi>=2.1.1         jiter>=0.21.0
+markupsafe>=3.0.4    pydantic-core>=2.50.5  PyQt6-sip>=13.13.2
+pyyaml>=6.0.5
 ```
 
 - `requires-python` 固定 `>=3.15`（唯一构建目标），不带 upper bound。
 - **依赖升级军规**（真源顺序：`uv.lock` > `pyproject.toml` > `requirements.txt`）：本机升级过的包，下限同步上调（降级不管）；标准流程 `uv lock --upgrade-package <pkg>` → `uv sync --locked` → 同步 requirements.txt → 涉及 cp315 起步包同步 `tests/test_dependency_floors.py` → ruff 走 `python -m scripts.sync_ruff_version`。
-- 例外 cap 不动：`pyqt6<6.12`、`ruff<0.18`（同步脚本按 lock 自动推导）。
+- 例外 cap 不动：`ruff<0.18`（同步脚本按 lock 自动推导）。
 - ruff 版本以 `uv.lock` 为唯一来源；升级后跑同步脚本，`tests/test_ruff_version_sync.py` 钉死一致性。
 
 ---
