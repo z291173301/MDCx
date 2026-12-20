@@ -8,6 +8,12 @@
 
 ## 2026-12-20
 
+### 统计块图标 📺 → 🎬：📺 渲染偏宽换窄图标（用户 2026-12-20 需求：统计块「📺文件数量」的 📺 显示宽度比 ⏰ 开始时间、🏁 结束时间、⏱ 总计耗时、🍕 平均耗时 更宽，不美观，换一个更窄的图标；确认口径：统一换 🎬 场记板，扫描行「📺 找到N个视频」一并换，日志里不再出现 📺；总结写入 docs/changelog.md，完成后提交到 github）
+
+- **图标替换 3 处（3 个文件）**：`core/scraper.py` 统计行改 `"🎬文件数量".ljust(15) + f"：{task_count}"`（图标紧贴 + 全角冒号定规不变）；`base/file.py` 扫描行改 `" 🎬 找到" + str(count_all) + "个视频"`；`utils/__init__.py` `_ICON_TIGHT_EXCEPTIONS` 改 `("🎬文件数量", "📺文件数量")`——📺 条目为旧版日志重洗兼容保留。
+- **测试**：`tests/test_log_left_align.py` `_case_strip_log_spaces_icon_gap_20261220_rules` 断言改 🎬 三种源码写法归一（紧贴 + 全角冒号），新增 🎬 半角冒号行与旧版 📺 全角冒号兼容断言；同文件 2026-10-28 历史快照样例的 `📺 Find 10 movies` 保留不动（历史输入快照，清洗行为不依赖图标语义）。
+- **验证**：`pytest tests/test_log_left_align.py tests/core/test_debug_log_switches.py` 11 例通过（本机 pytest 写系统 Temp 目录 PermissionError，`--basetemp` 指到项目内绕过，环境问题非代码回归）；ruff check/format 4 文件通过。
+
 ### 日志文案中文化：⏰ Start time → ⏰ 开始时间、🖥 Movie path → 🖥 视频路径（用户 2026-12-20 需求：⏰ Start time：2026-12-20 15:41:24 改成 ⏰ 开始时间：2026-12-20 15:41:24、🖥 Movie path: F:\国产短剧 改成 🖥 视频路径: F:\国产短剧；总结写入 docs/changelog.md，完成后提交到 github）
 
 - **9 处文案换词（5 个文件），各处冒号风格保持原样**：`⏰ Start time` → `⏰ 开始时间` 3 处（`core/scraper.py` 2 处全角冒号、`base/file.py` check_and_clean_files 1 处半角冒号+空格）；`🖥 Movie path` → `🖥 视频路径` 6 处（`base/file.py` 2 处、`base/image.py` 1 处、`base/video.py` 2 处均为半角冒号+空格，`tools/subtitle.py` 1 处全角冒号）。
