@@ -8,6 +8,13 @@
 
 ## 2026-12-21
 
+### Xcity_JSON「查看JSON」字段对齐网页展示：补監督/XCITY品番/配信日/收藏数/样照全量（用户 2026-12-21 需求：比较查看JSON获取到的字段和网页展示的字段，把网页上有的但查看JSON缺少的字段转换后添加写入到JSON文件里并展示，网页地址 https://tc.xcity.jp/avod/detail?id=187796；总结写入 docs/Changelog.md，完成后提交到 github）
+
+- **字段对比结论**：网页展示但查看JSON payload 缺失 5 项——監督（主站 koumoku / SEO dt/dd 行有，tc 繁中 Tailwind 版页面本身没有该行）、XCITY品番（站内编号 XCT-187796，三变体都有）、配信日（tc 繁中叫「發行日期」，与発売日/release 的 DVD 発售日是两个字段）、★お気に入り登録数（77）、样照全量列表（主站「サンプル画像をすべて表示する」区 12 张，LD thumbnailUrl 只带 1 张样照 + 封面）。
+- **补齐实现（`crawlers/xcity.py::build_view_payload`）**：新增 `director`（koumoku「監督」→ dt/dd「監督」）、`xcityNumber`（「XCITY品番」三变体兜底）、`distributionDate`（koumoku「配信日」→ tailwind「發行日期」→ dt/dd「配信日」）、`favorites`（koumoku「★お気に入り登録数」行取数字，tc/SEO 变体无该行时用 LD `interactionStatistic.userInteractionCount` 同值兜底）、`sampleImages`（`//div[@id='sample_images']` 全量样照链接，协议相对 `//faws...` 规范化为 https，列表去重）；全部按「页面有才补」原则，拿不到不加不硬造。
+- **实测**：主站 koumoku 版 5 项全齐（director=マサルパンサー / xcityNumber=XCT-187796 / distributionDate=2024/06/26 / favorites=77 / sampleImages 12 张）；SEO dt/dd 版 4 项（favorites 走 LD 兜底，无样照区）；tc Tailwind 版 2 项（監督/favorites/样照在 tc 页面上没有——LD 无 interactionStatistic，不强造）。「查看JSON」弹窗展示与「保存JSON」写文件共用同一 body（26 字段 / 3.6KB），新增字段随展示自动进文件。
+- **测试**：`tests/crawlers/test_xcity.py` 三个 build_view_payload 用例补新字段断言（主站 5 项全断言、tc 断言「页面没有就不强造」、SEO 断言 LD 兜底 favorites）。
+
 ### 作品读音源排查再补一轮收尾（用户 2026-12-21 需求：再查查有没有别的页面读音没查全；结论写入 docs/Changelog.md，完成后提交到 github）
 
 - **本轮新增排查**：xcity 主站 WordPress REST API（`/wp-json/` 与 `/wp-json/wp/v2/search`——`rest_not_logged_in` 401 登录墙，匿名不可用）、xcity 其他子域（api/app/m/sp.xcity.jp 全部 SSL 连接失败=子域不存在，App 无独立公开 API 域）、xcity 主站 sitemap.xml / feed/ / main/（无读音结构）、JavLibrary CN 搜索页（403 反爬，详情页字段业界无读音）、GitHub 开源刮削项目（Movie_Data_Capture/AVDC/ikaros 等——全部 HTML 解析无读音字段）。
