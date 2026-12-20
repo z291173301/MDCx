@@ -757,3 +757,13 @@ AVMOO/AVSOX/AVHeat 必须参与发行日/时长/演员补齐：来源行按详�
 | 赞助作者 | `views/donate_window.py` | `tools/bill_import.py` | 无 |
 
 工具页功能模块 `core/tool_page/`（九工具各一模块）、检测网络页 `core/net_check/`、演员管理 `core/actor/`（八个获取模式 `fetch_modes/`、四个数据工具 `data_tools/`）。分层纪律：core 层不引 PyQt6 GUI（进度日志走回调注入）；同一页功能模块之间零 import（AST 断言守护）；重依赖函数体内延迟导入。
+
+---
+
+## 21. 测试运行纪律（2026-12-21 用户要求，长期有效）
+
+**pytest 一律在项目根直接运行仓库内的 tests/（uv run pytest ...），绝不把测试文件复制到任何地方去跑；pytest 的 tmp_path 临时目录维持默认落点 Temp\pytest-of-ZhouHan，不要加 --basetemp 改落点。**
+
+- 性质澄清：Temp\pytest-of-ZhouHan 不是「复制测试文件去跑」——测试代码始终在 `D:\@Data\MDCx\tests` 原地运行；那是 pytest tmp_path 夹具给用例写真实文件（输出目录/配置/图片夹具等）的**测试数据临时目录**，pytest 按轮次自动编号（pytest-N）并保留最近几轮、更旧的自动清理。用例要写真实文件，临时目录无法取消（2026-12-21 用户定稿：非用不可就保持默认 Temp\pytest-of-ZhouHan，不往项目里落 .pytest_tmp）。
+- 已知故障模式：Temp 被系统/清理工具波及时，pytest 的临时根可能失联，出现全量用例 setup 集体 FileNotFoundError（2026-12-20 实测 4162 例 ERROR）——这不是测试或代码问题，**直接重跑即可恢复**；不要为此改 basetemp 或搬测试。
+- 执行口径：以后任何人/会话跑测试都是项目根下 uv run pytest ...（全量或指定 tests/xxx.py），禁止把 tests 复制到 Temp 或其他目录执行；若发现 pytest-of-ZhouHan 之外的临时落点（如项目内 .pytest_tmp），视为违反本条，检查 addopts 是否被改动并恢复默认。

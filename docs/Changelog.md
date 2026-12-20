@@ -8,6 +8,21 @@
 
 ## 2026-12-21
 
+### CF bypass 未配独立代理时回退主代理（修 TheJavDB_JSON 恒「TRAWL 返回 HTTP 502」）+ 「查看JSON」双击 ⏳ 只打一次定稿（用户 2026-12-21 需求：点 TheJavDB_JSON 查看JSON 报 遭遇Cloudflare挑战页且Bypass失败: HTTP 502 + TRAWL 返回 HTTP 502，浏览器手动验证能过但不能次次手动；另确认双击查看JSON按钮 ⏳ 提示打两次，改只打一次）
+
+- **根因（bypass 链路出口 IP 不对齐）**：直连请求按代理分流走主代理（实测 `http://127.0.0.1:7897`）命中 CF 挑战后，bypass 把目标交给 TRAWL（`127.0.0.1:8191`）时**不带任何代理**——solver 的 Camoufox 直连：被墙/强 CF 站点直连到不了站或解不出挑战（TRAWL 对浏览器层失败统一回 HTTP 502），即便偶而解出，cf_clearance 绑定在 solver 直连出口 IP 上，换到走代理的直连请求也无效，挑战永远解不掉。
+- **修复（`web_async._resolve_cf_bypass_proxy` + 新增 `utils/cf_url.is_loopback_url`）**：未显式配置 `cf_bypass_proxy` 时，若外部CF服务配在**回环地址**（与 MDCx 同机，主代理地址对其可达）且目标 host 命中**代理分流**（`_is_proxy_host`），则回退主代理传给 solver——mirror 走 `x-proxy` 头、/html 走 `proxy` 参数，适配层原样透传 TRAWL per-request proxy；出口 IP 与直连请求对齐，解出的 cookie 立即对直连生效。显式配置永远优先；远端（非回环）TRAWL、目标命中直连白名单、未配主代理三种情形不回退（不猜远端可达性、直连站点出口天然一致）。
+- **双击 ⏳ 只打一次定稿（`controllers/main_window/json_view.py`）**：`request_json_view` 与弹窗「获取JSON」（`_on_refetch_clicked`）在飞占位失败时一律**静默返回**——不重复提示也不起第二线程（用户反馈双击提示打两次；并行会话 91723997 曾按当日旧口径恢复「连点同样提示」，本条按用户最新指示「只打印一次」定稿）。
+- **测试**：`tests/test_web_async_cf_bypass.py` 新增 3 例（resolver 回退矩阵：回环回退/显式优先/远端不回退/直连白名单不回退/无主代理不回退；`/html` 回退带 proxy 参数；mirror 回退带 `x-proxy` 头）；`tests/test_cf_proxy_routing.py` 新增 `test_is_loopback_url`；`tests/test_json_view_refetch.py` 连点用例改「在飞不重复提示、不起第二线程」。
+
+### Xcity_JSON 读音再排查闭环 + 「查看JSON」⏳ 提示恢复 + Prestige 番号映射磁盘持久化（用户 2026-12-21 需求：其他页面也搜一遍有没有读音，把 test_json_view_refetch.py 的 ⏳ 提示也补上，Prestige 官网的番号缓存能不能优化下；总结写入 docs/changelog.md，完成后提交到 github）
+
+- **读音再排查闭环**：DMM affiliate ItemList item 完整字段核对（title/URL/imageURL/iteminfo 等 17 键，无 titleKana 类读音字段）、DUGA（503 不可达）、xcity idol 演员详情页（无读音结构，站内读音只存在于被封的 App API）——叠加此前已实测的详情页三变体/LibreDMM/MGStage/AVBase/FANZA/Wayback/开源 scraper，**prestige-av.com 官网商品 API 是全网唯一可用读音源**，维持现有兜底方案不变。
+- **「查看JSON」⏳ 提示恢复（`controllers/main_window/json_view.py`）**：`request_json_view` 连点在飞时同样打「⏳ X 正在获取中，请稍候…」但不起第二线程（此前在飞静默版，2026-12-21 用户指定连点同样提示）；弹窗「获取JSON」（`_on_refetch_clicked`）在飞时同样恢复打「⏳ X 正在重新获取中，请稍候…」；失败回打「❌ 获取失败」行与批量入口静默（announce=False）保持不变。
+- **Prestige 番号映射磁盘持久化（`crawlers/xcity.py::prestige_title_kana`）**：番号→uuid 映射落盘 `Resources().r("userdata/prestige_sku_uuid.json")`（628KB/12572 条）——重启后命中番号零下载（实测从 13.2 秒降到 1.0 秒，只调商品 API）；磁盘缓存不含目标番号时才重新下载 sitemap 更新映射并写盘（merge 保留旧映射，新上架番号可被发现）；负缓存仅进程内不落盘；`threading.Lock` 防后台线程并发下载/写盘竞态；读写全部异常静默降级（缓存是加速项不影响主流程）。
+- **测试**：`tests/crawlers/test_xcity.py` prestige 组新增 `test_prestige_title_kana_disk_cache_hits_without_sitemap`（盘缓存命中零下载、断言不请求 sitemap）与 `test_prestige_title_kana_disk_cache_missed_sku_redownloads`（盘缓存缺番号重下 sitemap 更新并 merge 写盘），既有 3 例补磁盘缓存路径隔离（tmp_path）；`tests/test_json_view_refetch.py` 的 `test_request_json_view_single_click_announces_and_starts`（连点打两次 ⏳）由失败转通过。
+- **修复写盘竞态损坏**：多会话并行编辑同一文件时，`json_view.py::format_json_body` 的 `except (TypeError, ValueError)` 被并行写回为 Python 2 语法 `except TypeError, ValueError:`（SyntaxError），已恢复 Python 3 括号形式——同文件多会话编辑务必以 git diff 自查后再提交。
+
 ### 检测网络页「查看JSON」反馈口径定稿：批量只打失败站点 + 单站恢复「正在获取中」提示 + 失败回打检测页 + pytest 运行纪律（用户 2026-12-21 需求：①点击 Official·JSON 右侧的查看JSON按钮后要在网络检测页打印出获取失败的站点，获取成功的站点就不用打印了——例如获取全部26个Json站点只有 AVsox、AVheat、AVMOO 失败，就只打印这三个站点的获取失败信息，其他成功的23个站点不用打印；②网络检测页还是要打印 ⏳ Xcity_JSON 正在获取中，请稍候… 这样的内容，打印后获取成功的不用管，获取失败的还要打印出失败消息；③pytest 不要用临时目录，非用不可就保持 Temp\pytest-of-ZhouHan，测试直接在 D:\@Data\MDCx\tests 下原地跑、不复制，此要求写入 development.md 以后长期执行）
 
 - **单站点「查看JSON」恢复「⏳ 正在获取中」提示（`controllers/main_window/json_view.py::request_json_view`）**：单站点击先打「⏳ {站点} 正在获取中，请稍候…」再起线程（连点在飞同样提示但不重复起线程）；新增 `announce` 关键字开关供批量入口关闭该行。
