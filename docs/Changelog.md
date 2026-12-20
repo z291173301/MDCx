@@ -8,6 +8,12 @@
 
 ## 2026-12-20
 
+### 图片下方提示文案去括号 + 修复不能复制（用户 2026-12-20 需求：①本地同名(竖版海报) 改成 本地同名竖版海报；②图片下方文字提示要改成允许复制，目前还是不能复制；总结写入 docs/Changelog.md，完成后提交到 github）
+
+- **文案去括号（`image.py` `_FROM_DISPLAY_NAMES`）**：`local same name (portrait poster)` 显示值 `本地同名(竖版海报)` → `本地同名竖版海报`；`本地同名` 不变。
+- **不能复制的根因是遮挡而非 flag 未生效**：上次 `TextSelectableByMouse` 已在（`page_main.py` 生成产物 L310/L322 均有），但 `label_thumb_size`（x=222~423）恒为空文本的历史遗留，且 raise_ 顺序在其上层，空 QLabel 仍拦截鼠标——`label_poster_size`（x=80~491，提示文本左对齐约 80~320px）的中段 222~320px 拖选/双击无反应，表现为「不能复制」。修复：`main_window.py` 初始化 preview 区时 `self.Ui.label_thumb_size.hide()`，空 label 不再拦截鼠标，整段文本可选；`result_actions.py` 对它的 setText("") 清空调用 hide 后无害。
+- **验证**：compileall 通过；实测显示 `本地同名竖版海报: 40*60/0KB` / `本地同名: 40*60/0KB`；`tests/test_official_display_rules.py` 2 例通过。
+
 ### 国产短剧提取标题季标记等价归一：第二季 = 第2季 = 第02季 = S2 = s2（用户 2026-12-20 需求：国产短剧提取标题时第二季等价于第2季等价于第02季等价于S2等价于s2，第一季等价于第1季等等价于第01季等价于S1等价于s1，其他的以此类推；总结写入 docs/changelog.md，完成后提交到 github）
 
 - **新增 `normalize_season_marks`（`core/tvshow/episode_index.py`）**：季标记等价归一成中文「第N季」形态（站上条目剧名即此形态，如「母上攻略第二季」）——「第X季」（阿拉伯含补零 `第2季`/`第02季`、中文数字 `第二季`~`第九十九季`）与 `S2`/`s2`/`S02` 统一归一；`series_name_from_file` 对文件名与目录名先归一再剥集数，「剧名 第二季」「剧名 第2季」「剧名第02季」「剧名S2」「剧名s2」提取出的剧名同为「剧名第二季」（前邻汉字时分隔空格一并消费，五种写法 number 归一严格等价，Same Number 共享随之生效）。
