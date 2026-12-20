@@ -8,6 +8,14 @@
 
 ## 2026-12-20
 
+### 日志文案逗号全角化 `,` → `，` + Amazon 跳过行去括号与类型中文化（用户 2026-12-20 需求：①🔎 Amazon搜索：仅「有码番号/官方网站」保留，当前(类型=duanju,马赛克=国产)已跳过 改成 当前类型=国产短剧，马赛克=国产，已跳过；②软件日志页的所有 `,` 全部改成 `，`；总结写入 docs/changelog.md，完成后提交到 github）
+
+- **Amazon 跳过行（`core/web.py` `_get_big_poster`）**：`(类型={result.scraping_type.value}, 马赛克=…) 已跳过` → `类型={type_title(result.scraping_type)}，马赛克=…，已跳过`——去括号、半角逗号换全角；类型值从英文枚举值（如 `duanju`）改走 `core/scrape_sites/type_sites/_base.py::type_title` 中文名（与「锁定刮削类型」下拉框同口径：DUANJU→国产短剧、GUOCHAN→国产传媒等，未匹配档回退枚举值）。
+- **日志文案逗号全角化（10 文件 29 处）**：沿用 2026-12-20 标点全角化同款 ast+tokenize 口径——`LogBuffer.log/error/info/web/req() 链上的 .write()` + `show_log_text/show_log_text_color` + `log_console.add_log/log_text/…` 调用区间 + 日志组装变量 `field_log`/`site_log` 的赋值与 `+=`，区间内 `STRING`/`FSTRING_MIDDLE` 文案 token 的 `,` → `，`（`, ` 后随空格吸收）。落点：`base/file.py`（英文等待提示 3）、`base/image.py`/`base/video.py`（英文扫描提示 3）、`config/resources.py`（缺失模块列举/条数提示 4）、`core/amazon_database.py`（1）、`core/file.py`（软/硬链接提示 4）、`core/file_crawler.py`（字段日志 `(…, 舍弃)` 组装 6）、`tools/actress_db.py`（数据库连接提示 2）、`tools/emby_actor_info.py`（头像补齐 4）、`tools/emby_actor_manager.py`（出演统计 2）。
+- **逻辑分隔符豁免**：f-string 表达式内 `','.join(...)` / `', '.join(...)` 的 6 处 join 分隔符全部保留半角（STRING token 剥引号后内容 + 后继 `.join` 判定）；UI 标签、CSV/文件名模板等非日志页字符串不动。
+- **测试同步**：`tests/test_log_left_align.py` `_case_actress_db_connect_log_is_left_aligned` 断言与 docstring 随源码文案改全角逗号（该用例是对 `actress_db.py` 真实输出的断言；其余清洗算法样例为历史输入不动）。
+- **验证**：py_compile 12 文件通过；改后复扫日志区间半角逗号 0 残留；pytest `tests/test_log_left_align.py` / `test_file_move_policy.py` / `test_data_loss_guards.py` / `tests/core/test_debug_log_switches.py` / `test_organize_interval.py` 30 例通过；实测 Amazon 跳过行渲染 `🔎 Amazon搜索：仅「有码番号/官方网站」保留，当前类型=国产短剧，马赛克=国产，已跳过`；ruff format/check + mypy 通过。
+
 ### 日志文案：复制CD-Fanart→复制Part-Fanart、Nfo done→NFO done（用户 2026-12-20 需求：①复制CD-Fanart 改成 复制Part-Fanart；②Nfo done 改成 NFO done；总结写入 docs/changelog.md，完成后提交到 github）
 
 - **Fanart 复制行（`core/web.py` 1 处）**：`🍀 Fanart done！复制CD-Fanart，耗时…秒` → `复制Part-Fanart`，与 poster/thumb 侧已定稿的 Copy Part-Poster / Copy Part-Thumb 分集命名对齐（内部标识无 `copy cd-fanart`，仅此一处日志文案）。
