@@ -8,6 +8,13 @@
 
 ## 2026-12-20
 
+### 成功/失败列表 A-Z 排序：短剧按剧名排序、同剧分集聚在一起（用户 2026-12-20 需求：国产短剧在刮削完成后软件界面的成功/失败列表按照从A-Z的顺序排序，同一部剧所有分集按照A--Z的顺序排在一起，现在乱七八糟的既难看又难找，总结写入docs/changelog.md，完成后提交到github）
+
+- **根因**：成功/失败列表（结果树）的行由刮削链路每集完成时 `signal.show_list_name` 追加，短剧多集异步并发完成、完成序即树序——哪集先刮完哪集排前面，剧与剧、集与集交错，没有任何排序。
+- **实现（界面留存层收口，`controllers/main_window/result_tree_duanju.py`）**：新增排序三件套——`_duanju_row_sort_key`（剧名 casefold 主键 + 剥掉「轮次-序号.」前缀后的集名自然键，前缀完成序号/剧序号不参与比较）、`_move_duanju_row_sorted`（加行后实时插序：找第一个排序键更大的行插入其前，留存层 `_tree_rows` 与树控件节点同步单行移动 takeChild/insertChild，已在正确位置时 no-op）、`_sort_duanju_rows_az`（全量稳定排序：短剧行之间重排、非短剧行槽位不动）。`result_tree.py::show_list_name` 加行后 duck-typed 调用实时插序（通用树逻辑不 import 短剧 Mixin，两个 Mixin 仍互不引用）。
+- **排序口径**：短剧行（聚合登记表有归属剧名的行）按剧名 A-Z 排序、同一部剧所有分集按集名聚在一起，组内自然排序——数字段按数值比较（"第2集" 排在 "第10集" 前）；非短剧行（番号等无归属登记的行）不参与排序、保持追加原位；「短剧合并展示」开关切换重排（`rerender_result_tree_for_agg`）后同样保持这条排序口径，合并态剧行与展开态集行两个形态共用同一排序键，刮削中与刮削完成后列表始终 A-Z 有序。
+- **测试**：`tests/test_result_tree_agg_rerender.py` 新增 5 例（展开态乱序完成剧名 A-Z 且同剧聚集/同剧自然排序第10集在第2集后/合并态剧行 A-Z 且剧序号前缀不干扰/非短剧行保持原位/「短剧合并展示」开关切换重排双向保持 A-Z）；该文件 16 例 + `test_duanju_display_simulation.py` 6 例全过；ruff check/format、mypy 通过。
+
 ### 演员库维护全面审查修复：auto_fix 持锁防丢更新 + 停止按钮空闲毒化防护 + 结果弹窗大库截断渲染 + 退出清理孤儿弹窗 + float 型 tmdbid 归一（用户 2026-12-20 需求：全面严格审查演员库维护十枚按钮及其他功能的数据处理逻辑，用真实 actor_database.xlsx（1.89 万行）模拟运行验证，增强弹出窗口代码健壮性/稳定性/可靠性，自动修复错误漏洞；总结写入 docs/changelog.md，完成后提交到 GitHub）
 
 - **审查范围与模拟运行结论**：十枚功能按钮（补全演员中文姓名/补全LibreDMM链接/补全别名/JavDB获取中文名/JavDB获取曾用名/Minnano-AV补全/删除所有男性演员/校验TMDB ID字段/检查用户演员数据/更新TMDB ID字段）+ 打开演员名数据表 + 一键运行编排器 + 停止按钮 + 结果弹窗全套代码（controllers/main_window/actor_db.py、core/tool_page/actor_db/*、tools/actor_db_tool/*）逐一审查。真实库副本沙盒模拟（只读原文件）：18930 数据行/5342 有 TMDB ID/0 全角残留/0 jp 重复，检查产出 2023 错误（tmdb_no_id 1010、tmdb_dup_url 1011、tmdb_dup 2、jp_empty 1）+ 484 警告，auto_fix 正确删除 1 行 jp 空行、needs_manual 行号偏移换算正确（2024→2023）、cleanup_aliases 命中 9 行——检查/修复主逻辑健康，问题集中在弹窗与并发边界。
