@@ -8,6 +8,15 @@
 
 ## 2026-12-21
 
+### 「查看JSON」全站字段对齐盘点 + AVBase payload 修复（用户 2026-12-21 需求：其他页面也按这个口径补一遍；结论写入 docs/Changelog.md，完成后提交到 github）
+
+- **逐站盘点结论**（网页展示字段 vs payload）：Official·1Pondo/Pacopacomama/10Musume（payload=API 原始全字段+extrafanart，网页字段全含）、Hbox（gtmSetItemList 81 键超全）、FC2（17 键齐）、FC2CMADB（Inertia article 9 键齐）、Caribbean（microdata 12 键齐）、7mmtv（LD 17 键含 actor/director/genre/keywords/publisher，网页字段全含）、HEYZO（API 优先+trailer/cover 补齐 8 键，页面 Movie_item 仅出演/配信日/プロバイダ/タ格——全含）、MyWife（列表型已齐）——**以上无需补**。
+- **AVBase_JSON 修复（`json_view.py::_extract_embedded_payload`）**：此前 payload 是整包 Next.js `__NEXT_DATA__` 页面骨架（buildId/gssp/query/scriptLoader，作品数据埋在 `props.pageProps.work` 没被提取，弹窗里看不到任何作品字段）；改为只留作品业务数据（work 主对象 + adaptations/originals/parents 系列关联 + editors/comments，丢弃 `_superjson/children/noindex/buildId` 等框架噪音），无 work 时报「__NEXT_DATA__ 里未找到作品数据」。
+- **协作快照**：并行会话的 cf_gate 过墙模块（新文件 `mdcx/cf_gate.py` + json_view/web_async 接线）进行中且写盘竞态曾致语法损坏（launch_and_monitor 外层 try 缺 except）——本快照救活语法使仓库可运行（119 例相关测试全绿），该模块的后续完成由并行会话继续。
+- **测试**：`tests/crawlers/test_json_channels.py` 新增 2 例——`test_avbase_json_view_payload_extracts_work_drops_skeleton`（work 提取 + 骨架全丢断言）与 `test_avbase_json_view_payload_reports_missing_work`（无 work 报错文案）。
+
+## 2026-12-21
+
 ### Xcity_JSON「查看JSON」字段对齐网页展示：补監督/XCITY品番/配信日/收藏数/样照全量（用户 2026-12-21 需求：比较查看JSON获取到的字段和网页展示的字段，把网页上有的但查看JSON缺少的字段转换后添加写入到JSON文件里并展示，网页地址 https://tc.xcity.jp/avod/detail?id=187796；总结写入 docs/Changelog.md，完成后提交到 github）
 
 - **字段对比结论**：网页展示但查看JSON payload 缺失 5 项——監督（主站 koumoku / SEO dt/dd 行有，tc 繁中 Tailwind 版页面本身没有该行）、XCITY品番（站内编号 XCT-187796，三变体都有）、配信日（tc 繁中叫「發行日期」，与発売日/release 的 DVD 発售日是两个字段）、★お気に入り登録数（77）、样照全量列表（主站「サンプル画像をすべて表示する」区 12 张，LD thumbnailUrl 只带 1 张样照 + 封面）。
