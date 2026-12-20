@@ -8,6 +8,13 @@
 
 ## 2026-12-20
 
+### 分集缩略图改为每集先下载自己的封面 + copy cd-thumb → copy part-thumb（用户 2026-12-20 需求：①对每一个分集都下载封面，避免源站给不同分集配了不同封面时 B 集显示 Copy Cd-Thumb 复制了 A 集的图；②分集目录里有同名本地图的集走 local same name（甚至 local same name (portrait poster)），没有本地图的集只走网络下载不走 copy cd-thumb；③Copy Cd-Thumb 改成 Copy Part-Thumb；总结写入 docs/Changelog.md，完成后提交到 github）
+
+- **顺序调整（`core/web.py` thumb 链路）**：原「复制其他分集」块从下载前置位（每集直接短路 return，不下载）挪到站点图源 + DMM/MGStage 官方兜底**全部失败后**作最后兜底——每集都先下载自己的封面，源站分集封面不同时不再拿错图；无同名本地图的集只走网络下载（local same name 落位优先级不变）。复制块内部逻辑（同目录校验、保留源扩展名、剧级共享路径直接复用 return、`_orient_episode_image` 竖图改名 -poster 横图保持 -thumb、file_done_dic 锁内读取）原样保留。
+- **标注改名**：`result.thumb_from` `"copy cd-thumb"` → `"copy part-thumb"`（显示经 `.title()` 为 `Copy Part-Thumb`，`image.py` 映射未命中走原链路）；日志 `🍀 缩略图下载完成！(copy part-thumb)`；L1261 注释 cd-thumb → part-thumb 同步。
+- **不动**：poster 侧 `copy cd-poster`（用户未提）、`copy thumb`（海报复制缩略图，语义不同）；`startswith("local same name")` 内部判断不受影响。
+- **验证**：compileall 通过；`tests/core/test_duanju_show_level_images.py` 11 例通过；源码 grep 无 `copy cd-thumb` 残留。
+
 ### 图片下方提示文案去括号 + 修复不能复制（用户 2026-12-20 需求：①本地同名(竖版海报) 改成 本地同名竖版海报；②图片下方文字提示要改成允许复制，目前还是不能复制；总结写入 docs/Changelog.md，完成后提交到 github）
 
 - **文案去括号（`image.py` `_FROM_DISPLAY_NAMES`）**：`local same name (portrait poster)` 显示值 `本地同名(竖版海报)` → `本地同名竖版海报`；`本地同名` 不变。
