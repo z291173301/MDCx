@@ -8,6 +8,23 @@
 
 ## 2026-12-21
 
+### 全面代码审查：安全扫描清零 + 过墙自动重取 TypeError 修复（用户 2026-12-21 需求：审查代码自动修复错误和漏洞、全面审查代码功能逻辑边界调用链条并自动修复；结论写入 docs/Changelog.md，完成后提交到 github）
+
+- **安全扫描（bandit，项目 venv 3.15 解释器）清零**：HIGH 6 → 0、MEDIUM 10 → 0——6 处 B324 弱哈希全部 `usedforsecurity=False`（哈希结果逐字节不变，运行时复核）：百度翻译签名（协议固定 MD5）/config 两处备份 merge marker/amazon 库 merge marker/exact_dedupe 内容去重指纹/licensing 指纹派生链（算法锁定，改动会使已发授权失效）；8+2 处误报加 `# nosec` 理由标注——B608×10（f-string 只插模块级表名常量、全部值 `?` 参数化）、B310（YuNet 模型地址为模块常量 https）、B314/B405（xml_avdb 已用 defusedxml 禁实体 + 标准库回退拒绝 DOCTYPE，XXE/十亿笑声已防）。
+- **真 bug 修复（`json_view.py::request_json_view`）**：过墙成功后的自动重取把 `auto_gate` 用**位置参数**传给 keyword-only 签名的 `_fetch_in_thread(site_value, target, *, auto_gate=True)`——过墙成功后自动重取必然 TypeError；改 `kwargs={"auto_gate": ...}` 并以签名 bind 验证（Xcity_JSON 探针 + inspect.bind 通过）。
+- **调用链条审查**（cf_gate ↔ json_view ↔ web_async 全链）：cf_gate.py 全文边界审查通过（监控登记锁/`_release` 路径/超时 300s/轮询 1.5s/CDP 就绪探测/浏览器退出检测/finally 摘登记）；web_async 过墙 Cookie 链路闭环正确（附带 cf_clearance + UA 钉住 → 仍命中挑战页即 discard_host + 快速失败跳过 TRAWL → 错误文案含「挑战页」供 `_looks_like_cf_error` 命中自动重拉浏览器）；on_result 回调线程桥接正确（show_net_info/show_json_view 均为 Qt signal 跨线程 emit）；`_FETCHING` 在飞登记有锁。
+- **全仓验证**：语法扫描（venv ast.parse）1279 文件 0 损坏、mypy 全仓 707 文件 0 问题、ruff check/format 全绿、全量 pytest 分批门禁全绿（crawlers 批 + 顶层 358 文件 3 批全部 [100%]，pytest 8.4 会话结束的后台垃圾清理线程被安全沙箱拦截与测试结果无关，测试主体逐批 [100%] 无 F/E）。
+- **误报澄清**：`except TypeError, ValueError:` 为 PEP 758（Python 3.14+）合法语法；bandit 用低版本解释器解析会大面积误报 syntax error，扫描必须用 `uv run --with bandit bandit`（venv 解释器）。
+
+### CF 过墙原型落地：真浏览器+CDP 捕获 cf_clearance，过墙能力并入「浏览器」按钮 + 查看JSON 撞墙自动拉起（用户 2026-12-21 定稿：做A方案但不要单独按钮——过墙做到浏览器按钮里，查看JSON 撞 CF 墙且无法自动通过时自动调用过墙让用户手动验证，先看效果再决定去留，不行就连过墙功能带 TheJavDB 一起删）
+
+- **新增 `mdcx/cf_gate.py`（站点级 CF 过墙，叶子模块零新依赖，CDP WebSocket 走已有 aiohttp）**：`GATE_DOMAINS` 注册表（当前仅 `api.thejavdb.net → TheJavDB_JSON`）+ 过墙 Cookie 落盘 `userdata/cf_gate_cookies.json`（线程锁串行化，该域全部 Cookie + UA + 时间戳）+ `launch_and_monitor`——独立 user-data-dir（`userdata/cf_gate_profile`，调试端口才起得来）+ CDP 调试端口拉起本机 Chrome（缺则 Edge）打开目标页，监控线程 1.5s 轮询 `/json/list` 全部标签页，`Network.getCookies` 出现覆盖目标域的 cf_clearance 即记录（`Runtime.evaluate` 顺带抓 UA），5 分钟超时/浏览器被关即回报失败；同站监控互斥（同步失败路径当场摘登记，防站点被占死）。
+- **请求自动附带（`web_async.AsyncWebClient.request`）**：取数 host 命中过墙登记时合并捕获的 Cookie 并把 UA 钉成捕获值（cf_clearance 与 UA/IP 绑定，浏览器与 MDCx 同为直连出口一致）；仍命中挑战页 = Cookie 失效——当场清除登记、**跳过 TRAWL bypass（该站解不动，不再空等 502）**并不重试快速失败，错误文案「过墙 Cookie 已失效，仍命中 Cloudflare 挑战页——已清除，请重新过墙」。
+- **入口接线（`controllers/main_window/json_view.py`）**：「浏览器」按钮对过墙站点由系统浏览器改为过墙浏览器（拉起+监听+✅/❌ 回报）；「查看JSON」失败且错误为 CF 挑战类（`_looks_like_cf_error`）时自动调 `_trigger_gate_then_refetch`——拉过墙浏览器、成功后自动重取一次；重取固定 `auto_gate=False`，再撞墙只回 ❌ 行不循环拉浏览器，用户再点一次「查看JSON」才重新触发。刮削通道（crawlers 经同一 AsyncWebClient）无需改动即自动附带过墙 Cookie。
+- **测试**：新增 `tests/test_cf_gate.py` 11 例（注册表/域匹配、Cookie 存取 roundtrip、请求注入+UA 钉住、失效清除+快速失败、撞墙自动过墙触发/非 CF 错误不触发/auto_gate=False 防循环、浏览器按钮过墙路径/其余站点保持系统浏览器、登记泄漏与忙碌回报）。
+- **进程内存储缓存（2026-12-21 用户反馈其他站点查看JSON无响应后加固）**：`AsyncWebClient.request` 每请求都会查询 cf_gate 登记（所有站点），存储改为首次读盘后驻内存（`_STORE_CACHE`）、写操作同步更新缓存+磁盘——每请求零磁盘 I/O；测试夹具同步重置缓存防用例串扰。其他站点的影响面经测试锁定为「一次字典查询」，过墙触发/浏览器按钮对非注册站点零行为变化。
+- **实测验证待用户操作**：点检测页 TheJavDB_JSON「查看JSON」→ 撞墙自动弹 Chrome → 手动过 Turnstile → 检测页 ✅ 自动重取弹 JSON。原型定生死后：保留则 GATE_DOMAINS 加行扩展；退役则删本模块 + web_async/json_view 的 cf_gate 接入点。
+
 ### 「查看JSON」全站字段对齐盘点 + AVBase payload 修复（用户 2026-12-21 需求：其他页面也按这个口径补一遍；结论写入 docs/Changelog.md，完成后提交到 github）
 
 - **逐站盘点结论**（网页展示字段 vs payload）：Official·1Pondo/Pacopacomama/10Musume（payload=API 原始全字段+extrafanart，网页字段全含）、Hbox（gtmSetItemList 81 键超全）、FC2（17 键齐）、FC2CMADB（Inertia article 9 键齐）、Caribbean（microdata 12 键齐）、7mmtv（LD 17 键含 actor/director/genre/keywords/publisher，网页字段全含）、HEYZO（API 优先+trailer/cover 补齐 8 键，页面 Movie_item 仅出演/配信日/プロバイダ/タ格——全含）、MyWife（列表型已齐）——**以上无需补**。
