@@ -8,6 +8,14 @@
 
 ## 2026-12-21
 
+### 作品读音源排查再补一轮收尾（用户 2026-12-21 需求：再查查有没有别的页面读音没查全；结论写入 docs/Changelog.md，完成后提交到 github）
+
+- **本轮新增排查**：xcity 主站 WordPress REST API（`/wp-json/` 与 `/wp-json/wp/v2/search`——`rest_not_logged_in` 401 登录墙，匿名不可用）、xcity 其他子域（api/app/m/sp.xcity.jp 全部 SSL 连接失败=子域不存在，App 无独立公开 API 域）、xcity 主站 sitemap.xml / feed/ / main/（无读音结构）、JavLibrary CN 搜索页（403 反爬，详情页字段业界无读音）、GitHub 开源刮削项目（Movie_Data_Capture/AVDC/ikaros 等——全部 HTML 解析无读音字段）。
+- **待验证可选项**：tc /api/search 的应用层 403 语义可能是「未登录拒绝」——若用户有 XCITY 付费会员账号，提供登录 Cookie 理论上可解锁 App API（含 titleKana）；无会员凭据无法实测，暂不接入。
+- **维持最终结论**：叠加此前全部排查（xcity/tc 详情页三变体、搜索页、idol 页、LibreDMM、MGStage、AVBase、FANZA ItemList+商品页、DMM affiliate API、r18.dev、SOD、Wayback、GitHub scraper、DUGA、JavLibrary、项目内全部爬虫字段 grep）——**prestige-av.com 官网商品 API 是全网唯一可用作品读音源**，现有兜底（sitemap skuId 定位 + /api/product/{uuid}.titleKana + userdata 磁盘持久化）即最终形态，排查到此彻底闭环。
+
+## 2026-12-21
+
 ### CF 4 文件验证全绿 + 作品读音源排查最终闭环（用户 2026-12-21 需求：把 cf_url/web_async/cf-proxy-routing 那 4 个文件也修了，再查查还有没有别的页面读音没查全；总结写入 docs/Changelog.md，完成后提交到 github）
 
 - **CF 4 文件**：`utils/cf_url.py`、`web_async.py`、`tests/test_cf_proxy_routing.py`、`tests/test_web_async_cf_bypass.py` 已由并行会话以 ab25fbd3 完成（CF bypass 未配独立代理时回环回退主代理，修 TheJavDB_JSON 恒 502）并推送；本会话复跑 `test_cf_proxy_routing.py` + `test_web_async_cf_bypass.py` 共 50 例全绿，无需再动。
