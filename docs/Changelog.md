@@ -8,6 +8,12 @@
 
 ## 2026-12-20
 
+### 日志文案中文化：⏰ Start time → ⏰ 开始时间、🖥 Movie path → 🖥 视频路径（用户 2026-12-20 需求：⏰ Start time：2026-12-20 15:41:24 改成 ⏰ 开始时间：2026-12-20 15:41:24、🖥 Movie path: F:\国产短剧 改成 🖥 视频路径: F:\国产短剧；总结写入 docs/changelog.md，完成后提交到 github）
+
+- **9 处文案换词（5 个文件），各处冒号风格保持原样**：`⏰ Start time` → `⏰ 开始时间` 3 处（`core/scraper.py` 2 处全角冒号、`base/file.py` check_and_clean_files 1 处半角冒号+空格）；`🖥 Movie path` → `🖥 视频路径` 6 处（`base/file.py` 2 处、`base/image.py` 1 处、`base/video.py` 2 处均为半角冒号+空格，`tools/subtitle.py` 1 处全角冒号）。
+- **不动**：`utils/__init__.py` docstring 里描述 strip_log_spaces 历史规则的 `Start time` 举例（讲算法分支，非真实文案）、`tests/test_log_left_align.py` 的英文语境测试样例（样例特意保留英文单词间空格来测保留逻辑）、历史 changelog 记录。
+- **验证**：5 个改动文件 compileall 通过；`pytest tests/test_log_left_align.py` 7 例通过（本机 xdist 访问系统 Temp 目录 PermissionError，改 `-o addopts=""` 单进程跑，环境问题非代码回归）。
+
 ### 日志文案中文化：站点耗时行/Thumb done!/Movie done!（用户 2026-12-20 需求：①🌐 [网站] JavDay (zh_cn) (0.00s) → 🌐 [网站] JavDay，翻译为简体中文标题，耗时0.00秒；②🍀 Thumb done! → 🍀 缩略图下载完成！；③🍀 Movie done! → 🍀 影片信息刮削完成！；总结写入 docs/changelog.md，完成后提交到 GitHub）
 
 - **站点耗时段收口为 `sprint_source_elapsed`（`core/file_crawler.py`，替代 `sprint_source`）**：三个消费点统一——站点耗时行（`site_log`）、请求链两处耗时段（`req_info`），格式 `JavDay，翻译为简体中文标题，耗时0.00秒`（耗时保持原 `.2f` 两位小数）；语言中文名映射 `_TITLE_LANGUAGE_LOG_NAMES`——zh_cn 简体中文 / zh_tw 繁体中文 / jp 日语 / en 英语，UNDEFINED/UNKNOWN 省略翻译说明显示 `JavDay，耗时0.00秒`；docstring 对旧函数的引用同步。
