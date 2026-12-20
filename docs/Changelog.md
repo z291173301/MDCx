@@ -8,6 +8,10 @@
 
 ## 2026-12-20
 
+### 日志文案中文化：新文件夹创建成功提示（用户 2026-12-20 需求：把 "🍀 New Folder done!" 改成 "🍀 新文件夹创建成功！"）
+
+- `mdcx/core/file.py` 创建目标文件夹成功后的日志由英文 "🍀 New Folder done!" 改为 "🍀 新文件夹创建成功！"，与该函数其余中文日志口径一致。
+
 ### 正序/倒序排序功能深度审计：实时插序守卫顺序缺陷修复 + 模式比对值显式初始化（用户 2026-12-20 需求：深入、认真、仔细、严格、全面审计软件设置-高级-高级功能-正序排序、倒序排序相关代码是否正常运行，自动修复错误和漏洞；总结写入 docs/changelog.md，完成后提交到 github）
 
 - **审计范围（全链路核查通过项）**：①配置层——`models.py` 两键默认值（asc=True/desc=False）、`default_config.json` 出厂模板一致、`manager.save()` 全量 `model_dump_json` 落盘、旧配置缺键 Pydantic 默认自动升级；②加载链路——`load_config.py` 启动回填两个勾选框（`Init_Singal` 接线先于回填，toggled 信号触发互斥槽兜底归一，树为空时 rerender 安全 no-op），`settings_actions` 运行中重载同链路幂等；③保存链路——`save_config.py` 经 `apply_instant_toggles_from_ui` 以界面态同步两键（共用回调第二次起 no-op）；④排序核心——`natural_key` 同构元组键（数字段按数值、非数字段 lower 字典序，任意文本可比较无 TypeError）、`strip_serial_prefix` 只剥一次「轮次-序号.」前缀（全部 4 个 `show_list_name` 调用点行名均带前缀）、asc/desc/none 三态稳定排序（`sorted(reverse=True)` 保持键相等行原序）、实时插序 asc 找第一个更大键/desc 找第一个更小键（键相等先到先得＝稳定）、完成顺序留存层（加行 append/删行 `forget_result_entries` 同步移除/形态重排 `_sync_completion_tree_rows` 不复活已删行）、互斥 blockSignals + 两键批量写配置、配置手改「都勾选」兜底归一按正序；⑤UI 层——advanced.py 两枚 Fixed sizePolicy 复选框、layout_master 绝对摆位、结果树节点无样式依赖（重建不丢样式）。
