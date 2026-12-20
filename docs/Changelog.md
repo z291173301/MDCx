@@ -8,6 +8,12 @@
 
 ## 2026-12-21
 
+### CF 4 文件验证全绿 + 作品读音源排查最终闭环（用户 2026-12-21 需求：把 cf_url/web_async/cf-proxy-routing 那 4 个文件也修了，再查查还有没有别的页面读音没查全；总结写入 docs/Changelog.md，完成后提交到 github）
+
+- **CF 4 文件**：`utils/cf_url.py`、`web_async.py`、`tests/test_cf_proxy_routing.py`、`tests/test_web_async_cf_bypass.py` 已由并行会话以 ab25fbd3 完成（CF bypass 未配独立代理时回环回退主代理，修 TheJavDB_JSON 恒 502）并推送；本会话复跑 `test_cf_proxy_routing.py` + `test_web_async_cf_bypass.py` 共 50 例全绿，无需再动。
+- **读音源补充排查（本轮新增）**：r18.dev 官方 JSON 端点（ssni-360 实测 200，13 键 actresses/categories/director/label/maker/series/title 等——无读音字段；abf00050 未收录 404）、SOD 官网商品页（无读音结构，且 ABF 非 SOD 作品不适用）、项目内全部爬虫解析字段 grep（javdb_app/jav321/missav/theporndb/7mmtv/heyzo/faleno/getchu 等——除 xcity.py 的 titleKana 外无任何 kana 数据源，javdb_app 的 _is_pure_kana 仅演员名判断工具）。
+- **最终结论**：叠加此前已实测的 xcity/tc 详情页三变体、LibreDMM、MGStage、AVBase、FANZA ItemList+商品页、DMM affiliate API、Wayback Machine、GitHub 开源 scraper、DUGA、xcity idol 页——**prestige-av.com 官网商品 API（ABF 等 Prestige 系自家数据）是全网唯一可用作品读音源**，现有兜底方案（sitemap skuId 定位 + /api/product/{uuid}.titleKana + 磁盘持久化）即最终形态，读音排查到此闭环。
+
 ### 全仓库语法复扫（venv 3.15）0 损坏 + 语法扫描解释器纪律入档 Development.md（用户 2026-12-21 需求：再扫一遍还有没有别的语法损坏，把 Python 3.13 误判修掉；结论写入 docs/Changelog.md）
 
 - **复扫结论**：用项目 venv 解释器（`uv run python`，Python 3.15.3）ast.parse 扫 mdcx/tests/scripts 共 1279 个 py 文件，**0 语法损坏**——此前「except A, B: 语法损坏」系用 WorkBuddy 自带 Python 3.13 扫描的误判（PEP 758 在 Python 3.14+ 合法、ruff `--target-version py315` 规范写法），误报未入库、未污染任何历史提交。
@@ -26,7 +32,7 @@
 - **「查看JSON」⏳ 提示恢复（`controllers/main_window/json_view.py`）**：`request_json_view` 连点在飞时同样打「⏳ X 正在获取中，请稍候…」但不起第二线程（此前在飞静默版，2026-12-21 用户指定连点同样提示）；弹窗「获取JSON」（`_on_refetch_clicked`）在飞时同样恢复打「⏳ X 正在重新获取中，请稍候…」；失败回打「❌ 获取失败」行与批量入口静默（announce=False）保持不变。
 - **Prestige 番号映射磁盘持久化（`crawlers/xcity.py::prestige_title_kana`）**：番号→uuid 映射落盘 `Resources().r("userdata/prestige_sku_uuid.json")`（628KB/12572 条）——重启后命中番号零下载（实测从 13.2 秒降到 1.0 秒，只调商品 API）；磁盘缓存不含目标番号时才重新下载 sitemap 更新映射并写盘（merge 保留旧映射，新上架番号可被发现）；负缓存仅进程内不落盘；`threading.Lock` 防后台线程并发下载/写盘竞态；读写全部异常静默降级（缓存是加速项不影响主流程）。
 - **测试**：`tests/crawlers/test_xcity.py` prestige 组新增 `test_prestige_title_kana_disk_cache_hits_without_sitemap`（盘缓存命中零下载、断言不请求 sitemap）与 `test_prestige_title_kana_disk_cache_missed_sku_redownloads`（盘缓存缺番号重下 sitemap 更新并 merge 写盘），既有 3 例补磁盘缓存路径隔离（tmp_path）；`tests/test_json_view_refetch.py` 的 `test_request_json_view_single_click_announces_and_starts`（连点打两次 ⏳）由失败转通过。
-- **修复写盘竞态损坏**：多会话并行编辑同一文件时，`json_view.py::format_json_body` 的 `except (TypeError, ValueError)` 被并行写回为 Python 2 语法 `except TypeError, ValueError:`（SyntaxError），已恢复 Python 3 括号形式——同文件多会话编辑务必以 git diff 自查后再提交。
+- **「语法损坏」结论更正**：`json_view.py::format_json_body` 的 `except TypeError, ValueError:` 并非 Python 2 损坏——是 PEP 758（Python 3.14+ 合法的无括号 except），项目 venv 3.15.3 下合法且 ruff `--target-version py315` 通过；本会话曾误判为竞态损坏改成括号形式（功能等价、无兼容问题，Python 3.15 下两种写法并存）。多会话写盘竞态风险本身仍在：同文件多会话编辑务必以 git diff 自查后再提交。
 
 ### 检测网络页「查看JSON」反馈口径定稿：批量只打失败站点 + 单站恢复「正在获取中」提示 + 失败回打检测页 + pytest 运行纪律（用户 2026-12-21 需求：①点击 Official·JSON 右侧的查看JSON按钮后要在网络检测页打印出获取失败的站点，获取成功的站点就不用打印了——例如获取全部26个Json站点只有 AVsox、AVheat、AVMOO 失败，就只打印这三个站点的获取失败信息，其他成功的23个站点不用打印；②网络检测页还是要打印 ⏳ Xcity_JSON 正在获取中，请稍候… 这样的内容，打印后获取成功的不用管，获取失败的还要打印出失败消息；③pytest 不要用临时目录，非用不可就保持 Temp\pytest-of-ZhouHan，测试直接在 D:\@Data\MDCx\tests 下原地跑、不复制，此要求写入 development.md 以后长期执行）
 
