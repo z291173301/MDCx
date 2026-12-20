@@ -8,6 +8,12 @@
 
 ## 2026-12-20
 
+### 图片下方来源提示 local same name (portrait poster) 翻译为中文（用户 2026-12-20 需求：软件界面缩略图、封面图下方的刮削完成后的 local same name (portrait poster) 翻译为中文，英文太长了不好显示会占两行；总结写入 docs/Changelog.md，完成后提交到 github）
+
+- **显示层映射 `_FROM_DISPLAY_NAMES`（`image.py`）**：`PreviewImageLoader._load_one` 组装来源标签时按映射取中文短名——`local same name` → `本地同名`、`local same name (portrait poster)` → `本地同名(竖版海报)`，显示为 `本地同名(竖版海报): 800*538/123KB`（原英文 `.title()` 后 34 字符，一行放不下折两行）；映射未命中的来源走原 `removeprefix("Official·").title()` 链路，`Official·` 前缀剥离规则不变。
+- **不动**：`thumb_from` / `poster_from` 原值保持英文内部标识——`core/web.py` / `core/scraper.py` 的 `startswith("local same name")` 逻辑判断、`tests/test_duanju_show_level_images.py` 的输入值不受影响；日志页 `🍀 缩略图下载完成！(local same name)` 等不在本次范围。
+- **验证**：compileall 通过；实测三种来源显示（本地同名(竖版海报) / 本地同名 / Moodyz）全部符合；`tests/test_official_display_rules.py` 2 例通过。
+
 ### 主界面图片下方提示文字允许选中复制（用户 2026-12-20 需求：软件界面缩略图、封面图下方的刮削完成后的文字提示改成允许复制；总结写入 docs/Changelog.md，完成后提交到 github）
 
 - **`label_poster_size` / `label_thumb_size` 开启 `TextSelectableByMouse`**：主界面封面图、缩略图（y=380）下方刮削完成后显示的来源提示文字由 QLabel 默认 `NoTextInteraction` 改为鼠标可选中（选中后 Ctrl+C 复制）。改动走片段源：`views/ui/page_main.ui` 两个 widget 各加 `<property name="textInteractionFlags">`，`build_ui.py all` 重新生成 `mdcx_ui/page_main.py`（+2 行 `setTextInteractionFlags(...TextSelectableByMouse)`），生成幂等。
