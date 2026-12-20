@@ -8,6 +8,11 @@
 
 ## 2026-12-20
 
+### 主界面图片下方提示文字允许选中复制（用户 2026-12-20 需求：软件界面缩略图、封面图下方的刮削完成后的文字提示改成允许复制；总结写入 docs/Changelog.md，完成后提交到 github）
+
+- **`label_poster_size` / `label_thumb_size` 开启 `TextSelectableByMouse`**：主界面封面图、缩略图（y=380）下方刮削完成后显示的来源提示文字由 QLabel 默认 `NoTextInteraction` 改为鼠标可选中（选中后 Ctrl+C 复制）。改动走片段源：`views/ui/page_main.ui` 两个 widget 各加 `<property name="textInteractionFlags">`，`build_ui.py all` 重新生成 `mdcx_ui/page_main.py`（+2 行 `setTextInteractionFlags(...TextSelectableByMouse)`），生成幂等。
+- **验证**：产物 compileall 通过；`tests/test_ui_structure.py` 11 例通过，`test_ui_xml_and_generated_layout_contract` 1 例按设计要求 UI 产物提交后恢复通过（断言「build 后工作区干净」，与此前条目行为一致）。
+
 ### 统计块图标 📺 → 🎬：📺 渲染偏宽换窄图标（用户 2026-12-20 需求：统计块「📺文件数量」的 📺 显示宽度比 ⏰ 开始时间、🏁 结束时间、⏱ 总计耗时、🍕 平均耗时 更宽，不美观，换一个更窄的图标；确认口径：统一换 🎬 场记板，扫描行「📺 找到N个视频」一并换，日志里不再出现 📺；总结写入 docs/changelog.md，完成后提交到 github）
 
 - **图标替换 3 处（3 个文件）**：`core/scraper.py` 统计行改 `"🎬文件数量".ljust(15) + f"：{task_count}"`（图标紧贴 + 全角冒号定规不变）；`base/file.py` 扫描行改 `" 🎬 找到" + str(count_all) + "个视频"`；`utils/__init__.py` `_ICON_TIGHT_EXCEPTIONS` 改 `("🎬文件数量", "📺文件数量")`——📺 条目为旧版日志重洗兼容保留。
