@@ -8,6 +8,22 @@
 
 ## 2026-12-20
 
+### 统计行「🎬 文件数量」图标后一格回归（用户 2026-12-20 需求：🎬文件数量：24 改成 🎬 文件数量：24；总结写入 docs/changelog.md，完成后提交到 github）
+
+- **源码加空格（`core/scraper.py` 统计行）**：`"🎬文件数量".ljust(15)` → `"🎬 文件数量".ljust(15)`（撤销同日的「图标紧贴」定规，回到与 ⏰ 开始时间 / 🏁 结束时间 / ⏱ 总计耗时 / 🍕 平均耗时 一致的「图标后一格」；全角冒号与 ljust(15) 数字列对齐不变）。
+- **紧贴例外同步移除（`utils/__init__.py`）**：`_ICON_TIGHT_EXCEPTIONS` 去掉 `"🎬文件数量"`、只剩 `("📺文件数量",)` 旧版日志重洗兼容——清洗管线（先删后补）对 🎬 行走默认逻辑，源码带不带图标后空格统一归一为「图标后一格」。
+- **测试**：`tests/test_log_left_align.py` `_case_strip_log_spaces_icon_gap_20261220_rules` 断言更新——🎬 三种源码写法归一为 `🎬 文件数量：24`（半角冒号行 `🎬 文件数量: 24`），📺 旧版行紧贴兼容不变；同文件 7 例通过。
+
+### 日志刮削行进度格式中文化：round(1) → 第1轮进度（用户 2026-12-20 需求：日志 `3/24 (12.50%) round(1)剧名.mp4    新的刮削线程` 改成 `3/24 第1轮进度12.50%剧名.mp4    新的刮削线程`；总结写入 docs/changelog.md，完成后提交到 github）
+
+- **两处格式串（`core/scraper.py` 普通逐文件分支 + `core/scrape_duanju/agg.py` 短剧剧级聚合分支）**：`({progress}) round({Flags.count_claw})` → `第{Flags.count_claw}轮进度{progress}`——round 即批量刮削轮次计数 `Flags.count_claw`（每次点「开始」/连续刮削开启新一轮时 +1），改为中文语义直接可读；`{count}/{count_all}`、剧名前空格与「新的刮削线程」后缀均不动。结果树行名前缀 `{Flags.count_claw}-序号.剧名.mp4` 不在本次范围。
+- **验证**：py_compile 通过；pytest `tests/test_scrape_progress_integration.py` + `tests/test_result_tree_agg_rerender.py` + `tests/test_scrape_progress.py` 18 例通过（`test_duanju_display_simulation.py` 依赖本机 F 盘真实样本、当前目录无样本在 fixture 失败，环境问题非代码回归）；源码 grep 无 `round({Flags.count_claw})` 残留。
+
+### 日志前缀 [视频] → [路径名称]（用户 2026-12-20 需求：日志 `[视频] F:\国产短剧\...\母上攻略.2026.S01E01-E06.mp4` 改成 `[路径名称] F:\...`；总结写入 docs/changelog.md，完成后提交到 github）
+
+- **14 处前缀替换（3 个文件）**：`base/file.py`（失败文件不移动/移入 failed 文件夹 2 处 🙊）、`core/file.py`（刮削完成移动/软链接/硬链接/保留目标文件/覆盖等提示 10 处 🙉）、`core/scraper.py`（读取模式与文件已在成功输出目录内 2 处 🙉）的 `[视频]` → `[路径名称]`，emoji 与消息主体不变。
+- **验证**：py_compile 通过；pytest `tests/test_file_move_policy.py` + `tests/test_data_loss_guards.py` 19 例、`tests/test_scrape_progress_integration.py` + `tests/test_result_tree_agg_rerender.py` 18 例通过；源码与测试 grep 无 `[视频]` 残留。
+
 ### 日志页字段标签：release 发行日期→日期（用户 2026-12-20 需求：软件日志页的 发行日期：2026-10-03 改成 日期：2026-10-03；总结写入 docs/changelog.md，完成后提交到 github）
 
 - **显示标签改名（`core/utils.py` `SHOW_KEY_LABELS_ZH` 1 处）**：`"release"` 的显示名「发行日期」→「日期」——软件日志页字段内容块（调试开关「字段内容」show_data_log 控制）的 release 行渲染为「日期 ：2026-10-03」，`:<13` 列对齐与全角冒号格式不变。
