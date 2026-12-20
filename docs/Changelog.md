@@ -8,6 +8,16 @@
 
 ## 2026-12-20
 
+### 日志文案中文化一批：扫描/完成/节点标签/字段名 + 图标空格定规调整 + 分隔线统一 108（用户 2026-12-20 需求：①🔎 Searching all videos→正在搜索所有视频，请稍候；②📺 Find N movies→找到N个视频；③🍀 Data done!→数据下载完成！耗时N秒；④[file]/[number]/[Note]/[website]→[文件]/[番号]/[通知]/[网站]；⑤📺文件数量→📺 文件数量；⑥⏳ 清理空文件夹图标后留两格；总结写入 docs/changelog.md，完成后提交到 GitHub）
+
+- **扫描/完成文案中文化**：`base/file.py`——`🔎 Searching all videos, Please wait...` → `🔎 正在搜索所有视频，请稍候...`、`📺 Find {n} movies` → `📺 找到{n}个视频`；`core/utils.py` 的 `🍀 Data done!({t}s)` → `🍀 数据下载完成！耗时{t}秒`（`get_used_time` 返回 1.86 类数值，显示为「耗时1.86秒」）。
+- **刮削关键节点标签中文化（`core/scraper.py`、`core/file_crawler.py`）**：`🙈 [file] ` → `🙈 [文件] `、`🚘 [number] ` → `🚘 [番号] `、`😸 [Note] ` → `😸 [通知] `（站点提示行顺带删掉「站点名」后的半角逗号）、`🌐 [website] ` → `🌐 [网站] `（官网单站行与站点耗时行两处）；`core/utils.py`、`core/advanced/debug_mode.py` 注释里的 `[website]` 引用同步为 `[网站]`。清洗管线保证标签后接半角字符（路径/站点名）空格保留、接中文自动收紧：实测 `🚘 [番号]妈妈陪儿子高考`、`😸 [通知]你选择的站点是「JavDay」部分视频可能没有搜索结果！`、`🌐 [网站] JavDay (jp) (1.81s)`。
+- **统计行「📺 文件数量」恢复图标后一格（撤销 2026-12-19 紧贴定规）**：`utils/__init__.py` 的 `_ICON_TIGHT_EXCEPTIONS` 清空（机制保留备将来），`core/scraper.py` 源码改 `" 📺 文件数量".ljust(15)`，与 ⏰ 开始时间 / 🏁 结束时间 / ⏱ 总计耗时 / 🍕 平均耗时 统一；实测显示 `📺 文件数量: 24`。
+- **「⏳  清理空文件夹...」图标后固定两格（2026-12-20 新定规）**：`_restore_leading_icon_gap` 新增 `_ICON_WIDE_GAP_EXCEPTIONS = ("⏳清理空文件夹",)`，命中行补两格而非一格；源码写一格/两格/不写空格都归一到两格、三道清洗幂等；其他 ⏳ 行不受影响仍是一格。
+- **字段内容块标签中文化（`core/utils.py` 新增 `SHOW_KEY_LABELS_ZH`）**：`show_movie_info` 的 21 个字段键显示中文——番号/字幕/分集/类型/标题/原标题/演员/简介/原简介/标签/发行日期/年份/时长/评分/想看人数/系列/导演/片商/发行商/预告/外部ID；`letters` 保留英文（番号字母前缀无中文简称），未映射键回退原样。
+- **分隔线统一加长 80→108 字符（23 处，与刮削主流程既有 `"=" * 108` 等长）**：`base/file.py`（4）、`base/image.py`（1）、`base/video.py`（2）、`controllers/main_window/scrape_control.py`（1）、`controllers/main_window/settings_actions.py`（1）、`core/main_page/scrape_stop.py`（2）、`core/scraper.py`（4）、`tools/emby_actor_image.py`（4）、`tools/emby_actor_info.py`（2）、`tools/subtitle.py`（2）。
+- **测试**：`tests/test_log_left_align.py` 新增 `_case_strip_log_spaces_icon_gap_20261220_rules`（「📺 文件数量」一格、「⏳ 清理空文件夹」两格归一与幂等、其他 ⏳ 行不受宽格例外影响）；`tests/core/test_debug_log_switches.py` 字段内容断言随中文标签更新（number/title/outline → 番号/标题/简介）。定向 pytest 4 个文件 33 例全部通过；ruff format（7 个文件随 108 字符分隔线折行）/check、mypy 通过。
+
 ### 依赖对齐基准定规写入军规 + 11 个落后传递依赖随本机全局上抬 + 版本日期 bump（用户 2026-12-20 需求：是把所有依赖包更新到本电脑安装的版本而不是 venv 的版本，这一点写入 Development.md，日期由 20261219 改成 20261220）
 
 - **对齐基准定规（2026-12-20 用户定规，写入 docs/Development.md §8「依赖升级军规」）**：「本机版本」的基准是**本电脑全局环境（`C:\Program Files\Python315` 全局 pip）安装的版本，不是项目 `.venv` 的版本**——`.venv` 是被同步的一方（`uv sync --locked` 跟进 lock），声明下限跟随全局版本上抬（降级不管）。
