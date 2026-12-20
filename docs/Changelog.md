@@ -8,6 +8,13 @@
 
 ## 2026-12-20
 
+### 日志文案标点全角化：! → ！、: → ：+「📺文件数量」紧贴回归 + 界面片段源同步修复（用户 2026-12-20 需求：软件日志页的所有 `!` 改成 `！`、所有 `:` 改成 `：`、`📺 文件数量: 24` 改成 `📺文件数量：24`；确认口径：图标紧贴 + 全角冒号，冒号后不加空格；总结写入 docs/changelog.md，完成后提交到 github）
+
+- **354 处文案标点批量替换（39 个文件）**：用 ast 定位「写入软件日志页」的调用区间（`LogBuffer.log/error/info/web/req()` 链上的 `.write()` + `show_log_text`/`show_log_text_color`）+ tokenize 只改区间内 `STRING`/`FSTRING_MIDDLE` 文案 token——f-string 表达式、`{e!s}` 转换、`:<13` 格式说明符都在非文案 token 内天然免疫；显式排除 URL `://`、时间 `12:30:45`、盘符与格式符冒号（后接字母数字或 `./,;<>^=+-#%\/"'` 保留半角）；`! ` / `: ` 后紧跟的一个半角空格随全角标点吸收（`读取失败: boom` → `读取失败：boom`）。示例：`🍀 Move {f} done!` → `🍀 Move {f} done！`、`🥺 Download failed! {url}` → `🥺 Download failed！{url}`、` Mediainfo 已存在，跳过: {p}` → `…跳过：{p}`。
+- **「📺文件数量」紧贴回归（撤销同日早前「图标后一格」口径）**：`core/scraper.py` 统计行改 `"📺文件数量".ljust(15) + f"：{task_count}"`（ljust 15 使数字列起点与其他统计行对齐不变，实测 `📺文件数量    ：24`）；`utils/__init__.py` `_ICON_TIGHT_EXCEPTIONS` 恢复 `("📺文件数量",)`，清洗管线不再给该行补图标空格。
+- **界面片段源同步修复（上次「自动任务」行任务的遗留收尾）**：HEAD 的 `mdcx_ui/page_setting/advanced.py` 是手工编辑的生成产物（违反「禁止手工编辑 mdcx_ui」规约、`views/ui/setting_tabs/advanced.ui` 片段源无对应改动），`build_ui.py all` 一跑即打回行内布局版并丢失 `checkBox_result_sort_asc/desc` 两枚控件（`layout_master` 引用会 AttributeError）。本次按规约把改动同步回片段源：四枚勾选框移出 `horizontalLayout_102` 的 item（空布局保留 (0,1) 格占位）、四枚 widget 直属 `gridLayoutWidget_20`（auto_start/auto_exit 属性不变；asc/desc 新增定义 Fixed/Maximum + min (0,30) + 文本），`manifest.json` 补两枚映射 `setting_advanced`；重新生成产物与手工版语义等价（创建/摆位/文本一致，手工注释按规约不再保留），build 幂等。
+- **测试**：`test_tmdb_actor.py` 两例日志断言同步全角冒号（`读取失败：boom` / `工作表格式化失败：`）；全量 4078 例通过（6 例 ERROR 为 `F:/国产短剧` 外部素材缺失，与本任务无关）；`test_ui_structure` 的「build 后工作区干净」断言在本次源改动提交后恢复通过；ruff format/check、mypy 通过。
+
 ### 软件日志页分隔线统一 112 字符（用户 2026-12-20 需求：软件日志页的分隔线全部改成 112 格；总结写入 docs/changelog.md，完成后提交到 GitHub）
 
 - **28 处分隔线统一为 112 个 `=`**：24 处 108 字符字面量（`base/file.py` 4、`base/image.py` 1、`base/video.py` 2、`controllers/main_window/scrape_control.py` 1、`controllers/main_window/settings_actions.py` 1、`controllers/main_window/window_ops.py` 1、`core/main_page/scrape_stop.py` 2、`core/scraper.py` 4、`core/file_crawler.py` 1 处 `'=' * 108`、`core/scraper.py` 另有 1 处 `"=" * 108`、`tools/emby_actor_image.py` 4、`tools/emby_actor_info.py` 2、`tools/subtitle.py` 2）+ `base/file.py` 清理空文件夹流程 2 处 `"=" * 80`，全部改为 112 字符（乘法写法改 `"=" * 112`）。
