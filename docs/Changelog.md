@@ -14,7 +14,13 @@
 - **刮削关键节点标签中文化（`core/scraper.py`、`core/file_crawler.py`）**：`🙈 [file] ` → `🙈 [文件] `、`🚘 [number] ` → `🚘 [番号] `、`😸 [Note] ` → `😸 [通知] `（站点提示行顺带删掉「站点名」后的半角逗号）、`🌐 [website] ` → `🌐 [网站] `（官网单站行与站点耗时行两处）；`core/utils.py`、`core/advanced/debug_mode.py` 注释里的 `[website]` 引用同步为 `[网站]`。清洗管线保证标签后接半角字符（路径/站点名）空格保留、接中文自动收紧：实测 `🚘 [番号]妈妈陪儿子高考`、`😸 [通知]你选择的站点是「JavDay」部分视频可能没有搜索结果！`、`🌐 [网站] JavDay (jp) (1.81s)`。
 - **统计行「📺 文件数量」恢复图标后一格（撤销 2026-12-19 紧贴定规）**：`utils/__init__.py` 的 `_ICON_TIGHT_EXCEPTIONS` 清空（机制保留备将来），`core/scraper.py` 源码改 `" 📺 文件数量".ljust(15)`，与 ⏰ 开始时间 / 🏁 结束时间 / ⏱ 总计耗时 / 🍕 平均耗时 统一；实测显示 `📺 文件数量: 24`。
 - **「⏳  清理空文件夹...」图标后固定两格（2026-12-20 新定规）**：`_restore_leading_icon_gap` 新增 `_ICON_WIDE_GAP_EXCEPTIONS = ("⏳清理空文件夹",)`，命中行补两格而非一格；源码写一格/两格/不写空格都归一到两格、三道清洗幂等；其他 ⏳ 行不受影响仍是一格。
-- **字段内容块标签中文化（`core/utils.py` 新增 `SHOW_KEY_LABELS_ZH`）**：`show_movie_info` 的 21 个字段键显示中文——番号/字幕/分集/类型/标题/原标题/演员/简介/原简介/标签/发行日期/年份/时长/评分/想看人数/系列/导演/片商/发行商/预告/外部ID；`letters` 保留英文（番号字母前缀无中文简称），未映射键回退原样。
+- **字段内容块标签中文化（`core/utils.py` 新增 `SHOW_KEY_LABELS_ZH`）**：`show_movie_info` 的 22 个字段键显示中文——番号/前缀/字幕/分集/马赛克/标题/原标题/演员/简介/原简介/标签/发行日期/年份/时长/评分/想看人数/系列/导演/片商/发行商/预告/外部ID（2026-12-20 二次调整：类型→马赛克、letters 保留英文→前缀，见下一条），未映射键回退原样。
+
+### 字段名二次调整：类型→马赛克、letters→前缀 + `🙉 [Movie]`→`🙉 [视频]` 核查（用户 2026-12-20 需求：①类型 :国产 → 马赛克 :国产；②letters :未知车牌 → 前缀 :未知车牌；③🙉 [Movie] → 🙉 [视频]；总结写入 docs/changelog.md，完成后提交到 GitHub）
+
+- **`SHOW_KEY_LABELS_ZH` 二次调整（`core/utils.py`）**：`mosaic` 标签「类型」→「马赛克」（对齐字段本义：有码/无码/国产等来源标识），`letters` 由保留英文改为「前缀」（番号字母前缀，如 ABC-123 → ABC；无车牌式番号时值显示「未知车牌」）。代码随 5096fd84 一并入库，本轮同步修订上条描述与代码一致。
+- **`🙉 [Movie]` → `🙉 [视频]` 核查结论：代码无需改动**——全仓库检索 `\[Movie\]` 仅命中测试桩（`tests/test_emby_actor_role_filter.py` 的无关字符串），`core/file.py`（10 处）、`core/scraper.py`（4 处）的文件移动日志早已全部是 `🙉 [视频]`；用户日志中的 `[Movie]` 来自旧版程序，重新运行新版即显示 `[视频]`。
+- **测试**：`tests/core/test_debug_log_switches.py` 断言仅覆盖 番号/标题/简介 三标签，与本次调整正交，无需改动，定向 pytest 通过。
 - **分隔线统一加长 80→108 字符（23 处，与刮削主流程既有 `"=" * 108` 等长）**：`base/file.py`（4）、`base/image.py`（1）、`base/video.py`（2）、`controllers/main_window/scrape_control.py`（1）、`controllers/main_window/settings_actions.py`（1）、`core/main_page/scrape_stop.py`（2）、`core/scraper.py`（4）、`tools/emby_actor_image.py`（4）、`tools/emby_actor_info.py`（2）、`tools/subtitle.py`（2）。
 - **测试**：`tests/test_log_left_align.py` 新增 `_case_strip_log_spaces_icon_gap_20261220_rules`（「📺 文件数量」一格、「⏳ 清理空文件夹」两格归一与幂等、其他 ⏳ 行不受宽格例外影响）；`tests/core/test_debug_log_switches.py` 字段内容断言随中文标签更新（number/title/outline → 番号/标题/简介）。定向 pytest 4 个文件 33 例全部通过；ruff format（7 个文件随 108 字符分隔线折行）/check、mypy 通过。
 
