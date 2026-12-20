@@ -8,6 +8,14 @@
 
 ## 2026-12-20
 
+### 「切换立即生效」通用模块拆分：正序/倒序排序与短剧合并/日志合并展示共用同一机制（用户 2026-12-20 需求：①正序排序、倒序排序按钮勾选/未勾选状态切换后立即生效，即同短剧合并展示、日志合并展示切换后立即生效的逻辑一样；②将正序排序、倒序排序、短剧合并展示、日志合并展示或其他选项配置修改切换后立即生效的功能拆分成一个独立的功能模块供正序排序、倒序排序、短剧合并展示、日志合并展示或其他功能调用；③默认勾选正序排序，正序/倒序勾选/未勾选状态写入配置文件，启动时自动读取配置并展示，旧配置自动升级，配置修改并点击保存按钮后将新配置写入配置文件；总结写入 docs/changelog.md，完成后提交到 github）
+
+- **通用模块 `instant_apply.py`（需求②）**：新增 `mdcx/controllers/main_window/instant_apply.py`（`InstantApplyMixin` + `InstantToggleSpec`）——把此前各自散落的「勾选状态变化 → 写运行时配置 → 应用展示（保存按钮只负责落盘）」机制收口成**注册表驱动的独立模块**：每枚开关注册一条规格（运行时配置键 + Ui 勾选框属性名 + 应用回调）；`apply_instant_toggle(key, checked)` 是 toggled 统一入口（写配置 → 应用）；`apply_instant_values(values, apply)` 批量写 + 单次应用（互斥组取消路径/双开关共用回调时避免重复应用）；`apply_instant_toggles_from_ui(keys=None)` 是保存按钮统一路径（以界面勾选态同步配置并应用，各应用回调自带状态比对、未变化 no-op 不打扰当前展示）；**新开关只需注册一条规格 + init.py 连一行 toggled，即获得与既有开关完全一致的「切换立即生效」行为**。混入 MyMAinWindow，跨 Mixin 的方法引用/Ui 句柄以 TYPE_CHECKING 原型声明供 mypy（运行时不遮蔽真实实现）。
+- **四枚开关接入（需求①）**：init.py 的 toggled 连接统一改走注册表入口（短剧合并展示/日志合并展示两行 lambda）；正序/倒序排序的互斥处理（勾选一个先取消另一个、可同时都不勾选）保留在 result_tree_sort 专属槽内，写配置与应用改经通用入口——勾选路径批量同步「勾选键 True + 对方键 False」（对方键配置必须一并写 False，与界面取消态一致）、取消路径以界面勾选态批量同步两键（可能变为都未勾选＝完成顺序展示）；`rerender_result_tree_for_sort_mode` 增加与 duanju 重排同款状态比对（`_last_sort_mode_applied`，模式未变化 no-op；`reset_agg_tree_state` **不重置**比对值——树清空后同模式重排本就是空操作，no-op 语义跨轮成立）；`apply_duanju_agg_display_live` 公开 API 不变、内部改调通用批量入口（save_config 与测试既有调用点不受影响）。
+- **save_config 收口**：四枚开关的保存按钮路径统一为一行 `self.apply_instant_toggles_from_ui()`（替代原「duanju 显式传值两参调用 + result_sort 两行 setattr」两段代码）。
+- **配置持久化确认（需求③，既有行为回归验证）**：默认勾选正序（Pydantic 默认 `result_sort_asc=True`/`result_sort_desc=False`，旧配置缺键自动升级）；勾选状态 toggled 实时写运行时配置（即时生效）+ 保存按钮 `manager.save()` 落盘；load_config 启动回填两个勾选框；出厂模板 `default_config.json` 两键（true/false）与 Pydantic 默认一致。
+- **测试**：新增 `tests/test_instant_apply.py` 6 例（注册表完整四键且同组开关共用回调/通用入口写配置+应用的真实树行为（合并↔展开）/批量写应用恰好一次/from_ui 以界面勾选态同步四键/排序重排同模式 no-op（树节点引用不变）+ 模式变化重建/短剧开关经通用入口 toggled 实时合并展开）；全部相关 96 例回归通过（排序三态与互斥/布局矩阵宽窄往返/短剧模拟/config 转换与网络/主窗口冒烟/scraper 链路）；ruff check/format、mypy 通过。
+
 ### 成功/失败列表正序/倒序排序勾选框：三态切换实时重排 + 互斥 + 配置持久化（用户 2026-12-20 需求：①软件设置-高级-高级功能-自动任务-「刮削结束后自动退出软件」按钮右侧加正序排序、倒序排序两个按钮，勾选正序时成功/失败列表按 A-Z 排序、勾选倒序时按 Z-A 排序、都未勾选时按默认刮削完成顺序排序；②两按钮只能同时勾选一个、可同时都不勾选，已勾正序再勾倒序则先取消正序再勾倒序（反之亦然），确保同时未勾选能正常实现，默认勾选正序，勾选状态写入配置文件、旧配置自动升级；③切换勾选时成功/失败列表立即实时更新排序展示，不必刮削结束后才生效；总结写入 docs/changelog.md，完成后提交到 github）
 
 - **设置页 UI（软件设置-高级-高级功能「自动任务」行）**：`views/mdcx_ui/page_setting/advanced.py` 的 `horizontalLayout_102` 在「刮削结束后自动退出软件」右侧新增 `checkBox_result_sort_asc`（正序排序）/`checkBox_result_sort_desc`（倒序排序）两枚复选框——sizePolicy 用 **Fixed**（checkbox 本不该拉伸；Minimum 会参与行内均分把「自动开始刮削/自动退出软件」挤窄、破坏本行既有钉位契约），minimumSize (0,30) 保证窄态不溢出。
