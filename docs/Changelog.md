@@ -8,6 +8,14 @@
 
 ## 2026-12-21
 
+### 检测网络页「查看JSON」反馈口径定稿：批量只打失败站点 + 单站恢复「正在获取中」提示 + 失败回打检测页 + pytest 运行纪律（用户 2026-12-21 需求：①点击 Official·JSON 右侧的查看JSON按钮后要在网络检测页打印出获取失败的站点，获取成功的站点就不用打印了——例如获取全部26个Json站点只有 AVsox、AVheat、AVMOO 失败，就只打印这三个站点的获取失败信息，其他成功的23个站点不用打印；②网络检测页还是要打印 ⏳ Xcity_JSON 正在获取中，请稍候… 这样的内容，打印后获取成功的不用管，获取失败的还要打印出失败消息；③pytest 不要用临时目录，非用不可就保持 Temp\pytest-of-ZhouHan，测试直接在 D:\@Data\MDCx\tests 下原地跑、不复制，此要求写入 development.md 以后长期执行）
+
+- **单站点「查看JSON」恢复「⏳ 正在获取中」提示（`controllers/main_window/json_view.py::request_json_view`）**：单站点击先打「⏳ {站点} 正在获取中，请稍候…」再起线程（连点在飞同样提示但不重复起线程）；新增 `announce` 关键字开关供批量入口关闭该行。
+- **取数失败回打检测页（`_fetch_in_thread` + `_body_or_error`）**：请求失败（payload 为空）、返回体格式化失败、线程异常三类失败统一回打「❌ {站点} 获取失败：原因」——成功的站点不打结果行只弹窗；`_body_or_error` 第二返回值由 `format-failed` 标记改为可读失败原因文案（两处调用点均忽略原标记，无兼容影响）。
+- **分组批量只打失败站点（`request_json_view_all`）**：批量逐成员传 `announce=False`——批量动作不打「正在获取中」行，成功的站点从头到尾不出现在检测页，只有获取失败的站点完成时回打「❌ 获取失败」行；查看弹窗行为不变（每站照常弹窗展示）。
+- **pytest 运行纪律写入 `docs/Development.md` §21**：测试一律项目根直接跑 `tests/`，绝不把测试文件复制到任何地方去跑；tmp_path 夹具按设计需要临时目录写测试数据（输出目录/配置/图片夹具），落点维持 pytest 默认 `Temp\pytest-of-ZhouHan`——用户定稿「非用不可就保持默认」，不加 `--basetemp` 往项目里落临时数据；Temp 被外部清理导致的批量 setup 错误（2026-12-20 实测 4162 例 ERROR）直接重跑即恢复，不是代码问题。
+- **测试**：`tests/test_json_view_refetch.py` 在飞用例改回「单站点击必打 ⏳ 且连点不起第二线程」，新增批量静默（`announce=False` 不打 ⏳）、取数失败回打「❌ 获取失败：原因」与成功不打结果行三例。
+
 ### 网络检测页不再打印「获取中/保存中」等待提示，只打印获取失败内容（用户 2026-12-21 需求：网络检测页不打印 ⏳ Xcity_JSON 正在获取中，请稍候… 这样的内容，只打印获取失败的内容）
 
 - **「查看JSON」入口（`controllers/main_window/json_view.py`）**：`request_json_view` 同站点在飞时重复点击由打印「⏳ X 正在获取中，请稍候…」改为静默忽略（在飞线程照常跑，结果弹窗不受影响）；查看弹窗的「获取JSON」（`_on_refetch_clicked`）同站点在飞时同样静默，不再打印「⏳ X 正在重新获取中，请稍候…」。
@@ -30,6 +38,13 @@
 - **`build_view_payload` 三模板兜底（`crawlers/xcity.py`）**：同一详情 URL 服务端按请求特征返回**不同变体**——实测客户端请求拿到 115KB SEO 变体（`<span class='dt'>标签</span><span class='dd'>值</span>` 行，原 koumoku 行由 JS 渲染 HTML 里没有），与浏览器直抓的 koukoku 版、tc Tailwind 版并存；新增 `dtdd` / `dtdd_links` 提取（值 span 带 `dd credit` 修饰类按 starts-with 匹配），每字段按 koumoku → tc Tailwind → dt/dd 顺序兜底；dt/dd 变体的片商/厂牌是独立「メーカー」「レーベル」行；新增 `cover` 字段（og:image，对应原 API 的 frontPackageImage——主站 LD thumbnailUrl 只有样照+背面）；三个真实样例全部验证：koumoku 版/SEO 变体全字段齐，tc 版 LD 键名 actor/genre+DOM 补齐。
 - **仍缺的字段**：`titleKana`（读音）为 tc /api/search 独有，主站/tc 详情页均无该数据，无法补齐；SEO 变体页无系列（页面上没有，不强造，koumoku 版有）；演员站内 id（person[].id）展示无实用价值不补。
 - **测试**：`tests/crawlers/data/xcity/` 新增 2 个真实样例（`abf050_detail_tc.html` tc Tailwind 版 + `abf050_detail_seo.html` SEO dt/dd 变体版）；`tests/crawlers/test_xcity.py` 新增 `test_build_view_payload_tc_tailwind_template`（tc 双模板断言：LD actor/genre + DOM 發售日期/播放時間/標籤厂牌）与 `test_build_view_payload_seo_dtdd_variant`（dt/dd 变体全字段断言 + 变体无系列不强造），主站样例断言补 `cover`（og:image）；`tests/crawlers/test_json_channels.py` 查看目标期望改主站详情页。
+
+### Xcity_JSON「查看JSON」titleKana（读音）补齐：Prestige 官网商品 API 兜底（用户 2026-12-21 追问：titleKana 换个办法再想办法补上；总结写入 docs/changelog.md，完成后提交到 github）
+
+- **源排查结论**：读音只剩被封锁的 tc /api/search 有（App 专用接口——真实浏览器直开/带 Referer/会话 Cookie/App UA/代理出口全部 403 应用层拒绝）；逐一实测 xcity/tc 详情页三个变体、LibreDMM API、MGStage 商品页（年龄 Cookie 后）、AVBase、FANZA ItemList（ABF 系列未上架）、FANZA 商品页（海外拦截）、DMM API（无读音字段）、Wayback Machine（无快照）、GitHub 开源 xcity scraper（纯 HTML 解析）——全部无作品读音。
+- **兜底源落地（`crawlers/xcity.py::prestige_title_kana`）**：prestige-av.com 官网（ABF 等 Prestige 系厂商自家官网）商品 API 带官方全假名读音——`goods_sitemap.xml`（约 12MB）按 `skuId=番号` 定位商品 uuid → `GET /api/product/{uuid}` 取 `titleKana`（`sku.deliveryItemId` 回校验番号防错配）；sitemap 一次下载建全量番号→uuid 映射并缓存（首次查看约 13 秒含下载，之后每次只多一个 API 请求），番号级负缓存（非 Prestige 系番号返回空）；fetch 回调注入便于桩测试；瞬时失败不缓存、下次点击重试。
+- **接入（`controllers/main_window/json_view.py` _fetch_payload Xcity_JSON 分支）**：payload 构造后尝试补 `payload["titleKana"]`（探针号），拿不到就不加——查看JSON 展示原始探测数据为主、读音缺失不硬造；实测 ABF-050 拿回 `ｶﾝｾﾞﾝｼｭｶﾝｶｹﾙｵﾆｲｶｾｲｯﾃﾓﾔﾒﾅｲｹﾞｷﾌｧｯｸ!!!ﾂｲｹﾞｷｺﾞｾﾝﾋﾟｽﾄﾝ`（官网原样半角片假名，不转写）。
+- **测试**：`tests/crawlers/test_xcity.py` 新增 3 例——`test_prestige_title_kana_looks_up_by_sitemap_sku`（sitemap 定位 + 番号回校验 + 缓存后零请求）、`test_prestige_title_kana_missing_sku_is_empty_and_cached`（非 Prestige 番号空值负缓存）、`test_prestige_title_kana_sku_mismatch_returns_empty`（deliveryItemId 不符不取）。
 
 ## 2026-12-20
 
