@@ -8,6 +8,12 @@
 
 ## 2026-12-21
 
+### 样式泄漏排查再收一层：palette 全局泄漏补还原（用户 2026-12-21 需求：查其他测试还有没有别的样式表泄漏）
+
+- **排查（把上一轮「app 级 QSS」口径放宽到全部全局样式/共享状态）**：①tests 全部 setStyleSheet 调用点按接收者生命周期逐一核对——widget 级均为用例本地/夹具内对象且随窗口销毁（site_combo_tooltips 的 tip 是 function 级夹具、tool_page_text_width 的 host teardown 有 deleteLater、window_state_matrix:3355 是用例自己窗口的刻意样式、license_gate/hint_height/combo_popup 为局部控件），无跨用例泄漏；②生产代码全局样式写入点第二类：ui_theme.py apply_application_palette 改 QApplication 调色板，经 set_style/set_dark_style 被 type_combo/scrape_cache_table 触发——上一轮只还原了样式表，palette 仍泄漏（不影响几何度量但污染配色基线）。
+- **修复**：type_combo/scrape_cache_table 两个 fixture 的还原逻辑补 `QApplication.palette()` 存/还原，与样式表同进出。
+- **验证**：palette 机制脚本确认（apply_application_palette(True) 改变 → setPalette(saved) 恢复相等）；type_combo→scrape_cache_table→emby→site_popup 四文件同进程链式跑 exit 0；uv run check 全绿。
+
 ### app 级 QSS 泄漏全面排查收尾：test_site_popup_width_resync 补模块级还原（用户 2026-12-21 需求：查其他测试还有没有别的 app 级 QSS 泄漏）
 
 - **排查口径（两条路径全覆盖）**：①测试直接对 QApplication 设样式表——全仓 6 处调用点，3 处为上一条目新增的存/还原逻辑本身，其余仅剩 `test_site_popup_width_resync.py:77` 的 `_app.setStyleSheet(_ITEM_QSS)` 装上不恢复；②测试间接调用会下发 app 级 QSS 的生产函数——生产代码唯一写入点 style.py:161（set_style 的滚动条应用级下发），调用它的测试只有已修的 type_combo/scrape_cache_table 两处。widget 级 setStyleSheet 只沿父子链级联、不影响独立顶层窗口（test_actor_manager_font_size.py 注释即此机制），全仓无 app 级 setFont/setStyle，均无需处理。
