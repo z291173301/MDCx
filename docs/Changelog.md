@@ -8,6 +8,13 @@
 
 ## 2026-12-21
 
+### 修复 test_emby_library_dialog_size 组合跑偶发：set_style() 应用级滚动条 QSS 泄漏进同 worker 进程（用户 2026-12-21 需求：把这个偶发一起修掉）
+
+- **根因（实证二分 10 轮 + 离屏最小复现）**：`tests/test_actor_type_combo_text_fit.py` / `tests/test_scrape_cache_table.py` 构造真实主窗口并调 `win.set_style()`——style.py 自 2026-12-21 起把滚动条 QSS `QApplication.instance().setStyleSheet(build_scrollbar_style(...))` 应用级下发，fixture 退出不还原 → 同 worker 后续测试的控件度量被污染：`QScrollBar.sizeHint` 14→16 → `LibrarySelectDialog` 的 slack +2 → 高度 412→414、宽度按 3:2 618→621，`test_twenty_libraries_default_size_618x412` 精确断言组合跑必红、单跑必过。因果闭环：app 装 `build_scrollbar_style(False)` 后同一弹窗稳定 (621,414)、清掉恢复 (618,412)；`test_actor_type_combo_text_fit.py + test_emby_library_dialog_size.py -n 0` 两文件必现。
+- **修复（3处，纯测试侧，生产代码不动）**：①test_actor_type_combo_text_fit.py win fixture 进出存/还原 app 样式表；②test_scrape_cache_table.py win fixture 同样存/还原（其自身断言依赖真实 QSS，运行时装载保留）；③test_emby_library_dialog_size.py 新增 autouse 夹具 `_isolate_app_qss`——每用例存/清/恢复 app 级样式表，把 618x412 回归钉死在裸默认环境，未来任何测试再引入 app 级 QSS（应用级下发是既定产品方向）都不会再动摇该回归。
+- **验证**：修复前必红的「污染源+emby」-n 0 组合跑（type_combo + scrape_cache_table + 9 文件组 + emby 共 112 例）全过；emby 单跑 exit 0；uv run check 全绿。
+- **环境备注**：pytest 启动期/收尾对临时目录的批量清理会触发安全沙箱拦截（均发生在用例跑完之后，不影响结果判读；全量跑建议 `-o tmp_path_retention_policy=all -o tmp_path_retention_size=100 --basetemp <独立目录>` 规避）；`%TEMP%\pytest-of-ZhouHan` 下 10 个历史 garbage 目录已整体改名 `pytest-of-ZhouHan-20261221-retired` 隔离（纯改名未删任何文件）。
+
 ### FC2登录完成后自动抓Cookie回填修复+检测地址换新（用户2026-12-21需求：浏览器完成登录后不要弹FC2登录验证码窗口，直接从浏览器里解析获取Cookie回填进FC2 Cookie窗口，Cookie回填后自动跑一次检查Cookie校验有效性）
 
 - **真机踩坑根因（登录完成后不抓Cookie）**：①adult.contents落地页（登录后ref=payarticle跳回的详情页/首页）头部带站内搜索框`<input type=text name=q>`——「无密码框+有可见文本框」被`_JS_PAGE_STATE`宽兜底判成code_input、`classify_page`误归auth，流程永远等不到「离开验证页」，状态栏一直提示输验证码直到浏览器被关闭报「❌浏览器已关闭，登录未完成」（实测curl确认adult.contents首页两处搜索框、验证码弹窗形态用户口述吻合）；②验证码可能开在独立弹窗/残留标签页，`_probe_targets`按auth>login>fc2挑best恒被验证码页占住，登录完成真正落地fc2.com的标签页永远轮不到。
