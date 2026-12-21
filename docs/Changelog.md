@@ -8,6 +8,12 @@
 
 ## 2026-12-21
 
+### 空值文案不一致再排查：启动检查FC2/FC2CMADB短路统一+ThePornDB Token字段指称统一（用户2026-12-21需求：再查一遍其他按钮有没有空值文案不一致）
+
+- **排查**：controllers全量「❌」硬编码文案逐条对照core权威文案——cookie_check.py JavDB线程兜底两处（「❌ 未填写Cookie，影响FC2刮削！」/「❌ 未填写有效Cookie」）与core javdb.py逐字一致；AVE verdict_sync三处与core字符串一致（活接口供测试引用，属第二份实现漂移风险但当前无不一致）；ThePornDB API Token检测位置提示准确（网络页）；不一致残留两处=①window_ops.py _start_startup_checks启动自动检查的FC2/FC2CMADB空值短路（第三份旧实现「❌ 未填写Cookie」+过时「可在『软件设置』-『网络』添加！」日志，与手动按钮刚统一的core文案直接冲突——同一标签两套文案）②json_view.py ThepornDB_JSON Token空值提示字段指称「ThepornDB_JSON Token」与检测按钮「API Token」/配置字段「Theporndb API令牌」不统一。
+- **改动**：①window_ops.py启动检查FC2/FC2CMADB删空值短路，空值无条件走检测线程（core秒判needed不发请求，空值文案与手动「检查cookie」完全同源；spawn进cookie_threads哨兵join秒回线程无影响）；②json_view.py ThepornDB Token空值提示统一为「❌ 未填写ThepornDB Token，可在「软件设置」-「网络」添加后再查看！」。
+- **验证**：javbus/fc2_login/gap/javdb_duplicate_guards 4套件61例+json_view三套件58例全过；uv run check全绿。
+
 ### Cookie检查空值文案全站排查统一+FC2手动检查进度提示统一（用户2026-12-21需求：①再查有没有别的空值文案不一致；②手动检查的进度提示统一成登录流程进度）
 
 - **排查**：逐站点核对检查cookie按钮空值处理与core权威文案——FC2已统一（上轮）；JavBus/AVEntertainments/TheJavDB本就直接走检测无短路；JavDB_APP检查登录空值文案与core一致且提示位置准确（Cookie设置页）不动；不一致残留两处=FC2CMADB（界面层短路「❌ 未填写Cookie」+日志「可在『软件设置』-『网络』添加！」过时提示）与JavDB×3（precheck短路显示简短版「❌ 未填写Cookie」，core/线程兜底是完整版「❌ 未填写Cookie，影响FC2刮削！」）。
