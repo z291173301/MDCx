@@ -8,6 +8,13 @@
 
 ## 2026-12-21
 
+### py313/py315 口径全链路审计：CI/quick-check/build_ui 三处漏网显式化（用户 2026-12-21 需求：ruff.toml 里 py313 这条再确认下有没有漏的）
+
+- **审计方法**：grep 全仓所有 ruff 调用路径（workflows/.githooks/scripts/.pre-commit-config/IDE 配置/文档命令）逐一核对 target，另以 yaml.safe_load 验证 CI 语法。
+- **漏网 3 文件 4 处**：①.github/workflows/CI Pipeline.yaml format --check 仍传 `--target-version py315`——CLI 显式参数覆盖 toml 钉死的 py313，**PR 门禁按 py315 跑会要求剥掉保留的括号、当前 main 分支 CI 必红**（CI 仅 PR 触发、日常 push 不跑所以本地未暴露），改 py313 + 注释更新；②同文件 `ruff check --output-format=github` 无显式 target → 读 toml py313，与「lint 按 3.15（PEP 649）」口径不一致，补 `--target-version py315`；③scripts/quick_check.py（CI 注释引用的 `uv run quick-check` 入口）format/check 两行均无显式 target——format 靠 toml 兜底目前安全、check 口径不一致，format 显式 py313 + check 显式 py315；④scripts/build_ui.py:520 生成物 format 无显式 target（显式路径绕过 exclude、靠 toml 兜底目前安全），补 `--target-version py313`。
+- **核对无漏的路径**：.githooks/pre-push（转发 check.py）、check.py FAST（format py313/check py315/guard 三件套）、.pre-commit-config.yaml（format py313/check py315）、ruff.toml target-version 钉死本尊、sync_ruff_version（版本 pin 同步与 target 无关）、.vscode 无 ruff 设置。
+- **验证**：CI yaml safe_load 通过；build_ui.py ruff format 重排（手写缩进）后 lint 通过；`uv run quick-check` 全过（新口径实跑）；`uv run check --skip-hook-install` 全绿（含 except_parens 守卫）。
+
 ### 登录/验证码文案二次扫描+JavDB_APP弹窗扩展场景验证（用户2026-12-21需求：①其他爬虫登录失败文案再扫一遍看有没有一样的②弹窗验证再跑一次确认没漏）
 
 - **文案二次扫描**：全站「登录/验证码/弹窗」用户可见文案逐条核对（JavDB_APP登录链9分支/FC2登录链/core各站/actor_name_javdb/load_config标签）——无同款冗长残留，封禁详细说明已单源core ban_status_message（手动检查路径与启动自动登录路径均已转调）。
