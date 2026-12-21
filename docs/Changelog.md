@@ -8,6 +8,19 @@
 
 ## 2026-12-21
 
+### TheJavDB 过墙 Cookie 双通道（配置种入 + 自动过墙捕获）+ 「查看JSON」撞墙过墙中不再立刻弹错误窗（用户 2026-12-21 需求链：①TheJavDB_JSON 首点查看JSON基本必撞墙，点击后先不要马上弹出查看JSON窗口，等浏览器那边处理完成后或者确保能够正常获取数据后才弹出；②浏览器 F12 能查到 TheJavDB 的 Cookie，像 JavDB 一样写入配置文件并在软件设置-Cookie 显示有效性，Cookie 有效时查看JSON直接调用配置保存的 Cookie 提高获取成功率——定稿双通道方案；③「缺UA必被CF重新挑战」文案改为「缺UA必被CF拦截」；总结写入 docs/Changelog.md，完成后提交到 github）
+
+- **「查看JSON」撞墙过墙中不弹窗（`json_view.py::_fetch_in_thread`）**：过墙站点请求失败且错误为 CF 挑战类时，调用 `_trigger_gate_then_refetch`（自动拉起过墙浏览器）后直接 `return` 不弹查看窗（在飞登记 finally 照常摘除，用户过墙期间可再点重试）——过墙成功自动重取、拿到重取结果（数据或失败文案）才弹窗；过墙失败只回「❌ 过墙未完成」检测页行，用户再点一次「查看JSON」重试。`test_cf_gate`/`test_json_view_refetch` 相应用例同步更新并新增完整链路 2 例（首点失败→过墙→自动重取成功→才弹窗带数据；过墙失败不弹窗）。
+- **TheJavDB Cookie 双通道·手工种入**（与自动过墙捕获并存，共用同一存储 `userdata/cf_gate_cookies.json` 与 web_async 注入路径——Cookie 附带 + UA 钉住 + 失效清除零改动）：
+  - `cf_gate.py::seed_config_cookie(host, cookie_str, user_agent, *, only_if_empty=False)`：host 必须是注册过墙域、Cookie 必须含 cf_clearance（没有它等于没过墙）、UA 必须非空（cf_clearance 与 UA 强绑定）；`only_if_empty=True` 供保存设置用（存储里已有真浏览器新捕获时不覆盖——浏览器刚验证的永远最新鲜），「检查cookie」检查前先 `discard_host` 清旧登记、通过后显式覆盖换新；`parse_cookie_header` 宽松解析「k=v; k2=v2」串（叶子模块内复制小实现不 import crawlers 层）；`record_capture` 增 `source` 标记（"config"=配置种入 / ""=真浏览器 CDP 捕获，仅诊断用途）。
+  - Cookie 设置页新增 TheJavDB 行（`views/ui/setting_tabs/cookie.ui` grid rows 20-22 + manifest.json 注册 7 控件名 + `build_ui.py all` 重建 `mdcx_ui/page_setting/cookie.py`）：「过墙 Cookie」多行框（含 cf_clearance、在 api.thejavdb.net 域名下过墙或 Domain 为 .thejavdb.net）+「过墙时浏览器 UA」单行框（F12 控制台 navigator.userAgent）+「检查cookie」按钮 + 结果标签。
+  - 新增 `core/cookie_check/thejavdb.py` 有效性判定：探测 `TheJavdbApiCrawler.build_api_url(probe_number)`（SSNI-545 单一来源）**直连**（use_proxy=False 对齐过墙站点直连口径，出口 IP 才与真请求一致）；挑战判定先行（403/503 即使无正文也判 invalid，不误报「连接失败」）；valid 判定与网络检测 `_classify_thejavdb` 同口径（universal_id/SSNI），两个探测器对同一响应结论一致；预检三拦（未填 Cookie=needed / 未填 UA=needed / 无 cf_clearance=invalid）不发请求。
+  - 接线：`cookie_checks.py` 检查线程（探测前 discard_host 清旧登记防存储旧 Cookie/UA 反压探测；通过 → `seed_config_cookie` 显式种入 + 配置变更时 `exec_save_config.emit()` 写盘）；`save_config.py` 保存设置时空通道自动种入（only_if_empty=True）；`load_config.py` 回填两栏、`main_window.py` 加 `set_thejavdb_status` 信号、`init.py` 连接按钮与状态标签。
+  - config 新增 `thejavdb`/`thejavdb_user_agent` 字段（`config/models.py`），描述写明 cf_clearance 三绑定：Cookie 含 cf_clearance 且域覆盖 API host、UA 逐字符一致、浏览器过墙不走代理（软件对 api.thejavdb.net 默认直连，两边出口 IP 要一致）。
+- **UA 文案定稿**：「❌ 未填写过墙时的浏览器UA：cf_clearance与UA强绑定，缺UA必被CF重新挑战！」→「……缺UA必被CF拦截！」（用户指定）。
+- **测试**：新增 `tests/test_thejavdb_cookie_check.py` 11 例（valid/挑战页 marker/403·503 状态码/unknown/传输失败判定矩阵，缺 Cookie/缺 UA/缺 cf_clearance 三类预检，探测确实带粘贴的 Cookie+UA 且 use_proxy=False，gate host 与 cf_gate 注册表一致）+ `tests/test_cf_gate.py` 4 例（种入落盘带 source=config 标记、不完整输入三类拒绝、only_if_empty 保留真浏览器捕获不覆盖、种入 Cookie 与真捕获走相同注入路径且失效清除后存储为空）；`test_cf_gate`+`test_thejavdb_cookie_check`+`test_json_view_refetch` 三文件 52 例全过（ruff 全绿）。
+- **协作快照**：双通道实现期间与并行会话（DMM GraphQL/UA Chrome/152，见同日上一条目）多次写盘竞态互有覆盖——功能文件已由并行会话 12:22 提交（35276277）纳入 HEAD，本提交补 UA 文案与本条目；另一并行工具对全仓做中英文间空格剥离（第二轮 44 文件，源码+测试成对剥离保持一致）未纳入本提交。
+
 ### DMM_JSON 官方 GraphQL 兜底 + 端点/请求头/UA 全库单一来源统一（用户 2026-12-21 需求链：①Affiliate API 不可用时自动切换官方 GraphQL 兜底并对比两接口字段差异；②全面审查代码逻辑功能调用链路边界并自动修复；③全局扫描重复端点与硬编码；④r18dev headers 引用统一；⑤其余爬虫重复 UA 排查并统一为 Chrome/152（curl_cffi 支持的最高 impersonate 档）；结论写入 docs/Changelog.md，完成后提交到 github）
 
 - **DMM_JSON GraphQL 兜底（`dmm_api.py::_run_graphql_fallback`）**：Affiliate ItemList 搜索失败（网络故障/接口变更/无匹配）时自动降级 `api.video.dmm.co.jp/graphql`——`legacySearchPPV(queryWord)` 按 content_id 形态关键词搜索 → cid 打分（`_score_content_id`，与 Affiliate 打分同源重构提取）→ 复用 `fetch_digital`（ppvContent 详情）取全量字段 → 补 number/all_actors/mosaic（有码/里番按实际命中通道判定）。兜底永不冒泡意外异常（外层 catch 转 debug 日志，由调用方抛统一 CrawlerException）；通道顺序复用 `_search_floors` 配信品番判断（Referer 必须跟随 /av/ 或 /anime/ 实际路径 GraphQL 才放行）。**字段对比结论**：GraphQL 更全面（description 简介、sample2DMovie 预告片直链、deliveryStartDate+makerReleasedAt 双日期为 Affiliate 完全没有）；Affiliate 撑搜索（sort=match 相关性、hits≤100、多楼层）；共同字段同源一致——分工定稿 Affiliate 主搜 + GraphQL 兜底补全。
