@@ -198,11 +198,17 @@ jobs:
           # 错误只报告不中止，会静默漏拷。robocopy 自带重试（/R:3 /W:2），退出码 >=8 才算失败。
           $RcBakeLog = Join-Path $env:RUNNER_TEMP "robocopy-bake.log"
           robocopy $InstallDir "..\camoufox-bake" /E /R:3 /W:2 /NFL /NDL /NJH /NP "/LOG:$RcBakeLog" | Out-Null
-          if ($LASTEXITCODE -ge 8) {
-            Write-Host "[ERROR] 烘焙产物复制到 camoufox-bake 失败（robocopy 退出码 $LASTEXITCODE），日志尾部："
+          $RcBakeCode = $LASTEXITCODE
+          if ($RcBakeCode -ge 8) {
+            Write-Host "[ERROR] 烘焙产物复制到 camoufox-bake 失败（robocopy 退出码 $RcBakeCode），日志尾部："
             if (Test-Path $RcBakeLog) { Get-Content $RcBakeLog -Tail 30 | ForEach-Object { Write-Host $_ } }
             exit 1
           }
+          # robocopy 退出码 1 表示"有文件被复制"（成功），不是失败。但 pwsh 脚本末尾不写
+          # exit 时，进程退出码沿用最后一条原生命令的 $LASTEXITCODE，后续 cmdlet（Test-Path/
+          # Write-Host 等）不会重置它 —— 不清零就会把"成功复制"泄漏成"步骤失败"（CI 实测：
+          # 打印"烘焙完成"后却以退出码 1 结束）。
+          $LASTEXITCODE = 0
 
           # 完整性自检：缺任何一样，用户首次启动就得走外网，宁可中止打包。
           # 浏览器构建按 camoufox 0.5+ 的多版本布局显式枚举两层
@@ -251,6 +257,7 @@ jobs:
             exit 1
           }
           Write-Host ("烘焙完成: 浏览器构建 {0}（字体 {1} 个，含 addons/UBO 插件），GeoIP {2:N0} 字节" -f $Browser.Directory.Name, $FontCount, $GeoIP.Length)
+          exit 0
 
       - name: Download Redis for Windows
         shell: pwsh
@@ -350,6 +357,8 @@ jobs:
             if (Test-Path $RcLog) { Get-Content $RcLog -Tail 30 | ForEach-Object { Write-Host $_ } }
             exit 1
           }
+          # 同烘焙步骤：robocopy 的 1 是"复制成功"，必须清零防止泄漏成步骤退出码
+          $LASTEXITCODE = 0
           # 中断下载的残留不要打进包
           Get-ChildItem -Path "$PACKAGE\camoufox" -Filter "*.download" -Force -Recurse -ErrorAction SilentlyContinue | Remove-Item -Force
           # 实体文件预检（先于成品包自检）：任何必需文件缺失都打印两侧目录快照便于定位
@@ -394,6 +403,8 @@ jobs:
           Write-Host "打包完成"
           $Size = (Get-ChildItem $PACKAGE -Recurse | Measure-Object -Property Length -Sum).Sum
           Write-Host ("{0:N2} MB" -f ($Size / 1MB))
+          # 显式以 0 退出：本步骤含 robocopy/cmd 等原生命令，避免 $LASTEXITCODE 泄漏
+          exit 0
 
       - name: Create ZIP
         shell: pwsh
