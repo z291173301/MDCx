@@ -189,6 +189,8 @@ Qt 生命周期 · 崩溃与内存 · UI 排错 · 并发与网络库 · 站点�
 - **Release 正文只能按文件写**（`--notes-file`；step output 有 128KiB 上限）。
 - docs 同步 `sync-docs.yml` 按 diff 只同步改动文件。
 - Actions 版本统一 `actions/cache@v6`。
+- **TRAWL 便携包解压即用铁律（2026-12-21 定规，强制）**：Trawl-Portable 压缩包解压后必须完全傻瓜式——双击 `trawl-start.bat` 直接用 camoufox 过 CF 墙，双击 `trawl-close.bat` 一键关闭全部 camoufox 进程/Redis/bun 等关联程序（close.bat 五步兜底+按需提权已具备，无需改动）；不允许任何下载、安装、手动复制步骤。实现口径：浏览器本体打包在包根 `camoufox\` 目录（禁用旧 `.cache\camoufox` 路径），启动脚本把 `%LOCALAPPDATA%\camoufox\camoufox\Cache` junction 到包内目录；运行期禁止任何播种/复制（seed 变量显式清空、workflow 打桩 pool.ts prepareBundledCache 为空实现且禁止恢复）；禁止设 `CAMOUFOX_INSTALL_DIR`/`CAMOUFOX_EXECUTABLE_PATH` 指向包内（fingerprint.ts 按 fonts\windows 子目录判断，平铺布局会让指纹池退化成只剩 Linux）；GeoIP/fpgen/自带插件（addons/UBO）随构建进包并有自检；bat 必须带 junction 逻辑与自愈（删除/悬空自动重建、同版本真目录替换清理、异版本用户自装保留），禁止回退「缺构建即报错」老设计。机制细则见 `docs/Development.md` §14。
+- **TRAWL 每次打包取最新版（2026-12-21 定规）**：不用 actions/cache 缓存烘焙产物，每次从零烘焙；`camoufox sync` → `set official/prerelease` → `fetch` 取频道 latest（发布全在 prerelease 频道，一次装齐浏览器+GeoIP+fpgen）；与 trawl 锁定的 camoufox npm 包 interface 不兼容时自动回退 pinned（`set --release`+`fetch`）并告警；自检必须验证 launchOptions 解析的 exe 属于 active_version 指向的构建目录（防静默回退）。
 
 ## 版本号与配置迁移
 

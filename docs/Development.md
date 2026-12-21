@@ -607,6 +607,11 @@ AVMOO/AVSOX/AVHeat 必须参与发行日/时长/演员补齐：来源行按详�
 - **五条护栏**：缺产物不发版（不设 continue-on-error）；并发不互杀（按 ref 分组 + cancel-in-progress: false）；重跑幂等；正文按文件写（`--notes-file`，step output 有 128KiB 上限）；正文上限 125,000 字符（写入前截到 120,000）。
 - Python 3.15 专属：构建前断言版本；`uv sync --locked` 失败回退 `uv sync`；PyYAML cp315 wheel 直接装。
 - **文档同步**：`sync-docs.yml` push main 且 `docs/*.md` 变化时按 diff 只同步改动文件；dispatch 才全量。
+- **TRAWL Windows 便携包（package-trawl.yml + scripts/windows/*.bat）解压即用纪律（2026-12-21）**：双击 `trawl-start.bat` 直接用 camoufox 过 CF、双击 `trawl-close.bat` 一键全关（close.bat 五步兜底+按需提权已具备），零下载/安装/手动复制；长期规则见 `docs/MEMORY.md`「Windows 打包与发布」。
+- **TRAWL 浏览器随包机制**：本体打包在包根 `camoufox\`（0.5+ 多版本布局 `browsers\<repo>\<version>\` + `config.json` + `geoip\mmdb` + `fpgen` + 自带 `addons\UBO`；`.cache\camoufox` 已废弃）。camoufox npm 库硬编码 INSTALL_DIR=`%LOCALAPPDATA%\camoufox\camoufox\Cache`，启动脚本 `mklink /J` 把它联接到包内目录——启动即包内本体（零复制、离线）；自愈：删除/悬空自动重建、同版本真目录原子改名 `Cache.old-seeded` 后替换并清理、异版本用户自装保留、改名失败（服务占用）优雅回退。
+- **TRAWL 禁止清单**：①运行期播种/复制——`TRAWL_CAMOUFOX_CACHE_SEED_DIR` 显式清空，workflow 把 pool.ts `prepareBundledCache()` 打桩为空实现（按函数签名锚点，失配即中止打包；INSTALL_DIR 已是 junction 时 seed 复制=对自身失控复制，打桩后过 bun build 门禁+cp(seed)/播种变量清零检查）；②`CAMOUFOX_INSTALL_DIR`/`CAMOUFOX_EXECUTABLE_PATH` 指向包内——`fingerprint.ts` 按 `fonts\windows` 子目录判断 Windows 字体，包内平铺布局没有该子目录，指路会让指纹池退化成只剩 Linux；③「缺构建即报错」老设计。
+- **TRAWL 每次打包取最新**：不用 actions/cache；`camoufox sync` → `set official/prerelease` → `fetch`（发布全在 prerelease 频道，一次装齐浏览器+GeoIP+fpgen）；interface 不兼容兜底——`resolveInstalledPath` 对不兼容 interface 直接抛错（不静默降级），验证脚本要求解析 exe 属于 `active_version` 构建目录，失败即回退 pinned（`set --release`+`fetch`）并告警。
+- **TRAWL 编码与门禁**：bat 模板 UTF-8+chcp 65001，打包时统一转 GBK+chcp 936（cmd 65001 下解析含中文 bat 会累计错位，实测 echo 行被拦腰截断；trawl-close.bat 自带 respawn+chcp 机制，转 GBK 后两处 chcp 行同步替换功能不变）；GBK 版禁止回传仓库；`--check-cache` 门禁与运行期同一套两层枚举逻辑（cmd 的 `*` 不跨目录分隔符）；zip 条目表核对浏览器/GeoIP/fpgen/addons/UBO/字体数。
 
 ---
 

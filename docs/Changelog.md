@@ -8,6 +8,15 @@
 
 ## 2026-12-21
 
+### TRAWL 便携包解压即用改造：包根 camoufox 目录 + junction 直启 + 每次打包取最新版（用户 2026-12-21 需求：①压缩包解压即用完全傻瓜式，双击 start.bat 直接用 camoufox 过 CF、双击 close.bat 一键全关②规则写入 development.md 与 docs/MEMORY.md③总结写入 docs/Changelog.md④完成后提交 GitHub）
+
+- **scripts/windows/trawl-start.bat**：浏览器缓存路径改包根 `camoufox\`（原 `.cache\camoufox` 废弃，`.cache` 字样仅存于禁令注释）；junction 逻辑——`mklink /J` 把 `%LOCALAPPDATA%\camoufox\camoufox\Cache` 联接到包内目录，同版本旧副本原子改名 `Cache.old-seeded` 后替换并清理、联接悬空自愈重建、异版本用户自装保留、改名失败（服务占用）优雅回退；`TRAWL_CAMOUFOX_CACHE_SEED_DIR` 显式清空（防 junction 自复制失控）；新增 `:ReadActiveVersion` 辅助例程（PowerShell ConvertFrom-Json 读 config.json）；删除「缺构建即报错」老设计。
+- **.github/workflows/package-trawl.yml**：删 actions/cache 烘焙缓存——每次打包从零取 latest（`camoufox sync` → `set official/prerelease` → `fetch` 一次装齐浏览器+GeoIP+fpgen+自带插件）；interface 不兼容自动回退 pinned（`set --release` + `fetch`）并告警；自检验证 launchOptions 解析 exe 属于 active_version 构建目录（`resolveInstalledPath` 对不兼容 interface 直接抛错不会静默降级，防「验证通过实为 pinned」的假成功）；addons/UBO 烘焙自检与 zip 条目检查；烘焙产物复制到 `$PACKAGE\camoufox`（原 `.cache\camoufox`）；zip 自检正则改 `^camoufox\` 前缀；pool.ts `prepareBundledCache` 打桩步骤保留（bun build 门禁 + `cp(seed`/播种变量清零检查）。
+- **junction 机制依据**：camoufox npm 库硬编码 INSTALL_DIR=`%LOCALAPPDATA%\camoufox\camoufox\Cache` 无法用环境变量安全重定向；`CAMOUFOX_EXECUTABLE_PATH` 方案被否——`fingerprint.ts` 按 `fonts\windows` 子目录判断 Windows 字体，包内平铺布局没有该子目录，指路会让指纹池退化成只剩 Linux（trawl 源码与部署版 bat 注释双重核实）。
+- **trawl-close.bat 核查**：五步兜底（bun 按命令行杀/camoufox 进程族按命令行+镜像名杀/Redis 只认 6380/端口白名单兜底/窗口标题兜底）+按需提权已完整覆盖「一键全关」，无需改动。
+- **验证**：junction 五场景测试（全新建联接/同版本真目录替换清理/幂等/悬空自愈重建/异版本保留）全过（测试 harness 从部署版 bat 原样抽取零偏差）；部署版与模板 `--check-cache` PASS（rc=0）；workflow YAML safe_load 通过、12 步无 cache 步骤残留；14 项关键点复核脚本全绿。部署包 `D:\@Data\Trawl-Portable` 的 start.bat 本轮已先行改造（junction 指向其现有 `.cache\camoufox` 布局，GBK+chcp 936），新布局自下一次打包生效。
+- **文档与规则**：TRAWL 便携包纪律并入 `docs/MEMORY.md`「Windows 打包与发布」（解压即用铁律 + 每次打包取最新版两条定规）与 `docs/Development.md` §14（机制/禁止清单/兜底/编码门禁五条口径）；删除本轮误建的仓库根 AGENTS.md（规则归 Development.md、记忆归 docs/MEMORY.md）。
+
 ### 文档口径修正：py315 残留 3 处（用户 2026-12-21 需求：再搜一遍文档里还有没有写 py315 的）
 
 - **全仓文档扫描**（docs/wiki/README/TODO/ruff.toml/pyproject/pre-commit/scripts/.github/.githooks）：py315 命中分类——正确保留（lint 显式传参×4、build-py315.yml/test_py315_release_workflow.py 文件名、ROLLBACK-2026-12-19 历史快照、ruff.toml 与 check_except_parens.py 的因果描述）；**过时修正 3 处**：①docs/MEMORY.md:26 长期规则段仍写 2026-11-18 旧口径「多异常捕获统一按 PEP 758 写 except A, B: + format 带 py315」——与 2026-12-21「一律带括号」定规完全相反（未来会话照它行事会把括号剥回去），改记新口径（带括号定规 + toml 钉死 py313 + lint 显式 py315 + check_except_parens 门禁）；②docs/MEMORY.md:37 check.py 门禁构成过时（format --check(py315)→ruff check→mypy→thread_safety 四件套），更新为五件套（format(py313)→check(py315)→mypy→thread_safety→except_parens）；③docs/Development.md:772 解释器纪律段「也是本项目规范写法」过时，改为「定规后规范写法=一律带括号 + format 一律不许传 py315」；④docs/MEMORY.md:47 python3 垫片条目补注「问题随全仓括号化消失，垫片可留作保险」。
