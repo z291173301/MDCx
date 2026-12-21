@@ -8,6 +8,18 @@
 
 ## 2026-12-21
 
+### FC2检查登录按钮重排进登录行（JavDB_APP三行式）+登录账号应用侧记忆自动填充（用户 2026-12-21 需求：①FC2登录账号改成FC2登录：；②右侧两个输入框改JavDB_APP样式；③获取Cookie按钮向下向左移到FC2登录：下方并改名检查登录；④点击检查登录完成FC2登录全流程回填Cookie；⑤总结写入changelog.md；⑥所有未提交文件提交到github）
+
+- **背景（用户实测两问题）**：①登录成功但Cookie不回填、关浏览器报「浏览器已关闭」——根因是 kind 反查真bug（kind恒为other，自动分支死代码，已由 cdc74056 修复，需用新代码重启）；②浏览器不记住账号密码——根因是 Chrome 136+ 安全策略**禁用CDP调试模式下的密码自动填充与保存**，靠浏览器记忆此路不通，改为应用侧记忆。
+- **FC2登录区改JavDB_APP三行式（cookie.ui）**：①「FC2登录账号」标签改「FC2登录：」（130×30 Fixed/Preferred RTL右对齐，与JavDB_APP标签同款）；②col1账号密码行：`账号：`+邮件地址框+`密码：`+密码框（各 min 140×30，密码框 Password echo，与 lineEdit_javdb_app_* 同款）；③新增 row17「检查登录」行：按钮（pushButton_get_fc2_cookie 改文案获取Cookie→检查登录）+登录结果标签（label_fc2_login_result Expanding/Fixed wordWrap 可选中，与 label_javdb_app_login_result_* 同款）；④原FC2按钮行的获取Cookie按钮移除（检查cookie+结果标签保留）；⑤fc2cmadb/avent/thejavdb各行整体后移一行（17-23→18-24），容器几何联动（网格1036→1072、label_75 y1071→1107、链接y1196→1232、组框1241→1277、滚动区1291→1327，组底留白保持24）。
+- **登录账号应用侧记忆（config+fc2_login+cookie_checks）**：①配置新增 `fc2_login_email`/`fc2_login_password` 字段；②新增信号 `set_fc2_login_status` 连接检查登录行结果标签——登录流程进度（拉起浏览器/自动填充/已点击登录/验证码/已回填/失败）显示在检查登录行，Cookie检测结果显示在FC2行（两标签各司其职）；③流程 `run_login_flow` 增加 `initial_credentials`（配置已存账号自动填充自动点击）与 `on_credentials` 回调（登录页读到已填充账号密码时回传，同值不重复回传）；④界面层 `_save_fc2_credentials`：先 run_on_ui 回填设置页输入框再发保存信号（queued 按序执行保证保存读到新值）；⑤load_config/save_config 启动回填与保存同步。
+- **界面层消重（cookie_checks.py::fc2_cookie_verdict_sync）**：FC2 Cookie 判定第二份实现（含旧文案「已被跳到登录页」）转调 core/cookie_check/fc2.py 薄适配，文案单一来源；core 权威文案同步改「被跳到登录页」（用户定稿）。
+- **fc2_login 加固三项**：①`_FLOW_LOCK` 并发流程守卫（并发调用立即拒绝不排队，防两状态机互抢浏览器重复弹窗）；②抓 Cookie 前置 `document.readyState == complete` 门禁（加载中途 DOM 未渲染，抓到未登录会话杂项 Cookie 会误报成功）；③`_ensure_session` 双检锁重构（开标签网络IO移出会话锁）。
+- **修复 json_view.py 三处语法损坏（HEAD 存量，软件此前无法启动级别）**：两处 Python2 式 `except TypeError, ValueError:`（恒 SyntaxError 无法导入）+ 包装重构遗留的 docstring 截断（说明文字成裸代码）；修复后与并行会话的异常保护重构（json_view_target/json_browser_url 整体包装）并存进入其提交 f4e2dafd。
+- **Cookie页布局存量测试失败清零（test_cookie_check_gap 此前 HEAD 就挂）**：根因 TheJavDB UA 输入框垂直 Fixed 策略在 30px 行内垂直居中产生 2px 偏移（实测 y=1108 vs label 1106，gap=6+2=8）——改 Preferred + min height 30（不参与整页盈余分配）；两处陈旧测试登记表修正（COOKIE_ROWS 漏登 thejavdb/fc2_login_check 按钮行、「最后一行」断言写死 SITES[-1] 改网格实际末行推导）。
+- **测试补强**：新增 `_probe_targets` 真函数回归（kind 分类与 auth>login>fc2 优先级——kind 反查真bug正是从状态机测试的注入 seam 绕过了这段漏掉的）、并发流程拒绝、加载中竞态不误报、配置凭据自动填充完整链路、手动凭据只保存一次，test_fc2_login 23 例；test_cookie_check_gap 3 例全过（存量失败清零）；相关 9 套件 136 例全过，fc2_login mypy 清零，ruff 全绿。
+- **协作插曲**：新控件 `label_fc2_login_username/password` 漏登 manifest 曾被 split-py 误拆进 common.py（setupUi 即 AttributeError、真窗口构造后静默死），offscreen 最小复现+faulthandler 定位后补登记重建恢复。
+
 ### 启动失败重试失败条件确认：4项边界修复（用户 2026-12-21 需求：启动失败重试的失败条件再确认下；逐条梳理start()全部失败路径，确认正确项并修复4项边界问题）
 
 - **失败条件全景（确认结论）**：①未配置TRAWL地址→直接返回不重试（配置问题重试无意义）✓；②缺依赖uvicorn/httpx→直接返回不重试 ✓；③子进程秒退（端口bind失败/uvicorn起不来，秒级返回「进程异常退出」）→重试 ✓（换端口可能解决，重试条件正确）；④进程活着但healthz挂起→此前重试再等一个完整60s超时（用户请求最多被阻塞120s）✗；⑤in-process线程秒死→此前`_in_process`在`_wait_ready`成功后才置位，秒死检测分支不生效、既不算in_process也无_process可查，白等满60s ✗；⑥in-process失败后stop()→`_in_process=False`导致stop两个分支都不走，uvicorn daemon线程泄漏、重试再占新端口 ✗（重试场景必现）；⑦重试成功后再stop→首次失败stop置位的`_closing`永不复位，成功实例永远无法被清理 ✗；⑧`create_subprocess_exec`本身抛异常（解释器缺失/权限拒绝）→异常裸冒泡出start()，prewarm的ensure_future无人await产生未处理任务异常且不触发重试 ✗。
