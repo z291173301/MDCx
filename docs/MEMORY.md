@@ -23,7 +23,7 @@ Qt 生命周期 · 崩溃与内存 · UI 排错 · 并发与网络库 · 站点�
 - **工作日志与记忆只落两处**（2026-10-23/11-16）：当天做了什么写 `docs/Changelog.md` 的日期段，可复用规则写本文件；不建旁路或按日期的记忆文件。
 - **已推送的内容一律新开 commit，不要 `--amend`**（2026-11-16）。
 - **推 GitHub 一律优先走系统代理**（2026-12-17 定规）：`git push/pull` 直接用全局配置的 `http.proxy=127.0.0.1:7897`，不要先试直连；代理也不通再排查代理软件。
-- **多异常捕获由 ruff format 统一按 PEP 758 写 `except A, B:`**（2026-11-18）：所有 format 都带 `--target-version py315`；核对解释版本一律用 `.venv`（3.15）。
+- **多异常捕获一律带括号 `except (A, B):`**（2026-12-21 定规，**推翻 2026-11-18 的 PEP 758 裸写法口径**）：裸写法在 3.14+ 合法但任何 <3.14 解释器/IDE 都报语法错。ruff.toml `target-version` 钉死 py313（手动裸跑 format/IDE format-on-save 安全，括号不被剥）；lint 显式 `--target-version py315`（check.py/pre-commit/CI 三处同口径）；`scripts/check_except_parens.py` 门禁兜底，手动漏带目标的 format 会在推送前拦下（2026-12-21 事故两轮教训）。核对解释版本一律用 `.venv`（3.15）。
 - **大模型输出只给改动片段**（2026-10-27）：默认只返回修改后的片段并注明路径定位；新建文件或明确要求全文时才输出全文。
 - 改动前先说明「改什么、为什么」；遇到值得记的内容主动记入；直接在当前分支操作，不擅自建分支。
 - **授权体系口径**：文案只有三个落点（`premium_gate.premium_message()` / `premium_quota_message()` / `guard.describe()`）；授权弹窗只走 `premium_gate.premium_warning()`（额度用完走 `premium_quota_warning()`）。**读取/整理模式任何情况下不弹授权窗**；其它模式当天 10 次免费额度用完才弹（额度按成功刮削次数计，存独立库 `userdata/license_quota.db`，改系统时间/回拨不清零、跨天发额度前联网校时）。**未授权 ≠ 关掉入口**（窗口能开能读，只拦联网/写回/写文件的动作点）；被拦时只弹窗不写状态栏/日志；**受保护功能要拦在功能层**（handler 开头再问一次授权，同一后端的所有入口一起拦，被拦时任务不提交、配置自动保存不触发）。
@@ -34,7 +34,7 @@ Qt 生命周期 · 崩溃与内存 · UI 排错 · 并发与网络库 · 站点�
 - **没写明就不提交**（2026-10-23）：需求里没有「提交/推送/commit/push」字样时只改工作区；授权只对当次有效。
 - **界面改动默认不写 `docs/Changelog.md`**（2026-10-23）：只有用户可观察的行为变了才写。判定表见 `docs/Development.md` §10.7。
 - 门禁：改代码后跑快速门禁（format + check + mypy），提交前加跑全量 `pytest -m "not network"`；只改 `docs/*.md` 时只需 `git diff --check`。全绿判定 = 退出码 0 且 mypy 无 error 输出。
-- **`uv.lock` 是 ruff 版本唯一来源**；`scripts/check.py` ALWAYS 段 = ruff format --check(py315) → ruff check → mypy → check_thread_safety（不含 pytest，要全量加 `--with-tests`）。`check_ui_layout` 已移出门禁只作手工诊断。
+- **`uv.lock` 是 ruff 版本唯一来源**；`scripts/check.py` ALWAYS 段 = ruff format --check(py313) → ruff check(py315) → mypy → check_thread_safety → check_except_parens（不含 pytest，要全量加 `--with-tests`）。`check_ui_layout` 已移出门禁只作手工诊断。
 - `CI Pipeline.yaml` 只监听 pull_request（main）——**直推 main 不触发 CI**；门禁靠「PR + 本地自检」两道。
 - Linux 构建依赖统一走 `.github/actions/install-linux-deps`（不装系统 Qt6/FFmpeg 开发库，必须 `--no-install-recommends`）。
 - `git add -- <具体文件>`，绝不用 `git add -A`；提交前看 `git status` 未跟踪文件。**不改不是自己改的文件**（并行会话），暂存区有别人的改动用 `git commit -- <自己的文件>`。
@@ -44,7 +44,7 @@ Qt 生命周期 · 崩溃与内存 · UI 排错 · 并发与网络库 · 站点�
 
 - `hooksPath` 是本地 git config，环境重置后静默失效：先 `git config core.hooksPath` 验证，为空则 `git config core.hooksPath .githooks`。
 - 钩子生效时流程 = quick-check → commit → push，别手动多跑；钩子失效期间推送前手动全量 check 兜底。
-- PATH 里的 `python3` 若是托管版 3.13 会因 PEP 758 语法拦下推送 → 造 `python3` 垫片指向 Python315 前置到 PATH，**别用 `--no-verify`**。
+- PATH 里的 `python3` 若是托管版 3.13 会因 PEP 758 语法拦下推送 → 造 `python3` 垫片指向 Python315 前置到 PATH，**别用 `--no-verify`**。（该问题随 2026-12-21 全仓 except 括号化消失——括号写法任何解释器都合法；垫片可留作保险。）
 - `.pre-commit-config.yaml` 是历史遗留，不依赖。
 
 ## 本机环境

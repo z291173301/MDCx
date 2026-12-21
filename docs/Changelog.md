@@ -8,6 +8,11 @@
 
 ## 2026-12-21
 
+### 文档口径修正：py315 残留 3 处（用户 2026-12-21 需求：再搜一遍文档里还有没有写 py315 的）
+
+- **全仓文档扫描**（docs/wiki/README/TODO/ruff.toml/pyproject/pre-commit/scripts/.github/.githooks）：py315 命中分类——正确保留（lint 显式传参×4、build-py315.yml/test_py315_release_workflow.py 文件名、ROLLBACK-2026-12-19 历史快照、ruff.toml 与 check_except_parens.py 的因果描述）；**过时修正 3 处**：①docs/MEMORY.md:26 长期规则段仍写 2026-11-18 旧口径「多异常捕获统一按 PEP 758 写 except A, B: + format 带 py315」——与 2026-12-21「一律带括号」定规完全相反（未来会话照它行事会把括号剥回去），改记新口径（带括号定规 + toml 钉死 py313 + lint 显式 py315 + check_except_parens 门禁）；②docs/MEMORY.md:37 check.py 门禁构成过时（format --check(py315)→ruff check→mypy→thread_safety 四件套），更新为五件套（format(py313)→check(py315)→mypy→thread_safety→except_parens）；③docs/Development.md:772 解释器纪律段「也是本项目规范写法」过时，改为「定规后规范写法=一律带括号 + format 一律不许传 py315」；④docs/MEMORY.md:47 python3 垫片条目补注「问题随全仓括号化消失，垫片可留作保险」。
+- **保留不动**：docs/ROLLBACK-2026-12-19.md（历史快照不回溯改写）。
+
 ### py313/py315 口径全链路审计：CI/quick-check/build_ui 三处漏网显式化（用户 2026-12-21 需求：ruff.toml 里 py313 这条再确认下有没有漏的）
 
 - **审计方法**：grep 全仓所有 ruff 调用路径（workflows/.githooks/scripts/.pre-commit-config/IDE 配置/文档命令）逐一核对 target，另以 yaml.safe_load 验证 CI 语法。
