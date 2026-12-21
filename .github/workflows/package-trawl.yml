@@ -74,45 +74,121 @@ jobs:
         shell: pwsh
         run: bun install --frozen-lockfile --linker hoisted
 
-      # ── Camoufox 离线缓存烘焙 ─────────────────────────────────────────────
-      # 与上游 apps/api/Dockerfile 的烘焙配方一致：在 trawl-src 依赖树里跑
-      # `camoufox fetch`，由 trawl 锁定的 camoufox npm 包自己安装：
-      #   - 浏览器构建（browser-pin.json 指定的版本，browsers/<repo>/<version>/ 多版本布局，
-      #     含兼容标记、config.json、元数据 version.json、自带 addons/UBO）
-      #   - GeoIP 数据库（geoip/mmdb/，源与文件名由包内 repos.yml 决定）
-      #   - fpgen 指纹模型（fpgen/）
-      # 版本一律取自依赖，不再手写 —— trawl 升级 camoufox 依赖后无需改本 workflow。
-      # 缓存随包后，trawl-start.bat 以 TRAWL_CAMOUFOX_CACHE_SEED_DIR 指向它，trawl
-      # 启动时（pool.ts prepareBundledCache）播种到 camoufox 库的真实 INSTALL_DIR，
-      # 首次启动全程离线 —— 不再出现"在线下载 663MB 浏览器导致 90s 启动超时"。
-      - name: Restore Camoufox Bake Cache
-        id: cache-camoufox
-        uses: actions/cache@v6
-        with:
-          path: camoufox-bake
-          # 不配 restore-keys：不同 trawl 版本烘焙出不同的 pinned 浏览器构建，不能混用
-          key: windows-trawl-camoufox-bake-${{ steps.version.outputs.version }}
+      # ── 禁用 Camoufox 缓存播种（MDCx 定制）──────────────────────────────
+      # 需求：运行期绝不把包内 camoufox 目录复制进 camoufox 库的真实
+      # INSTALL_DIR（LOCALAPPDATA\camoufox\camoufox\Cache）—— 包内浏览器经
+      # trawl-start.bat 的 junction 直接使用，任何复制都是多余且危险的
+      # （INSTALL_DIR 若已联接到包内目录，自我复制会失控）。
+      # trawl-start.bat 已不设置 TRAWL_CAMOUFOX_CACHE_SEED_DIR，但只删环境变量
+      # 挡不住所有路径（bun 会读包根 .env，上游未来也可能在代码内部设置该变量），
+      # 所以这里直接把 pool.ts 的 prepareBundledCache() 整体替换成空实现：
+      #   - 打桩方式：按函数签名定位整个函数体（到首个顶格 "}" 为止），
+      #     保留签名、把函数体替换为 return；调用点与其余逻辑不受影响。
+      #   - 锚点失配（上游重构）时中止打包：宁可构建失败人工跟进，
+      #     也不能悄悄产出一个仍会复制缓存的包。
+      - name: Disable Camoufox Cache Seeding
+        working-directory: trawl-src
+        shell: pwsh
+        run: |
+          $Pool = "packages\browser\src\pool.ts"
+          if (-not (Test-Path $Pool)) {
+            Write-Host "[ERROR] 未找到 $Pool，上游目录结构可能已变化，中止打包"
+            exit 1
+          }
+          $PoolPath = (Resolve-Path $Pool).Path
+          $Text = [IO.File]::ReadAllText($PoolPath)
+          if ($Text.Contains("MDCx: Camoufox 缓存播种已禁用")) {
+            Write-Host "[INFO] pool.ts 已包含播种禁用补丁，跳过替换"
+          } else {
+            # (?s) 让 . 跨行；[^)]* 匹配参数表；[^{]* 匹配返回类型段到函数体开括号；
+            # .*? 非贪婪推进到首个顶格收括号 —— 函数体内部嵌套块都有缩进不会提前命中
+            $Pattern = '(?s)(export async function prepareBundledCache\([^)]*\)[^{]*\{).*?(\r?\n\})'
+            $FuncMatch = [regex]::Match($Text, $Pattern)
+            if (-not $FuncMatch.Success) {
+              Write-Host "[ERROR] 未能定位 prepareBundledCache 函数体（上游可能已重构签名或布局），中止打包"
+              Write-Host "[ERROR] 请人工核对 packages/browser/src/pool.ts 后更新本步骤的锚点正则"
+              exit 1
+            }
+            $NL = if ($Text.Contains("`r`n")) { "`r`n" } else { "`n" }
+            $Stub = $NL +
+              "  // MDCx: Camoufox 缓存播种已禁用 —— 绝不把包内 camoufox 目录复制进" + $NL +
+              "  // camoufox 库的真实 INSTALL_DIR（LOCALAPPDATA\camoufox\camoufox\Cache）。" + $NL +
+              "  // 包内浏览器由 trawl-start.bat 以 junction 方式直接使用；本函数保持" + $NL +
+              "  // 空实现，启动流程的 await 调用不受影响。" + $NL +
+              "  return"
+            $NewText = $Text.Substring(0, $FuncMatch.Groups[1].Index + $FuncMatch.Groups[1].Length) +
+                       $Stub +
+                       $Text.Substring($FuncMatch.Groups[2].Index)
+            [IO.File]::WriteAllText($PoolPath, $NewText, [Text.UTF8Encoding]::new($false))
+            Write-Host "prepareBundledCache 已替换为空实现（保留原签名与函数体边界）"
+          }
+          # 验证 1：打桩后 pool.ts 必须能通过 bun build（只做解析与模块解析，不执行
+          # 模块），防止锚点错位留下语法残骸却照常出货
+          bun build --target=bun packages/browser/src/pool.ts --outfile "$env:RUNNER_TEMP/pool-seedcheck.js"
+          if ($LASTEXITCODE -ne 0) {
+            Write-Host "[ERROR] 打桩后 pool.ts 未能通过 bun build（语法或依赖解析失败），中止打包"
+            exit 1
+          }
+          Remove-Item "$env:RUNNER_TEMP/pool-seedcheck.js" -Force -ErrorAction SilentlyContinue
+          # 验证 2：复制调用与播种环境变量的引用必须从 pool.ts 中彻底消失
+          $Patched = [IO.File]::ReadAllText($PoolPath)
+          if ($Patched -match 'cp\(\s*seed' -or $Patched -match 'TRAWL_CAMOUFOX_CACHE_SEED_DIR') {
+            Write-Host "[ERROR] 打桩后 pool.ts 仍包含 cp(seed 复制调用或播种变量引用，中止打包"
+            exit 1
+          }
+          Write-Host "[OK] prepareBundledCache 播种已禁用并通过验证"
 
+      # ── Camoufox 离线烘焙（每次打包都取最新版）────────────────────────────
+      # 纪律（见仓库根 AGENTS.md）：
+      #   - 每次打包都从零重新烘焙，不使用 actions/cache —— 保证浏览器与 GeoIP
+      #     数据都是打包当时的最新版；
+      #   - 浏览器取 official/prerelease 频道的 latest（camoufox 的发布全部在
+      #     prerelease 频道），不再用 browser-pin.json 的 pinned 配对版本；
+      #   - camoufox fetch 一次装齐：浏览器构建（含自带 addons/UBO 插件）+
+      #     GeoIP 数据库 + fpgen 指纹模型；
+      #   - 最新构建若与 trawl 锁定的 camoufox npm 包 interface 不兼容，自动
+      #     回退 pinned 配对版本（保证"开箱即用"），并明确告警；
+      #   - 烘焙自检：launchOptions 解析出的可执行文件必须属于 config.json
+      #     active_version 指向的构建目录 —— 防止 interface 不兼容时 camoufox
+      #     库静默回退下载 pinned 旧版本却仍"验证通过"。
+      # 运行期不做任何播种：包内浏览器经 trawl-start.bat 的 junction 直接使用。
       - name: Bake Camoufox Offline Cache
-        if: steps.cache-camoufox.outputs.cache-hit != 'true'
         working-directory: trawl-src
         shell: pwsh
         run: |
           $InstallDir = Join-Path $env:LOCALAPPDATA "camoufox\camoufox\Cache"
-          # 干净烘焙：先清掉机器上可能残留的其他 camoufox 数据，避免混进播种目录
+          # 干净烘焙：每次都清掉本机 camoufox 数据，从零下载最新
           Remove-Item (Join-Path $env:LOCALAPPDATA "camoufox") -Recurse -Force -ErrorAction SilentlyContinue
-          # fetch = pinned 浏览器构建 + GeoIP 数据库 + fpgen 指纹模型（camoufox CLI）
+          # 验证脚本（最新版）：解析 exe 且必须属于 active_version 指向的构建
+          # （用构建目录名匹配，避免 YAML/PowerShell/JS 三层反斜杠转义出错）
+          $VerifyLatest = "import { launchOptions } from 'camoufox'; import { existsSync, readFileSync } from 'node:fs'; import { join } from 'node:path'; const o = await launchOptions({ headless: true, geoip: false, i_know_what_im_doing: true }); if (!o.executablePath || !existsSync(o.executablePath)) throw new Error('launchOptions did not resolve the baked executable: ' + o.executablePath); const cfg = JSON.parse(readFileSync(join(process.env.LOCALAPPDATA, 'camoufox', 'camoufox', 'Cache', 'config.json'), 'utf-8')); const ver = String(cfg.active_version).split('/').pop(); if (!ver || !String(o.executablePath).includes(ver)) throw new Error('resolved executable is NOT the active (latest) build: ' + o.executablePath + ' vs ' + cfg.active_version); console.log('bake verify ok (latest):', o.executablePath)"
+          # 验证脚本（兜底版）：解析 exe 即可
+          $VerifyAny = "import { launchOptions } from 'camoufox'; import { existsSync } from 'node:fs'; const o = await launchOptions({ headless: true, geoip: false, i_know_what_im_doing: true }); if (!o.executablePath || !existsSync(o.executablePath)) throw new Error('launchOptions did not resolve the baked executable: ' + o.executablePath); console.log('bake verify ok:', o.executablePath)"
+          # 1) 尝试最新版：sync 远端版本清单 -> 选 prerelease 频道 -> fetch 一次装齐
+          bun node_modules/camoufox/dist/__main__.js sync
+          bun node_modules/camoufox/dist/__main__.js set official/prerelease
           bun node_modules/camoufox/dist/__main__.js fetch
           if ($LASTEXITCODE -ne 0) {
-            Write-Host "[ERROR] camoufox fetch 失败，中止打包，避免产出启动即联网下载的包"
+            Write-Host "[ERROR] camoufox fetch（最新版）失败，中止打包，避免产出启动即联网下载的包"
             exit 1
           }
-          # 按 Dockerfile 第二段 RUN 的方式自检：launchOptions 必须能解析出本地浏览器
-          # 可执行文件（geoip:false 跳过公网 IP 查询，只验证路径解析）
-          bun -e "import { launchOptions } from 'camoufox'; import { existsSync } from 'node:fs'; const o = await launchOptions({ headless: true, geoip: false, i_know_what_im_doing: true }); if (!o.executablePath || !existsSync(o.executablePath)) throw new Error('launchOptions did not resolve the baked executable: ' + o.executablePath); console.log('bake verify ok:', o.executablePath)"
+          bun -e $VerifyLatest
           if ($LASTEXITCODE -ne 0) {
-            Write-Host "[ERROR] 烘焙自检失败（launchOptions 未解析出本地浏览器），中止打包"
-            exit 1
+            # 2) 最新构建与 trawl 锁定的 camoufox npm 包不兼容：回退 pinned 配对版本
+            #    （set --release 忘掉显式频道选择，fetch 无参即装 pinned）
+            Write-Host "[WARN] 最新 prerelease 构建未通过验证（可能与 trawl 锁定的 camoufox 库 interface 不兼容），回退 pinned 配对版本"
+            Remove-Item $InstallDir -Recurse -Force -ErrorAction SilentlyContinue
+            bun node_modules/camoufox/dist/__main__.js set --release
+            bun node_modules/camoufox/dist/__main__.js fetch
+            if ($LASTEXITCODE -ne 0) {
+              Write-Host "[ERROR] 回退 pinned 版本的 camoufox fetch 也失败，中止打包"
+              exit 1
+            }
+            bun -e $VerifyAny
+            if ($LASTEXITCODE -ne 0) {
+              Write-Host "[ERROR] 回退后烘焙自检仍失败，中止打包"
+              exit 1
+            }
           }
           New-Item -ItemType Directory -Force -Path "..\camoufox-bake" | Out-Null
           # -Force 列出全部顶层项，确保兼容标记等点开头文件不漏
@@ -151,7 +227,12 @@ jobs:
             Write-Host "[ERROR] 浏览器构建内字体过少（$FontCount 个），指纹伪装会退化，中止打包"
             exit 1
           }
-          $GeoIP = Get-ChildItem -Path "$Bake\geoip\mmdb" -Filter "*.mmdb" -ErrorAction SilentlyContinue | Where-Object { $_.Length -gt 10MB }
+          # 自带插件：camoufox 构建内置 addons（UBO 等），必须随构建进包且可用
+          if (-not (Test-Path (Join-Path $BuildDir "addons\UBO"))) {
+            Write-Host "[ERROR] 浏览器构建缺少自带插件目录 addons\UBO，插件将不可用，中止打包"
+            exit 1
+          }
+          $GeoIP = Get-ChildItem -Path "$Bake\geoip\mmdb" -Filter "*.mmdb" -ErrorAction SilentlyContinue | Where-Object { $_.Length -gt 10MB } | Select-Object -First 1
           if (-not $GeoIP) {
             Write-Host "[ERROR] 烘焙缓存缺少 GeoIP 数据库（geoip/mmdb/*.mmdb），中止打包"
             exit 1
@@ -160,7 +241,7 @@ jobs:
             Write-Host "[ERROR] 烘焙缓存缺少指纹模型（fpgen/values.dat），中止打包"
             exit 1
           }
-          Write-Host ("烘焙完成: 浏览器构建 {0}（字体 {1} 个），GeoIP {2:N0} 字节" -f $Browser.Directory.Name, $FontCount, $GeoIP[0].Length)
+          Write-Host ("烘焙完成: 浏览器构建 {0}（字体 {1} 个，含 addons/UBO 插件），GeoIP {2:N0} 字节" -f $Browser.Directory.Name, $FontCount, $GeoIP.Length)
 
       - name: Download Redis for Windows
         shell: pwsh
@@ -235,21 +316,25 @@ jobs:
           }
           Write-Host "已包含 Redis"
           
-          # 复制烘焙好的 Camoufox 离线缓存到包内 .cache\camoufox：trawl-start.bat 以
-          # TRAWL_CAMOUFOX_CACHE_SEED_DIR 指向它，trawl 启动时经 pool.ts
-          # prepareBundledCache 播种到 camoufox 库的真实 INSTALL_DIR（多版本布局：
-          # browsers/<repo>/<version>/ + GeoIP + fpgen 模型），全程离线
+          # 复制烘焙好的 Camoufox 到包根 camoufox 目录（多版本布局：
+          # browsers/<repo>/<version>/ + GeoIP + fpgen 模型 + 自带插件）。
+          # 纪律（见仓库根 AGENTS.md）：浏览器本体直接放包根 camoufox 目录
+          # （不是 .cache\camoufox）；trawl-start.bat 启动时把它 junction 到
+          # camoufox 库的 INSTALL_DIR（LOCALAPPDATA\camoufox\camoufox\Cache），
+          # 开箱即用、零复制；运行期绝不播种 —— trawl-start.bat 不设置
+          # TRAWL_CAMOUFOX_CACHE_SEED_DIR，pool.ts prepareBundledCache 已被
+          # 打桩为空实现。
           $BakeDir = "camoufox-bake"
           if (-not (Test-Path $BakeDir)) {
             Write-Host "[ERROR] 未找到烘焙缓存目录 camoufox-bake，中止打包"
             exit 1
           }
-          New-Item -ItemType Directory -Force -Path "$PACKAGE\.cache\camoufox" | Out-Null
+          New-Item -ItemType Directory -Force -Path "$PACKAGE\camoufox" | Out-Null
           # -Force 列出全部顶层项（含点开头的兼容标记），确保缓存完整打进包
           $BakeItems = Get-ChildItem -Path $BakeDir -Force | ForEach-Object { $_.FullName }
-          Copy-Item -Path $BakeItems -Destination "$PACKAGE\.cache\camoufox\" -Recurse -Force
+          Copy-Item -Path $BakeItems -Destination "$PACKAGE\camoufox\" -Recurse -Force
           # 中断下载的残留不要打进包
-          Get-ChildItem -Path "$PACKAGE\.cache\camoufox" -Filter "*.download" -Force -Recurse -ErrorAction SilentlyContinue | Remove-Item -Force
+          Get-ChildItem -Path "$PACKAGE\camoufox" -Filter "*.download" -Force -Recurse -ErrorAction SilentlyContinue | Remove-Item -Force
           # 成品包自检：直接跑包内启动脚本自己的缓存检测逻辑。
           # 起因：浏览器构建明明在包里，trawl-start.bat 却因 cmd 通配符写错
           # （"browsers\*\*\camoufox.exe" 在 cmd 里永远匹配不到，* 不跨目录分隔符）
@@ -266,16 +351,16 @@ jobs:
             exit 1
           }
           # 自检之外再核对一遍实体文件：脚本解析出来的路径必须真有内容
-          $PkgExe = Get-ChildItem -Path "$PACKAGE\.cache\camoufox\browsers" -Directory -ErrorAction SilentlyContinue |
+          $PkgExe = Get-ChildItem -Path "$PACKAGE\camoufox\browsers" -Directory -ErrorAction SilentlyContinue |
             ForEach-Object { Get-ChildItem -Path $_.FullName -Directory -ErrorAction SilentlyContinue } |
             ForEach-Object { Get-ChildItem -Path $_.FullName -Filter "camoufox.exe" -ErrorAction SilentlyContinue } |
             Select-Object -First 1
-          $PkgGeoIP = Get-ChildItem -Path "$PACKAGE\.cache\camoufox\geoip\mmdb" -Filter "*.mmdb" -ErrorAction SilentlyContinue | Where-Object { $_.Length -gt 10MB } | Select-Object -First 1
+          $PkgGeoIP = Get-ChildItem -Path "$PACKAGE\camoufox\geoip\mmdb" -Filter "*.mmdb" -ErrorAction SilentlyContinue | Where-Object { $_.Length -gt 10MB } | Select-Object -First 1
           if (-not $PkgExe -or -not $PkgGeoIP) {
-            Write-Host "[ERROR] 包内 Camoufox 缓存不完整（缺浏览器构建或 GeoIP 数据库），中止打包"
+            Write-Host "[ERROR] 包内 Camoufox 浏览器不完整（缺浏览器构建或 GeoIP 数据库），中止打包"
             exit 1
           }
-          Write-Host ("已包含 Camoufox 离线缓存: {0}（GeoIP {1:N0} 字节）" -f $PkgExe.Directory.Name, $PkgGeoIP.Length)
+          Write-Host ("已包含 Camoufox 浏览器（包根 camoufox 目录）: {0}（GeoIP {1:N0} 字节）" -f $PkgExe.Directory.Name, $PkgGeoIP.Length)
           
           Write-Host "打包完成"
           $Size = (Get-ChildItem $PACKAGE -Recurse | Measure-Object -Property Length -Sum).Sum
@@ -285,23 +370,24 @@ jobs:
         shell: pwsh
         run: |
           $PACKAGE = "Trawl-Portable-${{ steps.version.outputs.version }}-windows"
-          # -Force 显式列出全部顶层项（含 .cache 等点开头目录），确保 Camoufox 被打进 zip
+          # -Force 显式列出全部顶层项（含点开头文件如兼容标记），确保 Camoufox 目录被完整打进 zip
           $Items = Get-ChildItem -Path $PACKAGE -Force | ForEach-Object { $_.FullName }
           Compress-Archive -Path $Items -DestinationPath "${PACKAGE}.zip" -Force
           $File = Get-Item "${PACKAGE}.zip"
           Write-Host ("{0} - {1:N2} MB" -f $File.Name, ($File.Length / 1MB))
 
-          # zip 内容自检：Compress-Archive 可能整目录漏掉（尤其点开头的 .cache），
+          # zip 内容自检：Compress-Archive 可能整目录漏掉（尤其点开头文件），
           # 也可能把大文件截断成 0 字节。这里直接读 zip 条目表核对，不解压 2.5GB。
           # System.IO.Compression.ZipFile 在 .NET 5+（PowerShell 7）自带，无需 Add-Type。
           $Zip = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path "${PACKAGE}.zip"))
           try {
             $Need = @(
-              @{ Pattern = '^\.cache\\camoufox\\(browsers\\[^\\]+\\[^\\]+\\)?camoufox\.exe$'; Min = 1MB;      Name = "浏览器构建 camoufox.exe" },
-              @{ Pattern = '^\.cache\\camoufox\\config\.json$';                           Min = 10;        Name = "config.json" },
-              @{ Pattern = '^\.cache\\camoufox\\geoip\\mmdb\\[^\\]+\.mmdb$';               Min = 10MB;     Name = "GeoIP 数据库" },
-              @{ Pattern = '^\.cache\\camoufox\\fpgen\\values\.dat$';                      Min = 1MB;      Name = "指纹模型 values.dat" },
-              @{ Pattern = '^trawl-start\.bat$';                                          Min = 500;      Name = "启动脚本 trawl-start.bat" }
+              @{ Pattern = '^camoufox\\(browsers\\[^\\]+\\[^\\]+\\)?camoufox\.exe$';                 Min = 1MB;      Name = "浏览器构建 camoufox.exe" },
+              @{ Pattern = '^camoufox\\config\.json$';                                               Min = 10;       Name = "config.json" },
+              @{ Pattern = '^camoufox\\geoip\\mmdb\\[^\\]+\.mmdb$';                                   Min = 10MB;     Name = "GeoIP 数据库" },
+              @{ Pattern = '^camoufox\\fpgen\\values\.dat$';                                          Min = 1MB;      Name = "指纹模型 values.dat" },
+              @{ Pattern = '^camoufox\\browsers\\[^\\]+\\[^\\]+\\addons\\UBO\\';                      Min = 10;       Name = "自带插件 addons/UBO" },
+              @{ Pattern = '^trawl-start\.bat$';                                                      Min = 500;      Name = "启动脚本 trawl-start.bat" }
             )
             foreach ($Item in $Need) {
               $Hit = $Zip.Entries | Where-Object { ($_.FullName -replace '/', '\') -match $Item.Pattern -and $_.Length -ge $Item.Min } | Select-Object -First 1
@@ -345,24 +431,25 @@ jobs:
             - 绕过 Cloudflare Bot Management
             - 支持 Akamai、Imperva WAF  
             - FlareSolverr 兼容 API (`/v1`)
-            - Camoufox 浏览器集成（Firefox 内核，浏览器构建 + GeoIP + 指纹模型随包附带，启动全程离线）
+            - Camoufox 浏览器集成（Firefox 内核，浏览器构建 + GeoIP + 指纹模型 + 自带插件随包附带于根目录 camoufox\，启动时以目录联接直接使用，开箱即用零复制）
+            - 每次打包自动采用当时最新版 Camoufox 浏览器与 GeoIP 数据（与 trawl 不兼容时自动回退官方配对版本）
             - 内置 Redis 会话缓存（自动启动，显著提速）
             - 内置稳定性补丁（Tier3/4 超时 30s → 90s）
             
             ### 使用方法
             1. 解压到任意目录（如 `C:\Tools\trawl`）
-            2. 双击 `trawl-start.bat` 启动
+            2. 双击 `trawl-start.bat` 启动 —— 无需任何额外下载或安装步骤
             3. 等待浏览器预热 (约 1-2 分钟)
             4. 配置 MDCx: 设置 → 网络 → TRAWL 服务填 `http://localhost:8191`（不要填 `/v1`，MDCx 自动协议适配）
             
             ### 系统要求
             - Windows 10/11 (x64)
             - 2GB RAM 可用内存
-            - 1GB 磁盘空间
+            - 4GB 磁盘空间
             
             ### 故障排查
             - 启动失败：运行 `download-bun.bat` 重新下载 Bun
-            - 提示内置 Camoufox 缓存不完整：重新完整解压 zip（`.cache\camoufox` 应包含 `browsers\` 与 `geoip\`）
+            - 提示 Camoufox 缓存不可用：重新完整解压 zip（包根 `camoufox\` 目录应包含 `browsers\` 与 `geoip\`）
             - 端口冲突：编辑 `.env`，修改 `PORT=8191`
             - 浏览器慢：Camoufox 已随包附带，首次预热约 30s-1min
             
