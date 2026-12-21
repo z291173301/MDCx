@@ -8,6 +8,12 @@
 
 ## 2026-12-21
 
+### TheJavDB Cookie 判定文案定稿 + 启动自动检查过墙Cookie/过墙浏览器UA（用户 2026-12-21 需求：①「✅ 连接正常！Cookie已种入过墙通道，查看JSON / 刮削即刻生效」改成「✅ 连接正常！Cookie已接入过墙通道，查看JSON/刮削即刻生效」；②「❌ Cookie无效或已过期，已被跳到登录页！（已保留，可手动替换）」改成「❌ Cookie无效或已过期，已被跳到登录页！已保留，可手动替换！」；③启动时自动检查TheJavDB的Cookie的有效性，同时检查TheJavDB的UA是否存在，是否正确；总结写入changelog.md，完成后提交到github）
+
+- **两条判定文案定稿（用户逐字指定）**：①`core/cookie_check/thejavdb.py` valid 判定 →「✅ 连接正常！Cookie已接入过墙通道，查看JSON/刮削即刻生效」（「种入」→「接入」、去「JSON / 刮削」两侧空格）；②FC2 invalid 判定（`cookie_checks.py::fc2_cookie_verdict_sync`）→「❌ Cookie无效或已过期，已被跳到登录页！已保留，可手动替换！」（括号句改感叹号连排；同型文案的其余兄弟站点句子未动，用户只点名这两条）。
+- **启动自动检查（`cookie_checks.py::auto_check_thejavdb_cookie` + `main_window.py` 启动链 `load_config` 之后调用）**：与「检查cookie」按钮走**完全相同**的探测链路（`_check_thejavdb_cookie`：预检三拦 → 直连探测 SSNI-545 → 有效自动种入过墙Cookie 存储），仅取值来源改为已加载的配置（`manager.config.thejavdb`/`thejavdb_user_agent`）而非输入框。UA 存在性由预检判定（缺失直接回「❌ 未填写过墙浏览器UA：cf_clearance与UA强绑定，缺UA必被CF拦截！」不发请求）；UA「是否正确」由探测判定——仍命中挑战页即 Cookie 失效或 UA/出口IP 与过墙时不一致，判定文案自带排查线索。后台线程跑，结果回 TheJavDB 状态标签与日志（带站点前缀）；**Cookie 与 UA 双空时静默跳过**（不用的用户启动零打扰）。配置值同源于探测输入，valid 时种入存储但不会重复触发写盘。
+- **测试**：新增 `tests/test_thejavdb_startup_check.py` 4 例——双空静默（零线程零状态零日志）、Cookie在UA缺（拦抓取函数层证明预检不发请求 + 状态栏文案）、探测有效（种入存储带 source=config 标记 + 状态栏/日志文案 + 零重复写盘）、探测无效（不种入不写盘文案原样上屏）；mixin 层用属性桩直测（不发 Qt 信号）；相关 4 文件 64 例全过，ruff/mypy 全绿。
+
 ### 全局滚动条统一为软件设置同款（应用级下发，重点查看JSON窗）+ 过墙Cookie/过墙浏览器文案去空格去「时」（用户 2026-12-21 需求：①所有界面、弹出窗口的上下滚动条改成软件设置内的上下滚动条的样式，重点是查看JSON窗口的滚动条；②过墙 Cookie改成过墙Cookie；③过墙时浏览器改成过墙浏览器；总结写入changelog.md，完成后提交到github）
 
 - **滚动条应用级下发（`main.py` + `style.py::set_style`，真根因修复）**：软件设置同款滚动条样式来自 `ui_theme.build_scrollbar_style(dark)`（16px 宽、直角实心手柄、轨道淡底色），此前只嵌在主窗 `centralwidget` 的大样式表里——**parent=None 的顶层弹窗（查看JSON窗 `JsonViewDialog(None, ...)` 等）不继承主窗样式表**，滚动条落回 Qt 默认丑样式。改为：①`_create_application` 里 `app.setStyleSheet(build_scrollbar_style(False))` 应用级下发（启动即生效）；②`set_style`（亮/暗主题切换统一入口）开头按当前主题重设 `QApplication.instance().setStyleSheet(...)`——亮暗切换同步换色。应用级样式表对**所有窗口所有 widget** 生效（查看JSON窗、演员库、裁剪窗、右键菜单弹层等全覆盖），与既有 widget 级样式表（centralwidget/site_priority_dialog/actor_db 已内嵌同款规则）叠加无冲突。
