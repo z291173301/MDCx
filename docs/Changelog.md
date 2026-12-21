@@ -8,6 +8,11 @@
 
 ## 2026-12-21
 
+### TheJavDB「获取UA」按钮改名「用户代理」（用户2026-12-21需求：获取UA改成用户代理）
+
+- **改动**：pushButton_get_thejavdb_user_agent文本获取UA→用户代理（cookie.ui唯一权威源+build_ui all重建生成物；objectName不变信号接线零改动，四字等宽按钮几何不变），cookie_checks/main_window docstring与注释随动；JavDB_APP检查登录等其余按钮不涉及。
+- **验证**：布局回归3套件全过（唯一红=test_ui_structure构建同步守卫在未提交期间按设计报红，随提交恢复绿）；uv run check全绿。
+
 ### 样式泄漏排查再收一层：palette 全局泄漏补还原（用户 2026-12-21 需求：查其他测试还有没有别的样式表泄漏）
 
 - **排查（把上一轮「app 级 QSS」口径放宽到全部全局样式/共享状态）**：①tests 全部 setStyleSheet 调用点按接收者生命周期逐一核对——widget 级均为用例本地/夹具内对象且随窗口销毁（site_combo_tooltips 的 tip 是 function 级夹具、tool_page_text_width 的 host teardown 有 deleteLater、window_state_matrix:3355 是用例自己窗口的刻意样式、license_gate/hint_height/combo_popup 为局部控件），无跨用例泄漏；②生产代码全局样式写入点第二类：ui_theme.py apply_application_palette 改 QApplication 调色板，经 set_style/set_dark_style 被 type_combo/scrape_cache_table 触发——上一轮只还原了样式表，palette 仍泄漏（不影响几何度量但污染配色基线）。
