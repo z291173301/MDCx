@@ -8,6 +8,12 @@
 
 ## 2026-12-21
 
+### 登录/验证码文案二次扫描+JavDB_APP弹窗扩展场景验证（用户2026-12-21需求：①其他爬虫登录失败文案再扫一遍看有没有一样的②弹窗验证再跑一次确认没漏）
+
+- **文案二次扫描**：全站「登录/验证码/弹窗」用户可见文案逐条核对（JavDB_APP登录链9分支/FC2登录链/core各站/actor_name_javdb/load_config标签）——无同款冗长残留，封禁详细说明已单源core ban_status_message（手动检查路径与启动自动登录路径均已转调）。
+- **弹窗扩展场景（一次性脚本跑完即删，与上轮场景1合流）**：①输错重试=首次UpgradeRequired弹窗→输WRONG→InvalidCaptcha→重试拉新码→第二次弹窗→输ABCD→成功，7项断言全PASS（两次弹窗/两次拉码每次一张新码/错误的码进首次提交/正确的码进二次提交/状态标签成功/Token写盘）；②取消=弹窗点取消→「❌ 已取消输入验证码，登录中止。」，4项断言全PASS（取消后不再拉新码/无二次提交）。三场景合盖：UpgradeRequired首弹/InvalidCaptcha重试二弹/取消中止全链路无遗漏。
+- **验证**：javdb_app_login_button/multi_account/startup_token 3套件17例全过；uv run check全绿（门禁新增check_except_parens裸except检查同步通过）。
+
 ### except 括号化收尾：元组变通撤除 + format 目标钉死 py313 + 裸 except 门禁兜底（用户 2026-12-21 需求：①那两处注释（元组变通）也一起改成带括号的写法；②ruff format 以后怎么避免再漏 py313）
 
 - **元组变通撤除（2 文件 3 处）**：_seal.py/bill_import.py 曾用「元组变量 `except _SEAL_ERRORS:`」躲 formatter 剥括号（ruff 0.17.2 py315 目标会把 `except (A, B):` 剥成 Python 2 写法）——formatter 目标钉死 py313 后变通不再必要，改回标准写法 `except (ValueError, TypeError, KeyError):` / `except (OSError, ValueError):` / `except (TypeError, ValueError):`，`_SEAL_ERRORS`/`_READ_ERRORS`/`_NUMBER_ERRORS` 三个常量删除，注释改记新口径（定规 + 钉死 + 门禁三层防线）。
