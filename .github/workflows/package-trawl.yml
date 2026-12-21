@@ -122,14 +122,16 @@ jobs:
             [IO.File]::WriteAllText($PoolPath, $NewText, [Text.UTF8Encoding]::new($false))
             Write-Host "prepareBundledCache 已替换为空实现（保留原签名与函数体边界）"
           }
-          # 验证 1：打桩后 pool.ts 必须能通过 bun build（只做解析与模块解析，不执行
-          # 模块），防止锚点错位留下语法残骸却照常出货
-          bun build --target=bun packages/browser/src/pool.ts --outfile "$env:RUNNER_TEMP/pool-seedcheck.js"
+          # 验证 1：打桩后 pool.ts 必须通过 Bun.Transpiler 纯语法检查（只转译当前
+          # 文件、不解析依赖模块）。不用 bun build 全量打包——playwright-core 的
+          # coreBundle.js 内部对 chromium-bidi 子路径的动态 require 解析失败，其
+          # 退出码判定随 bun 版本不同（本地 0 / CI 1），依赖噪音会被误判成打桩
+          # 失败而中止。Transpiler 只校验语法：锚点错位残骸（如丢收括号）必被拒绝。
+          bun -e "const t = new Bun.Transpiler({ loader: 'ts' }); try { t.transformSync(require('fs').readFileSync('packages/browser/src/pool.ts', 'utf8')); console.log('[OK] pool.ts syntax check passed'); } catch (e) { console.error('[ERROR] pool.ts syntax check failed:', e && e.message || e); process.exit(1); }"
           if ($LASTEXITCODE -ne 0) {
-            Write-Host "[ERROR] 打桩后 pool.ts 未能通过 bun build（语法或依赖解析失败），中止打包"
+            Write-Host "[ERROR] 打桩后 pool.ts 未能通过语法检查（锚点错位留下语法残骸），中止打包"
             exit 1
           }
-          Remove-Item "$env:RUNNER_TEMP/pool-seedcheck.js" -Force -ErrorAction SilentlyContinue
           # 验证 2：复制调用与播种环境变量的引用必须从 pool.ts 中彻底消失
           $Patched = [IO.File]::ReadAllText($PoolPath)
           if ($Patched -match 'cp\(\s*seed' -or $Patched -match 'TRAWL_CAMOUFOX_CACHE_SEED_DIR') {
