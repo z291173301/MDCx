@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'TRAWL 版本 (留空自动用最新版，如 1.4.0)'
+        description: 'TRAWL版本，留空自动用最新版'
         required: false
         default: 'latest'
       upload_to_releases:
