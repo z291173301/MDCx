@@ -8,6 +8,14 @@
 
 ## 2026-12-21
 
+### 检测逻辑旧实现收口三处+格式回归修复（用户2026-12-21需求：①并行会话那2行调试代码删掉②再扫一遍其他模块有没有同样的旧实现）
+
+- **调试代码核实**：tests/test_duanju_display_simulation.py的2行DBG调试print已被并行会话自行删除并随a931d707正式提交（改为守卫夹具），全文件grep零print残留，无需操作。
+- **旧实现扫描（controllers全量verdict_sync/检测函数对照core单一来源）**：javbus/fc2的verdict_sync已是薄转调；三处完整第二份实现=①aventertainments_cookie_verdict_sync（判定逻辑+5条文案与core逐字一致但独立维护会漂移）②cookie_check.py JavDB线程空值/解析失败两段短路（文案与core javdb.py needed/invalid逐字一致，core秒判均在发请求前）③base/web.py check_theporndb_api_token（ThePornDB Token检测全量第二份实现——core/token_check模块__init__明言收口目标即此，403复核/401/5xx形态/空值提示全部同源）。
+- **收口**：①cookie_checks.py AVE verdict_sync改薄转调core（照javbus样板，fetch=get_text_sync注入保测试替身兼容）；②cookie_check.py JavDB线程删两段短路直接走core（用户名缓存清理由_apply非valid分支完成，行为等价；parse_javdb_cookies界面层import随删）；③web.py check_theporndb_api_token改薄转调core check_theporndb_token+保留设置页日志出口（失败文案带站点前缀，取消文案用户主动行为原样输出），core取消分支删分支内log_text改纯返回文案（日志职责归调用方）；core取消异常类asyncio→concurrent.futures与原web.py口径一致（测试fake_run抛concurrent版，asyncio版接不住真机executor链路同款异常）。
+- **附带事故与修复**：手动ruff format漏带--target-version py313按py315把web.py 6处except (A, B)括号当PEP 758冗余剥掉（py313语法错误，a0c9838f同款坑）——Edit逐处恢复括号；顺带发现上轮为过pre-push手动format test_duanju_display_simulation.py也剥了该文件唯一一处except括号（并行会话a931d707顺带观察的「189行裸except」即此回归，行号随守卫夹具漂移至220）一并恢复，py3.15可运行但违背a0c9838f「py313保括号」口径；py313 compileall+ruff format --check py313全绿；教训：本仓format必须带--target-version py313。
+- **验证**：theporndb_token/base_web/avent/javbus/javdb_duplicate_guards/javdb_app_login_button/multi_account 7套件110例全过；uv run check全绿。
+
 ### test_duanju_display_simulation 6例假红修复：用户配置漂移 + 整模块前提守卫（用户 2026-12-21 需求：常量普查链式验证连带发现，一并处理）
 
 - **定位过程**：常量普查的 20 文件链式验证出现 6 例假红（test_duanju_display_simulation 全军覆没）。先疑本轮新增的 conftest `_restore_dummy_config_after_module` 夹具——调试输出 + 单跑对照证明无关：`sm.manager is manager`（同一对象）、manager.config 已被 `_load_real_config` 正确替换成真实配置对象、值=auto。
