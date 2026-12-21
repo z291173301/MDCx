@@ -8,6 +8,15 @@
 
 ## 2026-12-21
 
+### TRAWL/Camoufox 复测能过 TheJavDB CF 墙：恢复「TRAWL 优先自动过墙」+ mirror content-encoding 透传修复（用户 2026-12-21 需求：TRAWL 已设开机启动且正常运行，联网实测 thejavdb_JSON 查看JSON按钮调用 TRAWL 能不能过 CF 墙拿到 JSON——不可能 Edge 能访问 thejavdb 而 camoufox 访问不了；总结写入 docs/changelog.md，完成后提交到 github）
+
+- **联网实测结论（TRAWL 2.0.1 开机自启常驻，uptime 2.3h）**：Camoufox 已能过 api.thejavdb.net 的 CF 管理型挑战（响应带 `cf-mitigated: challenge`，直连请求实测 403）——①TRAWL 原生 `/scrape` 直连 200 + SSNI-545 真实 JSON（20.4s）；②带主代理 `http://127.0.0.1:7897` 同样 200（18.5s）；③MDCx 生产适配层 mirror 全链路（`x-hostname`+`x-proxy`）通过。此前「恒 502、Camoufox 解不动」的实证失效（疑为当时 TRAWL 会话冷启动/CF 策略波动），用户判断正确。
+- **恢复 TRAWL 优先（`web_async.py`）**：过墙站点命中挑战页不再无条件置位 `gate_challenge` 跳过 bypass——先让 TRAWL 正常尝试（mirror→/html 兜底链不变）；失效过墙 Cookie 仍先 `discard_host` 清除登记但不再直接快速失败（TRAWL 解出的新 Cookie 存 solver jar 立即生效）；仅两处保留快速失败：solver 完全不可用（未配外部CF服务且无适配层可拉起，文案「TRAWL不可用」）与 TRAWL bypass 也未通过（error 保留「遭遇Cloudflare挑战页且Bypass失败: …」solver 具体错误，不覆盖丢细节）——两者文案都带「挑战页」字样，`json_view._looks_like_cf_error` 照常识别自动拉真浏览器过墙，真浏览器降级为 TRAWL 失败后的兜底通道。适配层启动条件去掉已被新语义蕴含的 `not gate_challenge`。
+- **mirror content-encoding 透传修复（`cf_bypass/trawl_adapter.py`，真 bug）**：TRAWL 2.0.1 起真实回传 `responseHeaders`（旧版恒缺、适配层只做防御性兼容），mirror 把上游 `content-encoding: br` 原样透传，但 solver 的 `html` 字段是**已解压明文**——curl_cffi（MDCx 直连请求载体）试图二次解压直接报 `curl: (61) Unrecognized or bad HTTP Content or Transfer-Encoding`，mirror 首跑必败退化 `/html` 回退（每次多耗一整次 TRAWL 会话 ~20s；TRAWL 2.0.1 之前恒 502 根本走不到这步所以从未暴露）。修复：mirror 透传头剥离清单加 `content-encoding`（FlareSolverr `solution.headers` 同为已解压文本，一并治好）；修复后实测 mirror 一次成功（模式: mirror），无需 /html 回退。
+- **实测生产链路（新代码）**：直连 403 挑战 → 适配层启动 → mirror bypass（主代理回退）→ 200 + SSNI-545 真实 JSON，solver cookie 存 jar + 指纹钉住；「查看JSON」一次点击即自动过墙拿到数据，不再需要手动浏览器验证。刮削通道（crawlers 经同一 AsyncWebClient）同步受益。
+- **`cf_gate.py` 文档更新**：模块 docstring 改记「2026-12-21 复测 TRAWL 已能过、请求链路恢复 TRAWL 优先」，过墙浏览器与配置 Cookie 种入降级为两道兜底通道；`seed_config_cookie` docstring 同步。
+- **测试**：`tests/test_cf_gate.py` 新增 2 例（过墙站+TRAWL 可用 mirror 成功直接返回数据零浏览器拉起；bypass 也未通过快速失败 error 带「遭遇Cloudflare挑战页且Bypass失败」且直连只打一发）+ 旧 2 例快速失败用例改注「solver 未配置」语义（行为不变）；`tests/test_trawl_adapter.py` `_scrape_response` 支持 `responseHeaders` 注入 + 新增 mirror 剥离 content-encoding 用例；相关 8 个测试文件 200 例全过（cf_gate/cf_bypass/json_view_refetch/thejavdb_cookie_check/trawl_adapter/bypass_serial/cf_proxy_routing/network_check），mypy/ruff 全绿。
+
 ### TheJavDB 过墙 Cookie 双通道（配置种入 + 自动过墙捕获）+ 「查看JSON」撞墙过墙中不再立刻弹错误窗（用户 2026-12-21 需求链：①TheJavDB_JSON 首点查看JSON基本必撞墙，点击后先不要马上弹出查看JSON窗口，等浏览器那边处理完成后或者确保能够正常获取数据后才弹出；②浏览器 F12 能查到 TheJavDB 的 Cookie，像 JavDB 一样写入配置文件并在软件设置-Cookie 显示有效性，Cookie 有效时查看JSON直接调用配置保存的 Cookie 提高获取成功率——定稿双通道方案；③「缺UA必被CF重新挑战」文案改为「缺UA必被CF拦截」；总结写入 docs/Changelog.md，完成后提交到 github）
 
 - **「查看JSON」撞墙过墙中不弹窗（`json_view.py::_fetch_in_thread`）**：过墙站点请求失败且错误为 CF 挑战类时，调用 `_trigger_gate_then_refetch`（自动拉起过墙浏览器）后直接 `return` 不弹查看窗（在飞登记 finally 照常摘除，用户过墙期间可再点重试）——过墙成功自动重取、拿到重取结果（数据或失败文案）才弹窗；过墙失败只回「❌ 过墙未完成」检测页行，用户再点一次「查看JSON」重试。`test_cf_gate`/`test_json_view_refetch` 相应用例同步更新并新增完整链路 2 例（首点失败→过墙→自动重取成功→才弹窗带数据；过墙失败不弹窗）。
