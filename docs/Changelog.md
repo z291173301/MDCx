@@ -23,6 +23,8 @@
 - **入口接线（`controllers/main_window/json_view.py`）**：「浏览器」按钮对过墙站点由系统浏览器改为过墙浏览器（拉起+监听+✅/❌ 回报）；「查看JSON」失败且错误为 CF 挑战类（`_looks_like_cf_error`）时自动调 `_trigger_gate_then_refetch`——拉过墙浏览器、成功后自动重取一次；重取固定 `auto_gate=False`，再撞墙只回 ❌ 行不循环拉浏览器，用户再点一次「查看JSON」才重新触发。刮削通道（crawlers 经同一 AsyncWebClient）无需改动即自动附带过墙 Cookie。
 - **测试**：新增 `tests/test_cf_gate.py` 11 例（注册表/域匹配、Cookie 存取 roundtrip、请求注入+UA 钉住、失效清除+快速失败、撞墙自动过墙触发/非 CF 错误不触发/auto_gate=False 防循环、浏览器按钮过墙路径/其余站点保持系统浏览器、登记泄漏与忙碌回报）。
 - **进程内存储缓存（2026-12-21 用户反馈其他站点查看JSON无响应后加固）**：`AsyncWebClient.request` 每请求都会查询 cf_gate 登记（所有站点），存储改为首次读盘后驻内存（`_STORE_CACHE`）、写操作同步更新缓存+磁盘——每请求零磁盘 I/O；测试夹具同步重置缓存防用例串扰。其他站点的影响面经测试锁定为「一次字典查询」，过墙触发/浏览器按钮对非注册站点零行为变化。
+- **全面审查修复 5 项（2026-12-21 用户要求全面审查自动修复）**：①Cookie 合并顺序反转——过墙 Cookie 必须覆盖 solver jar/调用方旧值，否则旧 cf_clearance 反压新值导致永远撞墙；②过墙站点命中挑战页改为**无条件跳过 TRAWL 并快速失败**（原版仅在「带失效 Cookie」时跳过，无 Cookie 首次点击仍要白等 TRAWL 502 一两分钟才拉浏览器），错误文案恒带「挑战页」字样保证 `_looks_like_cf_error` 识别；③浏览器会话复用——同 profile 存活期间重复点击改为既有实例调试端口 PUT /json/new 开新标签并重新监控（原实现二次 Popen 被既有实例接管后秒退，误报「浏览器已关闭」），用户关浏览器后清会话重启；④监控线程启动失败（罕见）时摘登记+清会话+终止误启进程，防站点被占死；⑤`_profile_dir` 不可用时中止而非退化到用户日常 profile（Chrome 136+ 无独立 user-data-dir 拒绝调试端口，且会把验证标签开进日常会话）。新增 3 例测试：存活会话复用零 Popen、死会话清理重启、无 Cookie 快速失败文案。
+
 - **实测验证待用户操作**：点检测页 TheJavDB_JSON「查看JSON」→ 撞墙自动弹 Chrome → 手动过 Turnstile → 检测页 ✅ 自动重取弹 JSON。原型定生死后：保留则 GATE_DOMAINS 加行扩展；退役则删本模块 + web_async/json_view 的 cf_gate 接入点。
 
 ### 「查看JSON」全站字段对齐盘点 + AVBase payload 修复（用户 2026-12-21 需求：其他页面也按这个口径补一遍；结论写入 docs/Changelog.md，完成后提交到 github）
