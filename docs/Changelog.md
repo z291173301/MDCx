@@ -8,6 +8,29 @@
 
 ## 2026-12-21
 
+### JavLibrary 行按钮「保存HTML」改「查看JSON」：详情页解析转JSON展示+连通性即时测试（用户 2026-12-21 需求：JavLibrary的保存HTML按钮改成查看JSON，JSON数据通过网页解析获取转成JSON格式在查看JSON窗口显示；理由：①JavLibrary有码番号数据全、很早或很新的都有；②想实时测试JavLibrary连通性，点查看JSON方便；③查看JSON都失败的话刮削用JavLibrary肯定也失败）
+
+- **通道切换（`core/site_groups.py` 新增 `WEB_JSON_VIEW_SITES=("JavLibrary",)`）**：网页站转 JSON 通道（Xcity_JSON 同款先例），站点值不带 _JSON 后缀、不进 Official·JSON 组（组员必须全是 ***_JSON 刮削器，`_case_json_group_covers_every_registered_json_crawler` 口径不破）。`row_has_html_view` 排除该名单（JavLibrary 行不再画「保存HTML」）；`row_has_json_view`/`row_has_json_button` 纳入（行按钮换「查看JSON」+「浏览器」，delegate 绘制/点击命中/tooltip 全自动跟随）；`html_all_members` 同步排除——Official·HTML 批量保存不再含 JavLibrary，组内不混行上没有该按钮的站。
+- **取数目标单一来源（`json_view.py::_javlibrary_probe_url`）**：地址与 network_check 连通性探测、刮削探测完全同款——站点根（配置自定义网址>zlibz.com发布缓存>内置默认，先 site_root 收敛语言段防 /cn/cn/ 畸形地址）+ SPECIAL_CHECK_PATHS 的 `/cn/javme33frq.html`（SNOS-419 新版不透明路由详情页）。所见即所测：查看JSON取不到数的话真实刮削也必然取不到。
+- **展示 payload（`crawlers/javlibrary.py::build_view_payload`）**：详情页 DOM 解析转 JSON，与真实刮削同一组 XPath 解析函数（get_title/get_actor/get_cover/...）；字段与 `_scrape_language` 的 CrawlerData 一一对应（title 剥番号前缀刮削态、original_title 保留原始态、actors/tags 列表、release/year/runtime/score/director/studio/publisher/cover/wanted/mosaic/external_id/source）；解析不出标题（挑战页/改版/空响应，HTMLParser 对空串返回 None 一并防护）返回空 dict 由调用方转失败文案。
+- **取数分支（`json_view.py::_fetch_payload` JavLibrary 分支）**：get_text_sync 打探测详情页（60 秒上限），命中 CF 挑战页明确报「详情页被Cloudflare拦截！刮削同路径也会失败」（与真实刮削「详情页被Cloudflare拦截！」同生共死，不存在「JSON打不开但刮削能成」的误导）；请求失败/解析失败照常回打检测页「❌」行。
+- **测试**：新增 `tests/test_javlibrary_json_view.py` 9 例——行按钮通道（HTML 行不画保存HTML/JSON 行画查看JSON）、Official·JSON 组与 Official·HTML 组双向排除、_batch_members 空、取数地址与 json_browser_url 一致（自定义基址带语言段收敛）、payload 全字段解析（SNOS-419 实测详情页样例）、空标题/挑战页空 dict、_fetch_payload 正常/CF挑战/请求失败三路；相关 test_net_filter_html_group/test_official_group_coverage/test_libredmm_web_restored/test_themoviedb_json_view/test_json_channels/test_javlibrary×2/test_actor_number_check/test_site_fields_export/test_review_regressions/test_site_default_urls/test_network_check 共 137 例全过，ruff 全绿。
+
+### 启动打印顺序：TheJavDB 自检结果必须先于 JavDB_APP 登录信息 + Airav_JSON 慢/超时真机复测（用户 2026-12-21 需求：①「✅ TheJavDB连接正常！」要确保打印在「✅ JavDB_APP登录正常！账号：…」之前，这是昨天新做的功能，修改代码确保运行时打印顺序正确；②Airav_JSON获取JSON数据很慢，分析下是哪里卡住了优化一下，很多时候还会出现「请求超过60秒」，分析原因并彻底解决）
+
+- **打印顺序修复（`cookie_checks.py` + `window_ops.py`）**：TheJavDB 启动自检线程在 `load_config` 后单独拉起、不在启动 Cookie 检查批次的 `cookie_threads` 收集器里，而 JavDB_APP 自检的哨兵线程只 join `cookie_threads`——真线程场景下 TheJavDB 探测未完成就打 JavDB_APP 登录日志，顺序必乱。修复：`auto_check_thejavdb_cookie` 把线程句柄记到 `self._thejavdb_auto_check_thread`，哨兵线程 join 完 `cookie_threads` 后**额外 join 该句柄**再跑 `startup_check_javdb_app_token`；句柄不存在（Cookie与UA双空静默跳过）时行为不变。
+- **Airav 慢/超时真机复测（真实配置+真实 AsyncWebClient 联网实证）**：迁移后 `is_proxy_host(airav.io)=True` 走代理，三次请求 **2.41s / 0.56s / 1.87s 全部成功**——卡点就是上一轮修掉的直连白名单（运行中进程仍是旧内存配置，恒直连恒挂死）。**重启软件即生效**，无需其他操作。
+- **测试**：新增 2 例——`auto_check` 记录线程句柄（含双空静默不记录）、JavDB_APP 哨兵 join 真线程保证打印顺序（0.3s 探测延迟模拟，无 join 必乱序必挂）；`_ImmediateThread` 补 `is_alive`；相关 5 文件 68 例全过。
+
+### Airav_JSON 修复：airav.io 移出直连白名单收回代理名单 + 界面/日志文案硬禁令（）与空格写入 Development.md（用户 2026-12-21 需求：①所有界面、日志提示词里一律不能出现（）或者是空格，这一点写入到development.md里；②Airav浏览器走代理正常、直连打不开，开着代理查看JSON仍请求超过60秒超时，分析原因修复）
+
+- **根因（真机实测定位）**：2026-12-01 定规把 `airav.io` 收进出厂 `direct_sites` 直连白名单，而白名单在 `web_async.is_proxy_host` 里**优先级高于一切**——比「全部流量走代理」的 `*` 通配还先命中，导致 Airav_JSON 开着代理也**恒直连**；实测本机直连 airav.io TCP 完全挂死（HTTP 000、12 秒零字节），挂满 60 秒即报「请求超过60秒，请检查网络或代理后重试」。走代理（127.0.0.1:7897）带浏览器 UA 秒回 200，链路本身无问题。
+- **出厂名单调整（`config/models.py`）**：`direct_sites` 默认摘除 `airav.io`（字段描述同步）；`proxy_sites` 默认收回 `airav.io`（2026-12-01 前它本就在代理名单）。两种分流模式下 airav.io 都恢复走代理。
+- **存量配置迁移（`config/migrations.py`）**：新增 `_PREV_DEFAULT_PROXY_SITES_20261221` / `_PREV_DEFAULT_DIRECT_SITES_20261221` 两份旧出厂快照；存量 `proxy_sites` 仍恰好等于旧名单（normalize 后相等）时整体升级到新默认（沿用 12-04 迁移口径，自定义不动）。`direct_sites` 双保险：整表仍恰为旧名单时升级到新默认；**airav.io 条目一律静默摘除（幂等）**——用户实测存量名单还是 javdb580 旧域名形态，整表快照升级命中不了，只摘 airav.io 其余条目逐字保留（与 seesaawiki 误拼静默修正同口径），确需直连可自行加回。
+- **界面/日志文案硬禁令（`docs/Development.md` §10.9）**：所有界面文案、日志提示词一律不得出现全角括号（）与空格（半角括号()同理），补充说明改用冒号/逗号/感叹号直陈；新文案当场执行，存量随触及逐条清理。当日已顺手清理：设置页 TheJavDB 行标签「（登录状态）」→「登录状态」（`cookie.ui` 经 build_ui 流水线重建生成物）。
+- **上一轮遗留文案定稿（同日需求）**：超时文案 `请求超时（60s）` → `请求超过60秒`（`base/web_sync.py::_timeout_message`，同步请求共用出口）；FC2 invalid 判定 →「❌ Cookie无效或已过期，已被跳到登录页！已保留，可手动替换！」（`core/cookie_check/fc2.py`）；TheJavDB valid 判定 →「✅ 连接正常！」（`core/cookie_check/thejavdb.py`，界面带站点前缀显示为「✅ TheJavDB连接正常！」）。
+- **测试**：`tests/test_default_proxy_sites.py` 直连名单表移除 Airav_JSON、新增 4 例（两份 20261221 旧快照迁移升级 + 自定义直连名单静默摘除airav.io其余条目逐字保留含零迁移日志断言 + airav.io 修订后两种分流模式都走代理）；`tests/test_config_network.py` 直连默认断言同步；`LOCAL_VERSION` → 20261221。
+
 ### TheJavDB valid 判定文案回调：「接入过墙通道」改回「种入过墙通道」（用户 2026-12-21 需求：「✅ 连接正常！Cookie已接入过墙通道，查看JSON/刮削即刻生效」改成「✅ 连接正常！Cookie已种入过墙通道，查看JSON/刮削即刻生效」；总结写入changelog.md，完成后提交到github）
 
 - `core/cookie_check/thejavdb.py` valid 判定文案「Cookie已接入过墙通道」→「Cookie已种入过墙通道」（保留上一轮已定的「查看JSON/刮削」无空格格式）；`tests/test_thejavdb_startup_check.py` 同步更新 2 处引用（假探测文案 + 日志断言），相关 15 例全过，ruff 全绿。

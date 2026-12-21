@@ -150,7 +150,7 @@ Qt 生命周期 · 崩溃与内存 · UI 排错 · 并发与网络库 · 站点�
 - **图片来源优先级 = Amazon > DMM > 官方网站 > 其他**（2026-11-20 定规）：档位表与下载顺序见 `docs/Development.md`「有码番号图片下载架构」；**不再预先过滤 group 5**（保留队尾候选，优先档全失败才降级）。
 - **DMM / DMM CDN 图片仅限有码/动漫里番/官方网站**（2026-11-21）：`dmm_images_allowed()` 门禁覆盖全部下载入口；自动判断误归有码按 `_result_looks_like_other_type()` 复核。
 - **日亚图片仅限有码番号/官方网站**（2026-11-20）：`amazon_images_allowed()` 只放行 YOUMA/OFFICIAL；其余类型不发起日亚搜索不下载 media-amazon 图。其余日亚 ASIN 口径见「日亚 ASIN 数据库」。
-- **默认代理站覆盖全部数据源站点（默认直连站除外）**（2026-11-29，12-01 补例外）：`proxy_sites` 默认名单必须包含全部注册站点（`test_default_proxy_sites.py` 逐站校验）；例外直连站（Airav、FC2CMADB、JavDay、JavDB、JavDB_JSON、JavLibrary、LibreDMM、Lulubar、Madouqu、TheJavDB、ThepornDB）由出厂 `direct_sites` 白名单覆盖（优先级高于 `*` 通配）。爬虫里不得写死 `use_proxy=False`（唯一例外 Missav Recombee）。
+- **默认代理站覆盖全部数据源站点（默认直连站除外）**（2026-11-29，12-01 补例外，12-21 修订）：`proxy_sites` 默认名单必须包含全部注册站点（`test_default_proxy_sites.py` 逐站校验）；例外直连站（FC2CMADB、JavDay、JavDB、JavDB_JSON、JavLibrary、LibreDMM、Lulubar、Madouqu、TheJavDB、ThepornDB）由出厂 `direct_sites` 白名单覆盖（优先级高于 `*` 通配）。**Airav 已于 2026-12-21 移出直连白名单收回代理名单**——airav.io 直连不可达（TCP挂死），留在白名单会让「全部流量走代理」也恒直连恒超时。爬虫里不得写死 `use_proxy=False`（唯一例外 Missav Recombee）。
 - **站点默认地址一律不带 `www.`**（唯一例外 Official·MGStage）；**失效域名直接删不留兜底**；**AIO 三站固定直连地址不解析 tellme.pw**（2026-11-30）。改默认地址的完整清单见 `docs/Development.md` 第 18 章「站点默认地址变更同步清单」（含 `_LEGACY_SITE_DEFAULT_HOSTS` 清残留）。
 - **AIO 三站参与演员工具元数据补齐**（2026-11-29）：排除名单只保留 JavLibrary；详情演员名按 `starName_ja → en → cn → tw → starName` 取首个非占位。
 - **补齐元数据只取发行日/时长/演员，禁止顺带探测图片与解析预告片**（2026-11-29 严规）：`CrawlerInput.metadata_only=True`，各爬虫 `ctx.metadata_only` 定点短路 + `BaseCrawler.run` 的 `metadata_only_scope` 全局兜底；新增爬虫必须接这个开关。
