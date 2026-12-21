@@ -21,7 +21,7 @@ cd C:\Tools\trawl-portable-1.4.0-windows
 **首次启动**会：
 - 检查 Bun 运行时（如有需要运行 `download-bun.bat`）
 - 校验依赖完整性（优先使用包内自带源码，完全离线）
-- 检查 Camoufox 浏览器（从 `.cache/camoufox` 加载）
+- 检查 Camoufox 浏览器（从包根 `camoufox` 目录加载，启动时以目录联接直接使用包内本体，不复制不下载）
 - 启动服务，监听 `http://localhost:8191`
 
 **预期输出**：
@@ -104,16 +104,23 @@ A: 运行 `download-bun.bat` 下载 Bun 运行时
 
 ### Q: 启动失败，提示 "Camoufox not found"？
 A: 
-1. 检查 `.cache/camoufox` 目录是否存在
-2. 如不存在或缺少 `browsers\` 子目录，说明解压不完整，请重新完整解压便携包
-3. 手动补救：删除 `.cache/camoufox` 后启动，trawl 会自动在线下载浏览器（需网络）
+1. 检查包根 `camoufox` 目录是否存在
+2. 如不存在或缺少 `browsers\<repo>\<version>\camoufox.exe`，说明解压不完整，请重新完整解压便携包
+3. 手动补救：删除 `%LOCALAPPDATA%\camoufox` 后重启，启动脚本会重新建立目录联接指向包内 `camoufox`
 
 ### Q: 启动失败，提示 "browser launch exceeded 90000ms"？
-A: 旧版包在启动窗口内联网下载 663MB 浏览器导致超时。新版包已把浏览器构建
-（`browsers/<repo>/<version>/`）、GeoIP 数据库（`geoip/mmdb/`）和指纹模型随包烘焙，
-启动脚本通过 `TRAWL_CAMOUFOX_CACHE_SEED_DIR` 播种到本地缓存，首启全程离线。
-若仍遇到：确认 `.cache/camoufox/browsers/*/*/camoufox.exe` 存在；或删除
-`%LOCALAPPDATA%\camoufox` 后重启（播种会重新完整复制随包缓存）。
+A: 旧版包在启动窗口内联网下载浏览器导致超时。新版包已把浏览器构建
+（`browsers/<repo>/<version>/`）、GeoIP 数据库（`geoip/mmdb/`）、指纹模型（`fpgen/`）与自带插件随包烘焙，
+启动脚本把 `%LOCALAPPDATA%\camoufox\camoufox\Cache` 以目录联接直接指向包根 `camoufox` 目录：
+启动的就是包内本体，不复制、不联网下载、全程离线。
+若仍遇到：确认包根 `camoufox/browsers/<repo>/<version>/camoufox.exe` 存在；
+或删除 `%LOCALAPPDATA%\camoufox` 后重启（启动脚本会自动重建联接）。
+
+### Q: 启动脚本怎么自检内置缓存？
+A: `trawl-start.bat --check-cache` 只校验包根 `camoufox` 里能否解析出浏览器构建、
+GeoIP 数据库与指纹模型，不启动任何服务，退出码 0 表示通过。打包流程用它对成品包
+做端到端门禁，避免"构建期通过、运行期失败"。失败时会逐项列出缺什么，
+并打印它实际探测的目录（`[CHECK] PROBED ROOT`）。
 
 ### Q: 不用了，怎么彻底删除整个目录？文件删光了但目录删不掉？
 A: 双击 `trawl-uninstall.bat`（一键停服并删除整个目录：先停 API/Camoufox/Redis，
@@ -155,8 +162,8 @@ trawl-portable-1.5.0-windows/
 │   └── bun.exe
 ├── redis/                   # 内置 Redis（会话缓存，自动启动）
 │   └── redis-server.exe
-├── .cache/
-│   └── camoufox/            # Camoufox 离线缓存（~700MB：browsers\ 浏览器构建 + geoip\ + fpgen\）
+├── camoufox/                  # Camoufox 浏览器（~700MB：browsers\ 浏览器构建 + geoip\ + fpgen\ + addons\ 自带插件）
+│   └── browsers/            # 启动时以目录联接直接使用本体，不复制不联网
 ├── apps/                    # TRAWL 源码（api 应用）
 ├── packages/                # TRAWL 源码（共享包）
 └── node_modules/            # 依赖（各应用局部依赖在 apps/api/node_modules）
@@ -167,7 +174,7 @@ trawl-portable-1.5.0-windows/
 - **OS**: Windows 10/11 (x64 或 ARM64)
 - **RAM**: 2GB 可用内存
 - **Disk**: 1GB 空间
-- **Network**: 稳定连接（首次需下载浏览器）
+- **Network**: 稳定连接（浏览器随包附带，启动全程离线）
 
 ## 更新版本
 

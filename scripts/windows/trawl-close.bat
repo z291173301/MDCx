@@ -1,13 +1,21 @@
 @echo off
-rem Self respawn through a fresh cmd process AFTER switching the console to
-rem UTF-8, so the whole file below (which contains CJK text) is always parsed
-rem with code page 65001. A batch file is decoded with the console code page
-rem captured when its cmd process starts; parsing UTF-8 bytes as GBK (936)
-rem corrupts CJK lines into bogus commands. This ASCII-only stub is immune to
-rem that and guarantees clean parsing on any system default code page.
+rem This file re-launches itself in a fresh cmd process AFTER switching the console
+rem to UTF-8, so the CJK body below is always decoded with the right code page: a
+rem batch file is decoded with the console code page captured when its cmd
+rem process starts, and parsing UTF-8 bytes as GBK (936) corrupts CJK lines into
+rem bogus commands.
+rem
+rem The stub below is pure ASCII on purpose: a non-ASCII byte inside it would be
+rem decoded with the host's wrong code page and would shift cmd's read offset for
+rem every line after it.
+rem
 if /i "%~1"=="u8" goto :u8ready
-rem 记住进入前的原代码页（如 936），整个流程结束后恢复，避免把用户的控制台留在 65001
+rem ASCII-ONLY REGION - no non-ASCII byte may appear below this line.
+rem The original code page is recorded here so that it can be restored at the
+rem end of the script (see the chcp lines near the exit); the recorded value
+rem is kept in ORIG_CP and stripped of the blank chcp prints in front of it.
 for /f "tokens=2 delims=:" %%C in ('chcp') do set "ORIG_CP=%%C"
+set "ORIG_CP=%ORIG_CP: =%"
 chcp 65001 >nul
 cmd /d /c "%~f0" u8 %*
 exit /b %errorlevel%
@@ -21,7 +29,7 @@ rem ============================================================
 rem  trawl-close.bat
 rem  一键关闭 trawl-start.bat 启动的全部进程：
 rem    1) TRAWL API      - bun.exe 运行 apps\api\src\index.ts (端口 8191，MITM 8192)
-rem    2) Camoufox 浏览器 - .cache\camoufox\camoufox.exe 及其子进程
+rem    2) Camoufox 浏览器 - 包根 camoufox\ 里的 camoufox.exe 及其子进程
 rem                        (plugin-container.exe / private_browsing.exe / nmhproxy.exe)
 rem    3) 内置 Redis      - redis\redis-server.exe (端口 6380)
 rem  不需要管理员权限：自己的进程自己就能结束。只有端口确实没清掉、
