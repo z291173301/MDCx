@@ -8,6 +8,12 @@
 
 ## 2026-12-21
 
+### app 级 QSS 泄漏全面排查收尾：test_site_popup_width_resync 补模块级还原（用户 2026-12-21 需求：查其他测试还有没有别的 app 级 QSS 泄漏）
+
+- **排查口径（两条路径全覆盖）**：①测试直接对 QApplication 设样式表——全仓 6 处调用点，3 处为上一条目新增的存/还原逻辑本身，其余仅剩 `test_site_popup_width_resync.py:77` 的 `_app.setStyleSheet(_ITEM_QSS)` 装上不恢复；②测试间接调用会下发 app 级 QSS 的生产函数——生产代码唯一写入点 style.py:161（set_style 的滚动条应用级下发），调用它的测试只有已修的 type_combo/scrape_cache_table 两处。widget 级 setStyleSheet 只沿父子链级联、不影响独立顶层窗口（test_actor_manager_font_size.py 注释即此机制），全仓无 app 级 setFont/setStyle，均无需处理。
+- **修复**：test_site_popup_width_resync.py 新增 module 级 autouse 夹具 `_restore_app_qss_after_module`——进模块记录 app 样式表、离开还原，_ITEM_QSS 不再带进同 worker 后续测试。现状 _ITEM_QSS（仅 QComboBox 弹窗规则，无滚动条/字号规则）不影响几何度量故暂未成灾，但属潜伏污染源（对齐生产 QSS 加规则即复发）。
+- **验证**：site_popup 单跑 exit 0；site_popup→scrape_cache_table→emby 三文件同进程链式跑 exit 0（存取闭环完整走通）；uv run check 全绿。
+
 ### 修复 test_emby_library_dialog_size 组合跑偶发：set_style() 应用级滚动条 QSS 泄漏进同 worker 进程（用户 2026-12-21 需求：把这个偶发一起修掉）
 
 - **根因（实证二分 10 轮 + 离屏最小复现）**：`tests/test_actor_type_combo_text_fit.py` / `tests/test_scrape_cache_table.py` 构造真实主窗口并调 `win.set_style()`——style.py 自 2026-12-21 起把滚动条 QSS `QApplication.instance().setStyleSheet(build_scrollbar_style(...))` 应用级下发，fixture 退出不还原 → 同 worker 后续测试的控件度量被污染：`QScrollBar.sizeHint` 14→16 → `LibrarySelectDialog` 的 slack +2 → 高度 412→414、宽度按 3:2 618→621，`test_twenty_libraries_default_size_618x412` 精确断言组合跑必红、单跑必过。因果闭环：app 装 `build_scrollbar_style(False)` 后同一弹窗稳定 (621,414)、清掉恢复 (618,412)；`test_actor_type_combo_text_fit.py + test_emby_library_dialog_size.py -n 0` 两文件必现。
