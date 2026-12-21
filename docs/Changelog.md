@@ -8,6 +8,12 @@
 
 ## 2026-12-21
 
+### 全局滚动条统一为软件设置同款（应用级下发，重点查看JSON窗）+ 过墙Cookie/过墙浏览器文案去空格去「时」（用户 2026-12-21 需求：①所有界面、弹出窗口的上下滚动条改成软件设置内的上下滚动条的样式，重点是查看JSON窗口的滚动条；②过墙 Cookie改成过墙Cookie；③过墙时浏览器改成过墙浏览器；总结写入changelog.md，完成后提交到github）
+
+- **滚动条应用级下发（`main.py` + `style.py::set_style`，真根因修复）**：软件设置同款滚动条样式来自 `ui_theme.build_scrollbar_style(dark)`（16px 宽、直角实心手柄、轨道淡底色），此前只嵌在主窗 `centralwidget` 的大样式表里——**parent=None 的顶层弹窗（查看JSON窗 `JsonViewDialog(None, ...)` 等）不继承主窗样式表**，滚动条落回 Qt 默认丑样式。改为：①`_create_application` 里 `app.setStyleSheet(build_scrollbar_style(False))` 应用级下发（启动即生效）；②`set_style`（亮/暗主题切换统一入口）开头按当前主题重设 `QApplication.instance().setStyleSheet(...)`——亮暗切换同步换色。应用级样式表对**所有窗口所有 widget** 生效（查看JSON窗、演员库、裁剪窗、右键菜单弹层等全覆盖），与既有 widget 级样式表（centralwidget/site_priority_dialog/actor_db 已内嵌同款规则）叠加无冲突。
+- **文案统一（用户指定）**：①「过墙 Cookie」→「过墙Cookie」全仓 22 处（含 cookie.ui 过墙Cookie 标签、cf_gate/cookie_check/web_async 等 docstring 与注释、测试）；②「过墙时浏览器」→「过墙浏览器」7 处 + 同义变体「过墙时的浏览器」→「过墙浏览器」3 处——涉及用户可见面：cookie.ui TheJavDB UA 标签（过墙浏览器）、UA 输入框提示词（过墙浏览器的User-AgentF12...）、config `thejavdb_user_agent` 字段描述、cf_gate 种入失败文案（未填写过墙浏览器UA）、cookie_check 预检文案（❌未填写过墙浏览器UA：...缺UA必被CF拦截）。共 32 处替换；mdcx_ui 生成物经 `build_ui.py all` 同步重建，历史 Changelog 条目不改写。
+- **冒烟与门禁**：offscreen 实测应用级 QSS 解析可达无父 QDialog 内滚动条（JsonViewDialog 同形态实例化无崩溃）；`main`/`style` 导入链冒烟通过；相关测试（test_cf_gate/test_thejavdb_cookie_check/test_json_view_refetch）60 例全过，ruff/mypy 全绿。
+
 ### TheJavDB Cookie 设置页新增「获取UA」按钮（自动获取本机浏览器真实UA回填）+ UA输入框提示词去空格去括号（用户 2026-12-21 需求：①软件设置-Cookie-TheJavDB UA下方的检查Cookie按钮右侧加一个获取UA按钮并实现自动获取浏览器使用的UA并填入TheJavDB UA输入框；②把TheJavDB UA输入框内部的半透明提示词的空格全部删掉，（）也全部删掉；总结写入 docs/changelog.md，完成后提交到 github）
 
 - **「获取UA」按钮（`cookie.ui` horizontalLayout_thejavdb_cookie 第二项 + manifest.json 注册 `pushButton_get_thejavdb_user_agent` + build_ui all 重建）**：实现走 `cf_gate.detect_browser_user_agent`（新函数）——①该站过墙浏览器会话仍存活时直查其 CDP 调试端口 `/json/version` 的 User-Agent（零窗口零启动，绝不关用户窗口）；②否则以独立 profile + 调试端口**离屏**（`--window-position=-32000,-32000`）headed 拉起 Chrome→Edge（find_gate_browser 同序）开 about:blank（不触碰目标站）读取真实 UA 后立即关闭自启进程。**headed 是硬要求**：headless 的 UA 带 HeadlessChrome 字样，与真人过墙 UA 不一致（cf_clearance 与 UA 强绑定），不能用。
