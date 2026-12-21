@@ -8,6 +8,12 @@
 
 ## 2026-12-21
 
+### FC2刷新Cookie验证登录态落到最终结论（用户2026-12-21需求：Cookie回填后一直停在「正在验证登录态...」，验证完要打印实际验证状态）
+
+- **根因**：_get_fc2_cookie 回填后 emit「✅Cookie已回填，正在验证登录态...」到刷新Cookie行结果标签（set_fc2_login_status），随后 _check_fc2_cookie 的验证结果只 emit 到FC2检测行标签（set_fc2_status）与日志页——刷新Cookie行从此不再更新，成功/失败都停在过渡文案；检测请求网络慢时最长可等120秒，观感即「一直是验证中」。
+- **改动**：cookie_checks.py _get_fc2_cookie 验证段取 _check_fc2_cookie 返回结论同步 emit 到刷新Cookie行标签（复用core权威文案单一来源，与手动「检查cookie」完全同口径：✅连接正常，Cookie已保存！/❌Cookie无效或已过期，被跳转到登录页！/❌连接失败！等），检测异常兜底「❌ 验证登录态时出错，详情见日志页！」；docstring随动。
+- **验证**：test_fc2_login 29例+test_cookie_check_gap 3例全过；uv run check全绿。
+
 ### 模块级常量篡改普查清零 + 剪贴板哨兵保护补齐（用户 2026-12-21 需求：①再扫一遍有没有别的模块级常量被篡改；②剪贴板那几处加上哨兵值防止误污染）
 
 - **常量篡改普查（两条赋值形态全覆盖）**：①monkeypatch.setattr 打常量补丁 55 处（ManualConfig.REDUCED_FIELDS×39、STRM_MIN_INTERVAL×4、MAX_SEARCH_PAGES/MAX_SEARCH_REQUESTS、IS_WINDOWS×3、NON_ACTING_FILE×6、START_RETRY_MAX_ELAPSED、SR_TOOLS_DIR×3）全部自动还原；②裸赋值形态——大写接收者零命中，唯一命中是 conftest.py:527-556 假 resources 模块搭建（COL_JP/DB_HEADERS/ACTOR_DB_SHEET 等会话基础设施，设计如此）；③类级方法补丁 `MyMAinWindow.set_style = lambda` 14 个文件逐一计数核实，全部带 orig_style 存/还原成对；④实例级 lambda 遮蔽（isMaximized/_session_factory/limiters.get 等）随用例实例销毁或各用例自给自足。结论：零泄漏，无需修。
