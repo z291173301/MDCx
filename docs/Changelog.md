@@ -8,6 +8,10 @@
 
 ## 2026-12-21
 
+### TheJavDB valid 判定文案回调：「接入过墙通道」改回「种入过墙通道」（用户 2026-12-21 需求：「✅ 连接正常！Cookie已接入过墙通道，查看JSON/刮削即刻生效」改成「✅ 连接正常！Cookie已种入过墙通道，查看JSON/刮削即刻生效」；总结写入changelog.md，完成后提交到github）
+
+- `core/cookie_check/thejavdb.py` valid 判定文案「Cookie已接入过墙通道」→「Cookie已种入过墙通道」（保留上一轮已定的「查看JSON/刮削」无空格格式）；`tests/test_thejavdb_startup_check.py` 同步更新 2 处引用（假探测文案 + 日志断言），相关 15 例全过，ruff 全绿。
+
 ### TheJavDB Cookie 判定文案定稿 + 启动自动检查过墙Cookie/过墙浏览器UA（用户 2026-12-21 需求：①「✅ 连接正常！Cookie已种入过墙通道，查看JSON / 刮削即刻生效」改成「✅ 连接正常！Cookie已接入过墙通道，查看JSON/刮削即刻生效」；②「❌ Cookie无效或已过期，已被跳到登录页！（已保留，可手动替换）」改成「❌ Cookie无效或已过期，已被跳到登录页！已保留，可手动替换！」；③启动时自动检查TheJavDB的Cookie的有效性，同时检查TheJavDB的UA是否存在，是否正确；总结写入changelog.md，完成后提交到github）
 
 - **两条判定文案定稿（用户逐字指定）**：①`core/cookie_check/thejavdb.py` valid 判定 →「✅ 连接正常！Cookie已接入过墙通道，查看JSON/刮削即刻生效」（「种入」→「接入」、去「JSON / 刮削」两侧空格）；②FC2 invalid 判定（`cookie_checks.py::fc2_cookie_verdict_sync`）→「❌ Cookie无效或已过期，已被跳到登录页！已保留，可手动替换！」（括号句改感叹号连排；同型文案的其余兄弟站点句子未动，用户只点名这两条）。
