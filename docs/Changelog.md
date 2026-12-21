@@ -8,6 +8,10 @@
 
 ## 2026-12-21
 
+### TheJavDB「用户代理」按钮改名「浏览器标识」（用户2026-12-21需求：用户代理改成浏览器标识）
+
+- **改动**：pushButton_get_thejavdb_user_agent文本用户代理→浏览器标识（cookie.ui唯一权威源+build_ui all重建生成物；objectName不变信号接线零改动，按钮几何不变），cookie_checks docstring与main_window信号注释随动；TheJavDB UA标签/输入框占位等其余文案不涉及。
+
 ### TheJavDB「获取UA」按钮改名「用户代理」（用户2026-12-21需求：获取UA改成用户代理）
 
 - **改动**：pushButton_get_thejavdb_user_agent文本获取UA→用户代理（cookie.ui唯一权威源+build_ui all重建生成物；objectName不变信号接线零改动，四字等宽按钮几何不变），cookie_checks/main_window docstring与注释随动；JavDB_APP检查登录等其余按钮不涉及。
