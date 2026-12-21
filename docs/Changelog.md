@@ -8,6 +8,12 @@
 
 ## 2026-12-21
 
+### Cookie检查空值文案全站排查统一+FC2手动检查进度提示统一（用户2026-12-21需求：①再查有没有别的空值文案不一致；②手动检查的进度提示统一成登录流程进度）
+
+- **排查**：逐站点核对检查cookie按钮空值处理与core权威文案——FC2已统一（上轮）；JavBus/AVEntertainments/TheJavDB本就直接走检测无短路；JavDB_APP检查登录空值文案与core一致且提示位置准确（Cookie设置页）不动；不一致残留两处=FC2CMADB（界面层短路「❌ 未填写Cookie」+日志「可在『软件设置』-『网络』添加！」过时提示）与JavDB×3（precheck短路显示简短版「❌ 未填写Cookie」，core/线程兜底是完整版「❌ 未填写Cookie，影响FC2刮削！」）。
+- **改动**：①cookie_checks.py FC2CMADB删空值短路，空值直接走_check_fc2cmadb_cookie（core秒判needed不发请求，显示core文案「❌ 未填写Cookie」）；②cookie_check.py JavDB precheck空值auto=True仍静默跳过，手动返回空串走检测线程由后台空值兜底输出core同款完整文案（跳过重复清理循环防空slot误报该Cookie已被使用），docstring随动；③cookie_checks.py FC2手动检查进度提示「⏳ 正在检测中...」→「⏳ 正在验证登录态...」与刷新Cookie验证段表述统一。
+- **验证**：javbus/gap/fc2_login/thejavdb/avent 5套件69例+javdb_duplicate_guards/javdb_app_login_button/multi_account 3套件11例全过；uv run check全绿。
+
 ### FC2检查cookie空值分支统一（用户2026-12-21需求：空值分支也统一成两条路径都显示）
 
 - **改动**：pushButton_check_fc2_cookie_clicked删除空值短路（原界面层单独提示「❌ 未填写Cookie」+日志「可在『软件设置』-『网络』添加！」，与core权威文案不同源且填写位置提示过时），空值直接走_check_fc2_cookie——core对空Cookie秒判needed不发网络请求，两条路径空值提示同源：「❌ 未填写Cookie，未登录会被跳转到登录页导致刮削失败！」（手动检查显示在FC2检测行+日志；刷新Cookie路径空header兜底同文案落到FC2检测行+刷新Cookie行+日志）。
