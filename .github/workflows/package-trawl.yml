@@ -193,9 +193,16 @@ jobs:
             }
           }
           New-Item -ItemType Directory -Force -Path "..\camoufox-bake" | Out-Null
-          # -Force 列出全部顶层项，确保兼容标记等点开头文件不漏
-          $Items = Get-ChildItem -Path $InstallDir -Force | ForEach-Object { $_.FullName }
-          Copy-Item -Path $Items -Destination "..\camoufox-bake\" -Recurse -Force
+          # 用 robocopy 而非 Copy-Item 整目录复制：烘焙产物刚写入、体积大（fpgen\values.dat
+          # 解压后有 211MB），CI 机实时防护扫描可能短暂锁住单个文件；Copy-Item 对非致命
+          # 错误只报告不中止，会静默漏拷。robocopy 自带重试（/R:3 /W:2），退出码 >=8 才算失败。
+          $RcBakeLog = Join-Path $env:RUNNER_TEMP "robocopy-bake.log"
+          robocopy $InstallDir "..\camoufox-bake" /E /R:3 /W:2 /NFL /NDL /NJH /NP "/LOG:$RcBakeLog" | Out-Null
+          if ($LASTEXITCODE -ge 8) {
+            Write-Host "[ERROR] 烘焙产物复制到 camoufox-bake 失败（robocopy 退出码 $LASTEXITCODE），日志尾部："
+            if (Test-Path $RcBakeLog) { Get-Content $RcBakeLog -Tail 30 | ForEach-Object { Write-Host $_ } }
+            exit 1
+          }
 
           # 完整性自检：缺任何一样，用户首次启动就得走外网，宁可中止打包。
           # 浏览器构建按 camoufox 0.5+ 的多版本布局显式枚举两层
@@ -332,11 +339,31 @@ jobs:
             exit 1
           }
           New-Item -ItemType Directory -Force -Path "$PACKAGE\camoufox" | Out-Null
-          # -Force 列出全部顶层项（含点开头的兼容标记），确保缓存完整打进包
-          $BakeItems = Get-ChildItem -Path $BakeDir -Force | ForEach-Object { $_.FullName }
-          Copy-Item -Path $BakeItems -Destination "$PACKAGE\camoufox\" -Recurse -Force
+          # 用 robocopy 而非 Copy-Item 整目录复制（原因同烘焙步骤）：Copy-Item 对非致命
+          # 错误只报告不中止，曾导致 fpgen\values.dat（211MB）静默漏拷、成品包自检失败。
+          # robocopy 自带重试，退出码 >=8 才算失败，失败时把日志尾部打进 CI 日志。
+          $RcLog = Join-Path $env:RUNNER_TEMP "robocopy-camoufox.log"
+          robocopy $BakeDir "$PACKAGE\camoufox" /E /R:3 /W:2 /NFL /NDL /NJH /NP "/LOG:$RcLog" | Out-Null
+          $RcCode = $LASTEXITCODE
+          if ($RcCode -ge 8) {
+            Write-Host "[ERROR] 复制 Camoufox 到包内失败（robocopy 退出码 $RcCode），日志尾部："
+            if (Test-Path $RcLog) { Get-Content $RcLog -Tail 30 | ForEach-Object { Write-Host $_ } }
+            exit 1
+          }
           # 中断下载的残留不要打进包
           Get-ChildItem -Path "$PACKAGE\camoufox" -Filter "*.download" -Force -Recurse -ErrorAction SilentlyContinue | Remove-Item -Force
+          # 实体文件预检（先于成品包自检）：任何必需文件缺失都打印两侧目录快照便于定位
+          $Required = @("config.json", "fpgen\values.dat", "fpgen\values.dat.zst", "geoip\mmdb")
+          foreach ($Rel in $Required) {
+            if (-not (Test-Path (Join-Path "$PACKAGE\camoufox" $Rel))) {
+              Write-Host "[ERROR] 包内 camoufox 缺少必需项: $Rel"
+              Write-Host "--- camoufox-bake\fpgen 快照 ---"
+              Get-ChildItem -Path "$BakeDir\fpgen" -Force -ErrorAction SilentlyContinue | ForEach-Object { Write-Host ("  {0,12:N0}  {1}" -f $_.Length, $_.Name) }
+              Write-Host "--- 包内 camoufox\fpgen 快照 ---"
+              Get-ChildItem -Path "$PACKAGE\camoufox\fpgen" -Force -ErrorAction SilentlyContinue | ForEach-Object { Write-Host ("  {0,12:N0}  {1}" -f $_.Length, $_.Name) }
+              exit 1
+            }
+          }
           # 成品包自检：直接跑包内启动脚本自己的缓存检测逻辑。
           # 起因：浏览器构建明明在包里，trawl-start.bat 却因 cmd 通配符写错
           # （"browsers\*\*\camoufox.exe" 在 cmd 里永远匹配不到，* 不跨目录分隔符）
