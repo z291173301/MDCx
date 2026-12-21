@@ -35,6 +35,7 @@ Qt 生命周期 · 崩溃与内存 · UI 排错 · 并发与网络库 · 站点�
 - **界面改动默认不写 `docs/Changelog.md`**（2026-10-23）：只有用户可观察的行为变了才写。判定表见 `docs/Development.md` §10.7。
 - 门禁：改代码后跑快速门禁（format + check + mypy），提交前加跑全量 `pytest -m "not network"`；只改 `docs/*.md` 时只需 `git diff --check`。全绿判定 = 退出码 0 且 mypy 无 error 输出。
 - **`uv.lock` 是 ruff 版本唯一来源**；`scripts/check.py` ALWAYS 段 = ruff format --check(py313) → ruff check(py315) → mypy → check_thread_safety → check_except_parens（不含 pytest，要全量加 `--with-tests`）。`check_ui_layout` 已移出门禁只作手工诊断。
+- **测试进程全局状态谁装谁收**（2026-12-21 多轮沉淀）：app 级样式（QSS/调色板/字体）fixture 进出存/还原——主窗口 `set_style()` 的应用级滚动条 QSS 与调色板曾把 test_emby_library_dialog_size 的 618x412 精确回归推成 621x414（事故两轮）。隔离夹具已就位：conftest::_restore_dummy_config_after_module（假 config 字段模块级快照还原，17 文件 100+ 处裸赋值 `manager.config.X` 的跨模块泄漏清零）、test_emby_library_dialog_size::_isolate_app_qss、test_site_popup_width_resync::_restore_app_qss_after_module、4 文件的 `_clipboard_sentinel`（offscreen 剪贴板是进程内存实现）。模块级常量/类属性补丁一律 monkeypatch 或 orig/restore 成对；查共享状态泄漏用「tokenize 摘注释正则 + py3.13 feature_version ast 全仓解析」双保险（裸 except 扫描已入 check.py 门禁）。
 - `CI Pipeline.yaml` 只监听 pull_request（main）——**直推 main 不触发 CI**；门禁靠「PR + 本地自检」两道。
 - Linux 构建依赖统一走 `.github/actions/install-linux-deps`（不装系统 Qt6/FFmpeg 开发库，必须 `--no-install-recommends`）。
 - `git add -- <具体文件>`，绝不用 `git add -A`；提交前看 `git status` 未跟踪文件。**不改不是自己改的文件**（并行会话），暂存区有别人的改动用 `git commit -- <自己的文件>`。
