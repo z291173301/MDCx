@@ -8,6 +8,29 @@
 
 ## 2026-12-21
 
+### Cookie页站点标签部分恢复登录状态第二行（用户 2026-12-21 需求：除JavDB_APP外其他加回登录状态，过墙浏览器不加）
+
+- cookie.ui 恢复8个站点标签的双行形态：JavDB×3/JavBus/FC2/FC2CMADB/AVEntertainments/TheJavDB 第二行加回「登录状态ᆴ」（保留行尾U+3164对齐字符，第二行右缘与站点名字母右缘严格对齐=延续本轮最初对齐口径）；JavDB_APP×3与TheJavDB UA保持单行（过墙浏览器不加）。生成文件已验证：双行8处、单行4处，无过墙浏览器残留。
+
+### Cookie页站点标签第二行整行删除：登录状态×11+过墙浏览器×1（用户 2026-12-21 需求：登录状态、过墙浏览器全部删了，没什么意义）
+
+- cookie.ui 12个双行站点标签第二行整行移除（「登录状态」×11=JavDB×3/JavDB_APP×3/JavBus/FC2/FC2CMADB/AVEntertainments/TheJavDB+「过墙浏览器」×1=TheJavDB UA行），标签回归单行站点名（JavDB：/JavDB_APP：/…/TheJavDB UA：），VCenter居中与几何均不变；上一条U+3164右缘对齐随第二行删除一并消失，无残留字符。生成文件已验证：无任何setText残留登录状态/过墙浏览器/U+3164。pytest仍被沙箱拦截未跑（纯文本删除不动几何）。
+
+### 站点标签第二行右缘对齐：行尾补U+3164精确左移一个汉字（用户 2026-12-21 需求：Cookie页登录状态×11+过墙浏览器×1右缘与JavDB_APP字母右缘严格对齐=第二行左移一个汉字宽度，对齐目标不含冒号；上轮行首补U+3000用户复测无效）
+
+- **根因（源码级核实）**：Qt6 QLabel纯文本绘制走 drawItemText→qt_format_text 且不传 TextIncludeTrailingSpaces，对齐宽度用剔除行尾空白的 naturalTextWidth——行首/行尾补空白字符均不产生位移，上轮「行首补全角空格U+3000」实为无效改法；此前离屏诊断「全部右缘同为125」源于offscreen字体替换环境失真，不代表真机渲染。
+- **改法**：cookie.ui 12个双行站点标签第二行「　登录状态/　过墙浏览器」→「登录状态ᆴ/过墙浏览器ᆴ」——移除无效的行首U+3000，行尾追加U+3164韩文填充符：字母类非空白字符（对齐宽度永不剔除）、字形空白、宽度恰为一个全角格，右对齐下第二行可见文字右缘精确左移一个汉字，落在JavDB_APP字母P右缘之下；第一行零改动。本机字体探测malgun/simsun/msyh/simhei对U+3164均为1em空白字形（无豆腐块风险）；U+3164为字母非空格，与§10.9空格禁令不再冲突。
+- **例外**：本轮pytest布局回归被沙箱拦截未能执行（改动为纯文本替换，不动任何几何与控件结构）；build_ui all重建生成物仅cookie.py变动；临时诊断test_diag_label_shift.py/test_diag_label_edges.py/diag5.txt已删。
+
+### Cookie判定文案批量定稿+站点标签缩进修复（用户 2026-12-21 多轮需求：①FC2 invalid文案「已保留，可手动替换」去逗号；②全局搜旧文案按§10.9批量清理；③排查test_cookie_check_gap两个几何测试失败+清理thejavdb带括号文案+查cookie.ui残留；④登录状态/过墙浏览器标签向右漂移、向左移动一个汉字宽度；⑤提交并写changelog）
+
+- **Cookie判定文案批量定稿（core/cookie_check/*+controllers/main_window/cookie_checks.py，11处）**：同型旧写法「已保留，可手动替换」全量改「已保留可手动替换！」（去逗号），括号补充说明按§10.9改直陈句——fc2/javbus/javdb/aventertainments/thejavdb/cookie_checks 六文件的 invalid/unknown 判定文案；javdb.py 补结尾叹号；thejavdb.py 未识别响应句「（HTTP {code}）」改「：状态码{code}」（同时消除括号与空格）。
+- **thejavdb.py 括号文案清理（4处）**：挑战页提示去括号去空格（「过墙时的UA / 出口IP」→「过墙时的UA/出口IP」，UA逐字符一致/过墙不走代理/默认直连等排查线索并入感叹号直陈句）；连接失败句「（{error}）」→「详情：{error}」；未填Cookie句「（需含cf_clearance项）」→逗号直陈；无cf_clearance句「（已保留）」→「已保留可手动替换！」。相关测试断言均为子串匹配，零改动全过。
+- **cookie.ui 存量文案清理**：①「（登录状态）」→「登录状态」×9（JavDB×3/JavDB_APP×3/JavBus/FC2CMADB/AVEntertainments，此前只清过TheJavDB一处）；②FC2CMADB占位提示去括号去空格改两行直陈句；③文案内空格×10（「JavDB 登录后粘贴完整 Cookie」→「JavDB登录后粘贴完整Cookie」等；「JavDB App」词组内部空格按config/models.py既有口径保留）；tab标题「 Cookie 」两端空格为全13 tab统一设计，未动。
+- **站点标签缩进修复（本条直接需求）**：去括号后第二行行宽少一格，RTL右对齐致左缘右移一个汉字位——cookie.ui 12个双行站点标签第二行行首补全角空格U+3000精确左移复原（「登录状态」×11=JavDB×3/JavDB_APP×3/JavBus/FC2/FC2CMADB/AVEntertainments/TheJavDB+「过墙浏览器」×1=TheJavDB UA行）；U+3000与§10.9空格禁令字面冲突，按用户视觉需求执行并在此记录，如需严守禁令可改几何偏移方案；build_ui all重建生成物仅cookie.py变动。
+- **test_cookie_check_gap 两个几何测试失败排查**：失败仅在多套件组合跑复现（单跑必过、同命令复跑可过），根因是并行会话开发FC2登录区的中间态（label_fc2_login_username/password漏登manifest被split-py误拆进common.py，见上条「协作插曲」）叠合javbus套件慢用例的资源竞争偶发；本轮文案改动为纯字符串替换与几何无关，当前6套件76例多次全绿。
+- **文档联动**：docs/Development.md §10.9 规则示例「改写后」样板同步为无逗号版「已保留可手动替换！」；test_cookie_check_gap 占位长文案同步新格式。
+
 ### FC2检查登录按钮重排进登录行（JavDB_APP三行式）+登录账号应用侧记忆自动填充（用户 2026-12-21 需求：①FC2登录账号改成FC2登录：；②右侧两个输入框改JavDB_APP样式；③获取Cookie按钮向下向左移到FC2登录：下方并改名检查登录；④点击检查登录完成FC2登录全流程回填Cookie；⑤总结写入changelog.md；⑥所有未提交文件提交到github）
 
 - **背景（用户实测两问题）**：①登录成功但Cookie不回填、关浏览器报「浏览器已关闭」——根因是 kind 反查真bug（kind恒为other，自动分支死代码，已由 cdc74056 修复，需用新代码重启）；②浏览器不记住账号密码——根因是 Chrome 136+ 安全策略**禁用CDP调试模式下的密码自动填充与保存**，靠浏览器记忆此路不通，改为应用侧记忆。
@@ -19,6 +42,7 @@
 - **Cookie页布局存量测试失败清零（test_cookie_check_gap 此前 HEAD 就挂）**：根因 TheJavDB UA 输入框垂直 Fixed 策略在 30px 行内垂直居中产生 2px 偏移（实测 y=1108 vs label 1106，gap=6+2=8）——改 Preferred + min height 30（不参与整页盈余分配）；两处陈旧测试登记表修正（COOKIE_ROWS 漏登 thejavdb/fc2_login_check 按钮行、「最后一行」断言写死 SITES[-1] 改网格实际末行推导）。
 - **测试补强**：新增 `_probe_targets` 真函数回归（kind 分类与 auth>login>fc2 优先级——kind 反查真bug正是从状态机测试的注入 seam 绕过了这段漏掉的）、并发流程拒绝、加载中竞态不误报、配置凭据自动填充完整链路、手动凭据只保存一次，test_fc2_login 23 例；test_cookie_check_gap 3 例全过（存量失败清零）；相关 9 套件 136 例全过，fc2_login mypy 清零，ruff 全绿。
 - **协作插曲**：新控件 `label_fc2_login_username/password` 漏登 manifest 曾被 split-py 误拆进 common.py（setupUi 即 AttributeError、真窗口构造后静默死），offscreen 最小复现+faulthandler 定位后补登记重建恢复。
+- **修复自动填充填入 [object HTMLInputElement]（用户真机实测）**：自动填充与验证码填码的 JS 片段 IIFE 写成无参箭头函数 `(() => {...})(email, password)`，调用处实参被丢弃，函数体里的 `email`/`password`/`code` 解析成**页面全局**——登录页 `name="email"` 的输入框被浏览器暴露为 `window.email`，填进去就是 `[object HTMLInputElement]`，密码全局不存在则为空。修复：IIFE 前缀改为带形参声明的生成函数 `_collect_docs_js(params)`（填充声明 `email, password`、填码声明 `code`）。**测试补强**：新增 node 真实执行回归——最小登录页 DOM 替身刻意定义同名全局元素复现陷阱，执行生成的 JS 断言表单替身收到真实值（填充/填码/点登录/读凭据 4 例）；已验证把修复后的表达式退回无参形态该测试立刻失败，test_fc2_login 27 例全过。
 
 ### 启动失败重试失败条件确认：4项边界修复（用户 2026-12-21 需求：启动失败重试的失败条件再确认下；逐条梳理start()全部失败路径，确认正确项并修复4项边界问题）
 
