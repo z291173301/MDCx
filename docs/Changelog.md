@@ -8,6 +8,16 @@
 
 ## 2026-12-21
 
+### 启动失败重试失败条件确认：4项边界修复（用户 2026-12-21 需求：启动失败重试的失败条件再确认下；逐条梳理start()全部失败路径，确认正确项并修复4项边界问题）
+
+- **失败条件全景（确认结论）**：①未配置TRAWL地址→直接返回不重试（配置问题重试无意义）✓；②缺依赖uvicorn/httpx→直接返回不重试 ✓；③子进程秒退（端口bind失败/uvicorn起不来，秒级返回「进程异常退出」）→重试 ✓（换端口可能解决，重试条件正确）；④进程活着但healthz挂起→此前重试再等一个完整60s超时（用户请求最多被阻塞120s）✗；⑤in-process线程秒死→此前`_in_process`在`_wait_ready`成功后才置位，秒死检测分支不生效、既不算in_process也无_process可查，白等满60s ✗；⑥in-process失败后stop()→`_in_process=False`导致stop两个分支都不走，uvicorn daemon线程泄漏、重试再占新端口 ✗（重试场景必现）；⑦重试成功后再stop→首次失败stop置位的`_closing`永不复位，成功实例永远无法被清理 ✗；⑧`create_subprocess_exec`本身抛异常（解释器缺失/权限拒绝）→异常裸冒泡出start()，prewarm的ensure_future无人await产生未处理任务异常且不触发重试 ✗。
+- **修复①重试条件收窄（挂起类不再拖时间）**：新增`START_RETRY_MAX_ELAPSED=15s`——仅首次尝试在阈值内失败（秒退类，换端口可能解决）才重试；挂起类失败（拖满超时才失败）换端口无益，直接放弃不再多等一个完整SERVER_START_TIMEOUT（healthz挂起场景的请求阻塞从最长120s降回60s）。
+- **修复②`_start_subprocess`的Popen异常转结构化错误**：`create_subprocess_exec`包try——解释器缺失/权限拒绝等转成`(False, 启动适配层子进程失败: ...)`参与重试与上层禁用流程，不再裸冒泡。
+- **修复③`_start_in_process`的`_in_process`提前置位**：thread.start()成功后立即置位（原在_wait_ready成功后才置）——线程秒死时_wait_ready的in_process分支立即判失败（快速返回）；失败路径stop()才能走in_process分支（should_exit+join）清理线程版server，杜绝daemon线程泄漏。
+- **修复④`stop()`末尾复位`_closing`**：此前首次失败stop置位后永不复位，换端口重试成功后的新实例永远无法被再次stop清理（进程/线程泄漏）。复位后stop天然幂等（_server/_process已None时各分支自然跳过）。
+- **双保险（web_async.py::_ensure_local_bypass）**：`trawl_server.start()`调用包try——兜底任何未预期异常转成禁用+明确日志（prewarm场景不再产生无人await的未处理任务异常）。
+- **测试**：新增4例——挂起类失败不重试（START_RETRY_MAX_ELAPSED阈值内只尝试一次）、spawn异常转结构化错误（两次都失败后放弃、_process保持None）、in-process线程秒死快速失败（实测<5s而非30s超时）+stop清理+_closing复位后第二次stop同样生效（两段式验证first_server/second_server独立断言）；适配层相关5套件143例全过（含此前2例重试测试不受阈值影响验证），ruff全绿。
+
 ### 全面代码审查：查看JSON/浏览器入口异常保护+TRAWL适配层启动失败换端口重试（用户 2026-12-21 需求：全面审查代码增强代码、功能、逻辑的健壮性稳定性可靠性降低耦合，自动修复发现的错误和漏洞）
 
 - **审查范围**：本会话改动域及其交互边界——json_view 取数入口（json_view_target/json_browser_url/request_* 全调用链）、trawl_adapter 适配层生命周期（start/stop/端口分配/交付端点）、fc2_login.py 全文（并行会话文件，前轮已修 3 处）、javlibrary.build_view_payload、cf_gate GATE_DOMAINS 注入路径、_resolve_site_display_value 与新分组行值的交互。
