@@ -8,6 +8,14 @@
 
 ## 2026-12-21
 
+### TheJavDB Cookie 设置页新增「获取UA」按钮（自动获取本机浏览器真实UA回填）+ UA输入框提示词去空格去括号（用户 2026-12-21 需求：①软件设置-Cookie-TheJavDB UA下方的检查Cookie按钮右侧加一个获取UA按钮并实现自动获取浏览器使用的UA并填入TheJavDB UA输入框；②把TheJavDB UA输入框内部的半透明提示词的空格全部删掉，（）也全部删掉；总结写入 docs/changelog.md，完成后提交到 github）
+
+- **「获取UA」按钮（`cookie.ui` horizontalLayout_thejavdb_cookie 第二项 + manifest.json 注册 `pushButton_get_thejavdb_user_agent` + build_ui all 重建）**：实现走 `cf_gate.detect_browser_user_agent`（新函数）——①该站过墙浏览器会话仍存活时直查其 CDP 调试端口 `/json/version` 的 User-Agent（零窗口零启动，绝不关用户窗口）；②否则以独立 profile + 调试端口**离屏**（`--window-position=-32000,-32000`）headed 拉起 Chrome→Edge（find_gate_browser 同序）开 about:blank（不触碰目标站）读取真实 UA 后立即关闭自启进程。**headed 是硬要求**：headless 的 UA 带 HeadlessChrome 字样，与真人过墙 UA 不一致（cf_clearance 与 UA 强绑定），不能用。
+- **接线（`cookie_checks.py` + `main_window.py` + `init.py`）**：点击「获取UA」→ 状态标签「⏳ 正在获取浏览器UA...」→ 后台线程跑检测 → 新增 Qt 信号 `set_thejavdb_user_agent(str)` 回主线程 `lineEdit_thejavdb_user_agent.setText` 回填；成功回「✅ 已获取浏览器UA并填入」（日志带完整 UA），失败回「❌ 获取浏览器UA失败：原因」（浏览器秒退=同 profile 已有实例在跑时提示先关闭过墙浏览器窗口再试）。只填输入框不写盘——与手工粘贴同口径，由「检查cookie」通过种入或「保存设置」落盘。
+- **UA 输入框提示词清理（用户指定逐字执行）**：`过墙时浏览器的 User-Agent（F12 控制台输入 navigator.userAgent 回车）：cf_clearance 与 UA 强绑定，必须一起填` → `过墙时浏览器的User-AgentF12控制台输入navigator.userAgent回车：cf_clearance与UA强绑定，必须一起填`（空格全删+（）全删）。
+- **实测（本机）**：`detect_browser_user_agent` 离屏拉起本机 Edge 成功返回真实 headed UA `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0`（无 Headless 字样，版本与 Edge 159 一致），进程用后即关。
+- **测试**：`tests/test_cf_gate.py` 新增 6 例——会话存活直查端口零 Popen、端口无响应报错不拉新、离屏拉起+读完即关+不登记会话（断言离屏参数/about:blank/调试端口）、找不到浏览器报错、秒退移交报「先关闭」不误 terminate、超时路径关进程；`test_cf_gate`+`test_thejavdb_cookie_check`+`test_json_view_refetch` 共 60 例全过，mypy/ruff 全绿。
+
 ### TRAWL/Camoufox 复测能过 TheJavDB CF 墙：恢复「TRAWL 优先自动过墙」+ mirror content-encoding 透传修复（用户 2026-12-21 需求：TRAWL 已设开机启动且正常运行，联网实测 thejavdb_JSON 查看JSON按钮调用 TRAWL 能不能过 CF 墙拿到 JSON——不可能 Edge 能访问 thejavdb 而 camoufox 访问不了；总结写入 docs/changelog.md，完成后提交到 github）
 
 - **联网实测结论（TRAWL 2.0.1 开机自启常驻，uptime 2.3h）**：Camoufox 已能过 api.thejavdb.net 的 CF 管理型挑战（响应带 `cf-mitigated: challenge`，直连请求实测 403）——①TRAWL 原生 `/scrape` 直连 200 + SSNI-545 真实 JSON（20.4s）；②带主代理 `http://127.0.0.1:7897` 同样 200（18.5s）；③MDCx 生产适配层 mirror 全链路（`x-hostname`+`x-proxy`）通过。此前「恒 502、Camoufox 解不动」的实证失效（疑为当时 TRAWL 会话冷启动/CF 策略波动），用户判断正确。
