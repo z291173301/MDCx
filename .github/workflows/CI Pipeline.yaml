@@ -99,12 +99,14 @@ jobs:
 
       - name: Run ruff format
         if: steps.changes.outputs.code_changed == 'true'
-        # 项目锁 Python 3.15，formatter 统一按 py315 检查
-        run: uv run ruff format --check --target-version py315
+        # formatter 按 py313 跑（用户2026-12-21定规 except 多异常一律带括号，
+        # py314+ PEP 758 会剥冗余括号）；目标已钉死 ruff.toml，此处显式防漂移
+        run: uv run ruff format --check --target-version py313
 
       - name: Run ruff check
         if: steps.changes.outputs.code_changed == 'true'
-        run: uv run ruff check --output-format=github
+        # lint 按 3.15 跑（PEP 649 延迟注解），与本地 check.py/pre-commit 同口径
+        run: uv run ruff check --output-format=github --target-version py315
 
       - name: Run mypy
         if: steps.changes.outputs.code_changed == 'true'
