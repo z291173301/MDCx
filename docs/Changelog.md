@@ -8,6 +8,12 @@
 
 ## 2026-12-21
 
+### 模块级常量篡改普查清零 + 剪贴板哨兵保护补齐（用户 2026-12-21 需求：①再扫一遍有没有别的模块级常量被篡改；②剪贴板那几处加上哨兵值防止误污染）
+
+- **常量篡改普查（两条赋值形态全覆盖）**：①monkeypatch.setattr 打常量补丁 55 处（ManualConfig.REDUCED_FIELDS×39、STRM_MIN_INTERVAL×4、MAX_SEARCH_PAGES/MAX_SEARCH_REQUESTS、IS_WINDOWS×3、NON_ACTING_FILE×6、START_RETRY_MAX_ELAPSED、SR_TOOLS_DIR×3）全部自动还原；②裸赋值形态——大写接收者零命中，唯一命中是 conftest.py:527-556 假 resources 模块搭建（COL_JP/DB_HEADERS/ACTOR_DB_SHEET 等会话基础设施，设计如此）；③类级方法补丁 `MyMAinWindow.set_style = lambda` 14 个文件逐一计数核实，全部带 orig_style 存/还原成对；④实例级 lambda 遮蔽（isMaximized/_session_factory/limiters.get 等）随用例实例销毁或各用例自给自足。结论：零泄漏，无需修。
+- **剪贴板哨兵（4 文件）**：context_menu/main_window_startup/site_source_copy_menu/window_state_matrix 各新增 autouse 夹具 `_clipboard_sentinel`——进用例存剪贴板文本、出用例还原，拷贝断言红在半路或收尾 clear()/setText 残留不再跨用例污染（offscreen 平台剪贴板是进程内存实现，还原即完全恢复）。
+- **验证**：4 文件同进程链式跑 exit 0；uv run check 全绿。
+
 ### TheJavDB「用户代理」按钮改名「浏览器标识」（用户2026-12-21需求：用户代理改成浏览器标识）
 
 - **改动**：pushButton_get_thejavdb_user_agent文本用户代理→浏览器标识（cookie.ui唯一权威源+build_ui all重建生成物；objectName不变信号接线零改动，按钮几何不变），cookie_checks docstring与main_window信号注释随动；TheJavDB UA标签/输入框占位等其余文案不涉及。
