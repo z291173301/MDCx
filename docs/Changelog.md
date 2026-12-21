@@ -8,6 +8,13 @@
 
 ## 2026-12-21
 
+### 登录失败文案全站扫描+JavDB_APP封禁文案消重+离屏完整登录流程弹窗验证（用户2026-12-21需求：①其他爬虫登录失败文案扫一遍看有没有一样的②跑一次完整登录流程确认弹窗正常出现）
+
+- **文案扫描**：全仓「登录失败/登录中止/人机校验」逐条核对——上轮瘦身后无残留；其余文案（网络失败/设备登记失败/3次验证码中止/取消输入/临时停用含恢复时间/服务端拒绝/凭据错误）语义各自清晰无同款冗长表述。
+- **消重**：cookie_check.py启动自动登录分支的封禁文案转详细说明逻辑（内联re.search+时间规整+文案拼装13行）与core/cookie_check/javdb_app.py::ban_status_message逐字重复（BAN_TIME_PATTERN同款正则）——改转调core（ban_status_message已从core.cookie_check导出，不匹配pattern返回原文案行为等价），内联import re随删。
+- **离屏完整登录流程验证（一次性脚本跑完即删）**：真实主窗口+真实按钮入口handler起后台线程→core登录编排→login_sync（stub post_json_sync模拟服务端：首次UpgradeRequired→拉验证码图→弹窗→填码→二次提交→token）——8项断言全PASS=验证码弹窗出现/标题「JavDB_APP登录验证码」/提示文本/输入框占位「不区分大小写」/captcha=ABCD进入第二次提交/验证码拉取请求发出/状态标签「✅ 登录成功！Token已保存！」/Token写入配置。
+- **验证**：javdb_app_login_button/multi_account/startup_token 3套件17例全过；uv run check全绿。
+
 ### JavDB_APP验证码登录失败文案瘦身（用户2026-12-21需求：删「（人机校验），自动登录无法完成」）
 
 - **改动**：crawlers/javdb_app.py:685 captcha_provider为空时的登录失败文案「❌ 登录失败！服务端要求图形验证码（人机校验），自动登录无法完成：请在…」→「❌ 登录失败！服务端要求图形验证码：请在…」（定稿文案单行化）；JavDB_APP检查登录全链路唯一引用点，其余文案不涉及。
