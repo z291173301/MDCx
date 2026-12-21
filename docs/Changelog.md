@@ -27,6 +27,19 @@
 - **验证**：修复前必红的「污染源+emby」-n 0 组合跑（type_combo + scrape_cache_table + 9 文件组 + emby 共 112 例）全过；emby 单跑 exit 0；uv run check 全绿。
 - **环境备注**：pytest 启动期/收尾对临时目录的批量清理会触发安全沙箱拦截（均发生在用例跑完之后，不影响结果判读；全量跑建议 `-o tmp_path_retention_policy=all -o tmp_path_retention_size=100 --basetemp <独立目录>` 规避）；`%TEMP%\pytest-of-ZhouHan` 下 10 个历史 garbage 目录已整体改名 `pytest-of-ZhouHan-20261221-retired` 隔离（纯改名未删任何文件）。
 
+### Cookie页TheJavDB按钮重排+FC2按钮改名刷新Cookie（用户2026-12-21需求：①TheJavDB检查Cookie与✅提示词上移到TheJavDB UA上方TheJavDB：下方，获取UA移到TheJavDB右侧输入框正下方与检查Cookie同列对齐，最终所有检查Cookie按钮全部上下严格对齐获取UA与检查Cookie上下严格对齐；②FC2检查登录改名刷新Cookie。用户第二轮澄清：获取UA独占一行在UA输入框正下方，不与输入框水平同行）
+
+- **TheJavDB区重排（cookie.ui网格22-25行，净增一行容器几何+36px联动）**：row22文字框行不变；检查cookie按钮+结果标签上移为row23（horizontalLayout_thejavdb_cookie仅移除获取UA），紧贴文字框行；row24=「TheJavDB UA：标签+UA输入框」还原整行Expanding；row25=新布局horizontalLayout_thejavdb_user_agent独占获取UA按钮+行尾Expanding弹簧（弹簧必须：单Fixed按钮独占宽cell时Qt把余量两侧均分致按钮居中x=348，离屏探查实测发现后补弹簧压回列左缘x=136与检查cookie严格同列）、UA输入框正下方；容器联动：网格容器h1072→1108、组框h1277→1313、说明文字y1107→1143、链接y1232→1268、滚动区h1327→1363，组底留白保持24px。manifest.json登记horizontalLayout_thejavdb_user_agent（布局须登记，漏登会被split-py误拆进common/post真窗故障，本轮首次构建即命中此前发现的坑后补登记重建归位）。
+- **FC2按钮改名**：pushButton_get_fc2_cookie文本检查登录→刷新Cookie（objectName不变信号接线零改动），代码内文案随动：fc2_login保存提示改「下次刷新Cookie自动填充自动登录」、cookie_checks/main_window docstring与注释同步；JavDB_APP的「检查登录」按钮不涉及。
+- **测试**：test_cookie_check_gap SITES收编thejavdb（重排后textedit→按钮间距恢复verticalSpacing=6口径）+静态设计几何断言+36px同步+末行断言泛化为行内全部控件取最下缘（末行从检查按钮行变为获取UA行）；新布局列对齐由网格逐行间距6px+按钮行内上下留白相等两条判据锁定，布局回归6例全过；test_ui_structure构建同步守卫在UI改动未提交期间按设计报红（提交后恢复绿）；uv run check全绿。
+
+### FC2登录链路全面审查+三处加固（用户需求：全面严格审查代码增强代码功能逻辑的健壮性稳定性可靠性降低耦合自动修复发现的错误漏洞）
+
+- **审查范围**：本轮改动的FC2登录链路全量（core/fc2_login.py状态机/CDP协作函数/JS探查与动作片段、core/cookie_check/fc2.py检测、controllers cookie_checks.py接线、utils/cookie_state.py判定、except括号化91文件波及面）+扩展规则静态扫描（B/PIE/SIM/RET/ARG/PLR/C4/DTZ/FLY/PERF/ISC/T20）+py3.13/py3.15双compileall+全量pytest。
+- **修复3处**：①auth_settle_seen计数器在kind≠auth时复位——页面auth/fc2来回跳（重定向舞蹈）时旧计数会被带进下一次验证码页访问提前触发「登录完成」抓取；②utils/cookie_state.py _FC2_LOGGED_OUT_MARKERS重复条目「登录FC2」×2删一（复制残留，判定语义不变）；③fc2_login._emit的try-except-pass改contextlib.suppress（回调异常不掀翻状态机循环的语义不变写法收敛）。
+- **审查确认不动的设计**：_JS_PAGE_STATE与_collect_docs_js的docs收集循环重复系刻意（探查JS的try包裹覆盖收集阶段失败隔离更好，去重反而放大异常面）；状态机PLR09xx复杂度指标（28分支/21参数/7返回）为注入seam可测性的固有代价，测试替身依赖该签名；_find_fc2_landing每轮全target重评估CDP开销可忽略（400轮×2target×约5ms约4秒/10分钟）；_get_fc2_cookie的queued信号先于检测执行的顺序保证成立（emit先于网络IO主线程事件循环期间消化回填）；CDP调试端口仅绑127.0.0.1无暴露面；except括号化语义与PEP 758裸写法完全等价无行为差异。
+- **验证**：相关6套件（fc2_login/cookie_check_gap/javbus/thejavdb×2/javdb_duplicate_guards）exit 0，uv run check全绿，全量离线pytest仅1失败=test_emby_library_dialog_size（已知偶发，单跑复跑全过）+lastfailed缓存4条a13bfc3f已删旧弹窗用例的陈旧条目（当前文件不存在，pytest对未收集测试保留记录所致）。
+
 ### FC2登录完成后自动抓Cookie回填修复+检测地址换新（用户2026-12-21需求：浏览器完成登录后不要弹FC2登录验证码窗口，直接从浏览器里解析获取Cookie回填进FC2 Cookie窗口，Cookie回填后自动跑一次检查Cookie校验有效性）
 
 - **真机踩坑根因（登录完成后不抓Cookie）**：①adult.contents落地页（登录后ref=payarticle跳回的详情页/首页）头部带站内搜索框`<input type=text name=q>`——「无密码框+有可见文本框」被`_JS_PAGE_STATE`宽兜底判成code_input、`classify_page`误归auth，流程永远等不到「离开验证页」，状态栏一直提示输验证码直到浏览器被关闭报「❌浏览器已关闭，登录未完成」（实测curl确认adult.contents首页两处搜索框、验证码弹窗形态用户口述吻合）；②验证码可能开在独立弹窗/残留标签页，`_probe_targets`按auth>login>fc2挑best恒被验证码页占住，登录完成真正落地fc2.com的标签页永远轮不到。
