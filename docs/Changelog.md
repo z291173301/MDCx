@@ -8,6 +8,15 @@
 
 ## 2026-12-21
 
+### 全面代码审查：查看JSON/浏览器入口异常保护+TRAWL适配层启动失败换端口重试（用户 2026-12-21 需求：全面审查代码增强代码、功能、逻辑的健壮性稳定性可靠性降低耦合，自动修复发现的错误和漏洞）
+
+- **审查范围**：本会话改动域及其交互边界——json_view 取数入口（json_view_target/json_browser_url/request_* 全调用链）、trawl_adapter 适配层生命周期（start/stop/端口分配/交付端点）、fc2_login.py 全文（并行会话文件，前轮已修 3 处）、javlibrary.build_view_payload、cf_gate GATE_DOMAINS 注入路径、_resolve_site_display_value 与新分组行值的交互。
+- **修复①查看JSON/浏览器入口异常保护（`json_view.py`，健壮性缺口）**：`json_view_target` 各分支大量裸调爬虫类方法与配置读取（base_url_/build_api_url/resolve_api 等），任一异常（配置未就绪/站点改版）会让「查看JSON」「浏览器」点击**静默无响应**（异常冒泡给 Qt 事件循环无提示）。修复：两入口整体包装（本体抽成 _json_view_target_impl/_json_browser_url_impl 单一来源）——异常转成 JsonViewTarget(error=文案)/空串+检测页「❌」行，与缺凭据同一条展示路径；批量入口逐成员调用自动受保护。所有测试经外层函数调用/monkeypatch，兼容零改动。
+- **修复②TRAWL 适配层启动失败换端口重试一次（`trawl_adapter.py::start`，稳定性）**：`_find_free_port` 存在 TOCTOU 抢占窗口，此前启动失败即上层 `_trawl_adapter_enabled=False` **永久禁用**（重启软件才恢复，用户无从自救）。修复：start 内失败换端口重试一次（_start_* 失败路径已 stop 清理，重试安全），把罕见瞬时故障从「永久禁用」降级为「自愈」；两次都失败返回最后一次错误，上层照常禁用兜底。
+- **审查确认正常（不改）**：_solver_status_to_http 的 `statusCode=0 or 200` 语义正确；mirror 透传链 accept-encoding→content-encoding 剥离闭环；_resolve_site_display_value 仅用于三个站点下拉（不含筛选框分组行），反解表与分组行新值无冲突；fc2_login 全文 _FLOW_LOCK 并发守卫已接线/_ensure_session 双检锁/_emit 异常保护/状态机宽限期判定齐全，除前轮已修 3 处外无新问题；cf_gate f101w.com 注入路径（捕获键=web_async 查询键=host）闭环。
+- **协作插曲**：json_view_target 包装改造曾与并行会话写盘竞态出过一次临时 docstring 截断（收集期 SyntaxError），并行会话实时补全恢复；fc2_login 的 3 处修复已由并行会话纳入（全仓 mypy 39→35 净减 4）。
+- **测试**：新增 4 例——json_view_target 异常包装（error 文案带异常类型不冒泡）、json_browser_url 异常包装（空串+❌行）、适配层 start 首败换端口重试成功（两次各选新端口）、两次失败放弃返回末次错误；相关 7 套件 127 例全过，ruff 全绿，mypy 全仓 35 错（基线 39 净减 4，零新增）。
+
 ### 协作修复：fc2_login 推送门禁阻塞（用户 2026-12-21 需求：总结写入changelog.md，完成后提交到github；pre-push全仓门禁被并行会话新增的fc2_login.py格式/类型问题阻塞，顺手修复3个真bug让推送通过）
 
 - **背景**：pre-push 钩子对全仓跑 ruff format/check + mypy（`uv run check --skip-hook-install`），并行会话新增的 `mdcx/core/fc2_login.py`（FC2 获取Cookie 浏览器自动登录）与 `tests/test_fc2_login.py` 未过门禁，推送被阻。按协作修复惯例（json_view 语法损坏复位同款）顺手修复，其 18 例测试全程保持通过。
