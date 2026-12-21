@@ -64,6 +64,14 @@ MDCx是一个桌面工具，自动从47个网站抓取视频文件的元数据�
 - **异步并发刮削** — 同时刮多个文件，不卡界面
 - **自动绕过CF墙** — 支持TRAWL/FlareSolverr外部CF服务自动绕过防护页；部分站点免CF通道（JavDB_API、JavDB_APP、Missav_API、R18_API、TheJavDB_API）
 
+## TRAWL 便携包（Windows 解压即用）
+
+配套的 TRAWL 便携包做到**解压即用，完全傻瓜式操作**，从 [Releases 页](../../releases)下载后解压到任意目录即可：
+
+- **双击 `trawl-start.bat`** — 直接启动服务并用内置 Camoufox 浏览器过 CF 墙。浏览器本体随包附带于 `camoufox\` 目录，GeoIP 数据、指纹模型、uBlock 插件全部内置；启动时以目录联接直接使用包内本体——不复制、不联网下载、不需要任何安装步骤。启动后在 MDCx 设置 → 网络 → TRAWL 服务填 `http://localhost:8191` 即生效
+- **双击 `trawl-close.bat`** — 一键关闭全部 camoufox 进程、Redis、bun 等关联程序（含端口占用清理与管理员权限兜底）
+- **每次打包自动采用当时最新版** Camoufox 浏览器与 GeoIP 数据；如最新构建与程序暂不兼容会自动回退官方配对版本，始终保证开箱即用
+
 ## 开发者
 
 ```bash
