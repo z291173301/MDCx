@@ -8,6 +8,14 @@
 
 ## 2026-12-21
 
+### except 括号化收尾：元组变通撤除 + format 目标钉死 py313 + 裸 except 门禁兜底（用户 2026-12-21 需求：①那两处注释（元组变通）也一起改成带括号的写法；②ruff format 以后怎么避免再漏 py313）
+
+- **元组变通撤除（2 文件 3 处）**：_seal.py/bill_import.py 曾用「元组变量 `except _SEAL_ERRORS:`」躲 formatter 剥括号（ruff 0.17.2 py315 目标会把 `except (A, B):` 剥成 Python 2 写法）——formatter 目标钉死 py313 后变通不再必要，改回标准写法 `except (ValueError, TypeError, KeyError):` / `except (OSError, ValueError):` / `except (TypeError, ValueError):`，`_SEAL_ERRORS`/`_READ_ERRORS`/`_NUMBER_ERRORS` 三个常量删除，注释改记新口径（定规 + 钉死 + 门禁三层防线）。
+- **format 目标钉死（防复发根治手段，ruff.toml）**：`target-version = "py313"` 全局显式钉死——此前仅 pre-commit hook 与 check.py 显式传参，**手动裸跑 `ruff format` / IDE format-on-save 仍按 requires-python 推断 py315**、会把括号当冗余剥掉（5a25f5ca 记录的事故正是这个路径）。钉死后裸跑/IDE 一律 py313、括号保留；实测探针文件裸 format 后括号原样保留（1 file left unchanged）。
+- **lint 保持 3.15 口径改为调用方显式传参**：`ruff check` 需要看 3.15（PEP 649 延迟注解）——scripts/check.py 的 ruff check 与 .pre-commit-config.yaml 的 ruff-check hook 显式传 `--target-version py315`，与 ruff-format hook 的 py313 各自显式、互不依赖 toml 漂移。
+- **裸 except 门禁兜底（新增 scripts/check_except_parens.py，接入 check.py FAST）**：tokenize 摘掉注释与字符串字面量后按行正则，全仓扫描（mdcx/tests/scripts/main.py）裸多异常 except（含 `except A as e, B:` 与 `except*` 形态；文档/示例提及不误报；语法损坏文件跳过交 ruff check）。违规输出文件:行号与修复指引（改带括号 / `uv run ruff format --target-version py313` 恢复）。动机：同类事故 2026-12-21 已发生两轮（a0c9838f 全仓括号被剥、5a25f5ca web.py×6 + test_duanju×1），toml 钉死堵住主路径后门禁兜底覆盖残余路径。
+- **验证**：守卫干净态 exit 0 / 临时违例探针命中 exit 1（探针即删）；裸 format 探针括号保留实测；bill_import 3 套件 + license 2 套件全过（元组→括号行为等价）；uv run check 全绿（含新守卫步骤）。
+
 ### 登录失败文案全站扫描+JavDB_APP封禁文案消重+离屏完整登录流程弹窗验证（用户2026-12-21需求：①其他爬虫登录失败文案扫一遍看有没有一样的②跑一次完整登录流程确认弹窗正常出现）
 
 - **文案扫描**：全仓「登录失败/登录中止/人机校验」逐条核对——上轮瘦身后无残留；其余文案（网络失败/设备登记失败/3次验证码中止/取消输入/临时停用含恢复时间/服务端拒绝/凭据错误）语义各自清晰无同款冗长表述。
