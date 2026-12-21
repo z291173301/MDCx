@@ -8,6 +8,11 @@
 
 ## 2026-12-21
 
+### FC2检查cookie空值分支统一（用户2026-12-21需求：空值分支也统一成两条路径都显示）
+
+- **改动**：pushButton_check_fc2_cookie_clicked删除空值短路（原界面层单独提示「❌ 未填写Cookie」+日志「可在『软件设置』-『网络』添加！」，与core权威文案不同源且填写位置提示过时），空值直接走_check_fc2_cookie——core对空Cookie秒判needed不发网络请求，两条路径空值提示同源：「❌ 未填写Cookie，未登录会被跳转到登录页导致刮削失败！」（手动检查显示在FC2检测行+日志；刷新Cookie路径空header兜底同文案落到FC2检测行+刷新Cookie行+日志）。
+- **验证**：test_fc2_login 29例+test_cookie_check_gap 3例全过；uv run check全绿。
+
 ### FC2刷新Cookie验证登录态落到最终结论（用户2026-12-21需求：Cookie回填后一直停在「正在验证登录态...」，验证完要打印实际验证状态）
 
 - **根因**：_get_fc2_cookie 回填后 emit「✅Cookie已回填，正在验证登录态...」到刷新Cookie行结果标签（set_fc2_login_status），随后 _check_fc2_cookie 的验证结果只 emit 到FC2检测行标签（set_fc2_status）与日志页——刷新Cookie行从此不再更新，成功/失败都停在过渡文案；检测请求网络慢时最长可等120秒，观感即「一直是验证中」。
