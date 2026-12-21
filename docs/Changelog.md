@@ -8,6 +8,25 @@
 
 ## 2026-12-21
 
+### FC2登录完成后自动抓Cookie回填修复+检测地址换新（用户2026-12-21需求：浏览器完成登录后不要弹FC2登录验证码窗口，直接从浏览器里解析获取Cookie回填进FC2 Cookie窗口，Cookie回填后自动跑一次检查Cookie校验有效性）
+
+- **真机踩坑根因（登录完成后不抓Cookie）**：①adult.contents落地页（登录后ref=payarticle跳回的详情页/首页）头部带站内搜索框`<input type=text name=q>`——「无密码框+有可见文本框」被`_JS_PAGE_STATE`宽兜底判成code_input、`classify_page`误归auth，流程永远等不到「离开验证页」，状态栏一直提示输验证码直到浏览器被关闭报「❌浏览器已关闭，登录未完成」（实测curl确认adult.contents首页两处搜索框、验证码弹窗形态用户口述吻合）；②验证码可能开在独立弹窗/残留标签页，`_probe_targets`按auth>login>fc2挑best恒被验证码页占住，登录完成真正落地fc2.com的标签页永远轮不到。
+- **修复（core/fc2_login.py，登录完成四信号）**：①code_input兜底加登录上下文门禁——JS探查docURL含login/id.fc2.com才启用+Python侧`classify_page`双闸，落地页搜索框不再误判、验证码页识别保留；②验证URL页连续3轮（AUTH_SETTLE_POLLS）加载完成却无验证码输入框按登录完成抓Cookie（用户输完验证码FC2停在完成态不跳转的情形）；③saw_auth后落回登录样式页直接抓Cookie且绝不再自动填充/点击「登录」（防触发新一轮邮箱验证死循环）；④验证码分支每轮做落地页侧扫`_find_fc2_landing`（只认加载完成的非登录非验证fc2.com页），弹窗/残留标签霸占best时从别的标签抓到登录完成的Cookie。
+- **检测地址换新（a13bfc3f待办落地）**：原检测文章adult.contents.fc2.com/article/5003460被站方删除HTTP404、FC2 Cookie检测恒报「连接失败」——换当日在售首页排名位文章article/5027015（匿名探测302跳登录门口径不变，登录态判定仍用详情页双结构items_article_wrapper+data-section=userInfo，与fc2_json爬虫同构）。「获取Cookie→回填FC2 Cookie窗口→自动跑一次检查Cookie校验有效性」链路（cookie_checks.py`_get_fc2_cookie`既有`set_fc2_cookie.emit`+`_check_fc2_cookie`）不变，本轮修的是状态机判不出「登录已完成」导致链路走不到。
+- **测试（test_fc2_login 29例全过）**：classify_page新增落地页搜索框不误判断言；FakeBrowser加auth_landing_kind/landing seam且probe先观察auth一轮再转移（与真实页面跳转时序一致）；新增4例状态机用例（验证码页收尾无输入框抓取/输入框在时不误抓/弹窗霸占best时落地页侧扫抓取/验证完成落回登录样式页抓取且不重填重点）+`_find_fc2_landing`真函数回归+node真实执行2例（落地页搜索框code_input=false、验证码页code_input=true）。uv run check全绿（ruff format py313+check+mypy+线程安全+actor_db）。
+
+### except多异常类型全部括号化：except A, B改为except (A, B)（用户2026-12-21需求：全部改成except (A, B)省得天天报错）+ ruff format改按py313跑保括号
+
+- **改动（91文件257处）**：全仓mdcx/tests/scripts/main.py的PEP 758裸写法`except A, B:`（含`except*`）全部改为`except (A, B):`——括号化写法在任何Python 3版本都合法，IDE/检查器按旧解释器（如3.13）不再报语法错；已括号/单异常/bare except一律不动。项目解释器py3.15与旧解释器py3.13双compileall验证通过。
+- **根因与配套**：py314+的PEP 758允许except多异常类型不带括号，`ruff format --target-version py315`会把括号当冗余剥掉——上一轮全仓括号被剥正是formatter所为，只改代码不改formatter下次格式化又会被剥回去。故ruff format目标从py315改py313（`.pre-commit-config.yaml` ruff-format hook与`scripts/check.py`门禁两处调用点+ruff.toml口径注释同步）：py313目标下括号原样保留、其余格式化决策不变；lint照旧按requires-python推断3.15跑（括号化写法无lint规则反对）。uv run check全绿。
+
+### FC2「被跳到登录页」统一改「被跳转到登录页」+ invalid 文案定稿（用户 2026-12-21 多轮需求：①invalid 文案「已保留可手动替换！」→「Cookie已保留，可手动替换！」；②「被跳到登录页」→「被跳转到登录页」；③其余同句式几处一并改完并提交）
+
+- **改动（4处源文件+生成物）**：①core/cookie_check/fc2.py invalid 判定文案定稿「❌ Cookie无效或已过期，被跳转到登录页！Cookie已保留，可手动替换！」、needed 未填写提示「未登录会被跳转到登录页导致刮削失败！」；②cookie.ui FC2 输入框占位提示同步改「未登录会被跳转到登录页导致刮削失败」；③controllers/main_window/cookie_checks.py fc2_cookie_verdict_sync docstring 状态说明同步；④build_ui all 重建生成物，仅 mdcx_ui/page_setting/cookie.py 该占位一行变动。
+- **口径说明**：Changelog 历史条目里引用的旧文案是当时实况记录，不做回溯改写；相关文案无测试断言引用（tests grep「跳到登录页/跳转到登录页」零命中）。
+- **门禁**：uv run check 全绿（ruff format/check+mypy 709 文件+线程安全）；全量离线 pytest 4288 例过 / 2 失败均非本轮改动——test_ui_structure::test_ui_xml_and_generated_layout_contract 是未提交状态守卫（`git status -- mdcx/views` 非空即红，提交后即绿）；test_emby_library_dialog_size::test_twenty_libraries_default_size_618x412 组合跑偶发 (621,414)!=(618,412) 单跑必过（offscreen 几何既有类别）。另：8 个相关 Cookie 套件组合跑 134 过/1 偶发（test_fc2_login 流程时序用例 2s 超时），单跑全过。
+- **环境备注**：retention=none 全量跑的收尾会批量删数千个 pytest 临时文件，触发安全沙箱拦截（两次默认参数全量跑均死于收尾无汇总输出、退出码 1）；改用 `-o tmp_path_retention_policy=all -o tmp_path_retention_size=100 --basetemp <独立目录>` 规避清理后完整跑通并拿到汇总。
+
 ### Cookie检测「连接失败」文案瘦身：传输层错误串只进日志页（用户 2026-12-21 需求：`❌ 连接失败！请检查网络或代理设置！ GET https://… 失败: HTTP 404 body=<!DOCTYPE html…>（整页HTML）` 改成一行 `❌ 连接失败！请检查网络或代理设置！`）
 
 - **根因**：Cookie 检测的 unreachable 分支把传输层错误串原样拼进提示文案——web_async 对 4xx/5xx 返回的错误串自带 `GET <url> 失败: HTTP <code> body=<截断响应体>`（响应体诊断信息），拼进弹窗/状态栏就是整页 HTML。
