@@ -8,6 +8,14 @@
 
 ## 2026-12-21
 
+### test_duanju_display_simulation 6例假红修复：用户配置漂移 + 整模块前提守卫（用户 2026-12-21 需求：常量普查链式验证连带发现，一并处理）
+
+- **定位过程**：常量普查的 20 文件链式验证出现 6 例假红（test_duanju_display_simulation 全军覆没）。先疑本轮新增的 conftest `_restore_dummy_config_after_module` 夹具——调试输出 + 单跑对照证明无关：`sm.manager is manager`（同一对象）、manager.config 已被 `_load_real_config` 正确替换成真实配置对象、值=auto。
+- **根因（环境漂移，非代码缺陷）**：MARK_FILE 指向的用户真实运行配置 `D:\应用软件\工具软件\MDCx\actor.json` 的 `fixed_scraping_type` 已从 duanju 漂成 auto——`_run_simulation:293` 的防御性硬断言「锁定国产短剧」前提消失；`log_reset_midrun`/`agg_registry` 两例不经过该断言、直接因 auto 路由不进国产短剧分支而界面树/聚合为空。
+- **修复**：新增 module 级 autouse 夹具 `_require_duanju_locked_config`——与 `_load_real_config` 同源读当前 json，前提不成立整组跳过（配置缺失沿用既有 skip 口径）；`_run_simulation` 的防御性硬断言保留（守卫保证前提后恒成立）。
+- **验证**：单跑 6 例全 skip exit 0；uv run check 全绿（ruff format 重排新夹具后复核）。
+- **顺带观察（记录不动）**：该文件 189 行出现 PEP 758 裸 `except UnicodeDecodeError, OSError:`（Python 3.15 合法可运行），与 a0c9838f ⑤「py313 目标保括号」的口径相悖——疑似 format 目标回退或手工改写，属并行会话领域本轮不动，仅记录。
+
 ### 空值文案不一致再排查：启动检查FC2/FC2CMADB短路统一+ThePornDB Token字段指称统一（用户2026-12-21需求：再查一遍其他按钮有没有空值文案不一致）
 
 - **排查**：controllers全量「❌」硬编码文案逐条对照core权威文案——cookie_check.py JavDB线程兜底两处（「❌ 未填写Cookie，影响FC2刮削！」/「❌ 未填写有效Cookie」）与core javdb.py逐字一致；AVE verdict_sync三处与core字符串一致（活接口供测试引用，属第二份实现漂移风险但当前无不一致）；ThePornDB API Token检测位置提示准确（网络页）；不一致残留两处=①window_ops.py _start_startup_checks启动自动检查的FC2/FC2CMADB空值短路（第三份旧实现「❌ 未填写Cookie」+过时「可在『软件设置』-『网络』添加！」日志，与手动按钮刚统一的core文案直接冲突——同一标签两套文案）②json_view.py ThepornDB_JSON Token空值提示字段指称「ThepornDB_JSON Token」与检测按钮「API Token」/配置字段「Theporndb API令牌」不统一。
