@@ -8,6 +8,21 @@
 
 ## 2026-12-21
 
+### Cookie检测「连接失败」文案瘦身：传输层错误串只进日志页（用户 2026-12-21 需求：`❌ 连接失败！请检查网络或代理设置！ GET https://… 失败: HTTP 404 body=<!DOCTYPE html…>（整页HTML）` 改成一行 `❌ 连接失败！请检查网络或代理设置！`）
+
+- **根因**：Cookie 检测的 unreachable 分支把传输层错误串原样拼进提示文案——web_async 对 4xx/5xx 返回的错误串自带 `GET <url> 失败: HTTP <code> body=<截断响应体>`（响应体诊断信息），拼进弹窗/状态栏就是整页 HTML。
+- **文案改动（6处，全站统一一行口径）**：core/cookie_check/fc2.py、aventertainments.py、javbus.py 通用 unreachable 分支（HTTP 5xx 专属提示「站点返回HTTP 5xx…已自动重试仍失败」保留不动）、javdb.py（页面为空 unreachable + 外层异常路径两处）、thejavdb.py（「详情：…」后缀移除）、controllers/main_window/cookie_checks.py AVEntertainments 适配层；detail 拼接与 `.rstrip()` 全部移除。
+- **诊断信息不丢（6处新增 log_console.add_log）**：原始传输错误串改记日志页详情框（「FC2/AVEntertainments/JavBus/JavDB/TheJavDB Cookie检测请求失败: …」），弹窗文案与日志分工——排查线索在日志页，用户提示保持一行。
+- **测试**：test_javbus_cookie_check::test_check_survives_request_exception 原断言「异常文本出现在提示里」随旧口径作废，改为断言干净文案（异常详情走 show_traceback_log 进日志页，语义不变）；相关 7 套件（thejavdb/javbus/aventertainments/cookie_check_gap/settings_modules/javdb_duplicate_guards/javdb_app_login_button）全绿。
+- **附带发现（待办）**：本轮触发文案正是 FC2 检测页 `adult.contents.fc2.com/article/5003460/?dref=index_120234` 返回 HTTP 404——检测文章被站方删除（非网络/代理问题），FC2 Cookie 检测在换新检测地址（`core/cookie_check/fc2.py::_FC2_COOKIE_CHECK_URL`）前会一直报「连接失败」。
+
+### FC2登录验证码不弹窗代填：用户在浏览器里直接输入（用户 2026-12-21 定规）+ 测试迁移收尾
+
+- **流程变化（core/fc2_login.py）**：FC2 每次登录的邮箱验证码不再弹模态输入框自动代填——跳到 secure.id.fc2.com 验证码页后流程只等待页面离开，期间每 20s（AUTH_NUDGE_INTERVAL）提示「请在浏览器里输入邮件收到的登录验证码完成登录，完成后自动获取Cookie」；用户输完验证码页面跳走后自动抓 fc2.com 全部 Cookie 回填并跑既有「检查cookie」校验（通过才写盘，议题 #130 口径不变）。整条代填链路删除：on_code_request 回调、submit_code_fn/_default_submit_code、_JS_SUBMIT_CODE_TEMPLATE/_submit_code_expression、MAX_CODE_ATTEMPTS/CODE_SUBMIT_GRACE 参数与状态；「经过验证页后落到非 fc2 中转页也抓」的判定由 `code_attempts>0` 改 `saw_auth` 标记。
+- **JS 前缀机制级修复**：`_JS_COLLECT_DOCS` 常量改 `_collect_docs_js(params)` 函数——IIFE 形参声明进生成前缀，杜绝函数体标识符解析到页面同名全局元素（登录页 name="email" 输入框被浏览器暴露为 window.email，填入即 [object HTMLInputElement] 的坑在常量拼接层机制性堵死）。
+- **界面层（cookie_checks.py）**：删除 `_fc2_code_provider` 模态弹窗回调（QDialog+Event 等待 3 分钟整段），run_login_flow 不再传 code_provider；文案随新流程定稿（「下次获取Cookie自动填充自动登录」→「下次检查登录自动填充自动登录」、点登录后提示改「如需邮箱验证码请在浏览器里输入完成登录」）。
+- **测试迁移收尾（此前半程红 9 例）**：FakeBrowser/run_flow 已按新口径改（auth_polls_to_complete 脚本化「用户何时输完验证码」），但 9 个旧弹窗流程用例还挂在已删除符号上（fake.submit_code/_submit_code_expression 等 AttributeError）——删除 4 例旧行为用例（取消弹窗/错码重问/限次停止/submit_code JS 真实执行），happy path 等改写为新口径断言（验证码页提示文案、不再断言 submitted_codes/code_asks），新增 test_flow_waits_on_auth_page_until_user_completes_login（用户未输码时超时收场不误抓未登录 Cookie + 周期提示断言）；test_fc2_login 22 例全过。
+
 ### Cookie页站点标签部分恢复登录状态第二行（用户 2026-12-21 需求：除JavDB_APP外其他加回登录状态，过墙浏览器不加）
 
 - cookie.ui 恢复8个站点标签的双行形态：JavDB×3/JavBus/FC2/FC2CMADB/AVEntertainments/TheJavDB 第二行加回「登录状态ᆴ」（保留行尾U+3164对齐字符，第二行右缘与站点名字母右缘严格对齐=延续本轮最初对齐口径）；JavDB_APP×3与TheJavDB UA保持单行（过墙浏览器不加）。生成文件已验证：双行8处、单行4处，无过墙浏览器残留。
