@@ -281,16 +281,45 @@ jobs:
           Copy-Item -Path "trawl-src\*" -Destination $PACKAGE -Recurse -Force
           Copy-Item "trawl-src\.env.example" "$PACKAGE\.env" -Force
           
-          # 复制启动/关闭脚本：bat 统一转成 GBK(936) 写入包内。
-          # 仓库里的 bat 是 UTF-8 + chcp 65001，但 cmd 在 65001 下按"字符数=字节数"
-          # 管理 bat 的读取偏移，中文多字节序列会累积错位（实测：括号块内的中文 echo
-          # 行被拦腰截断，后半截被当命令执行报"不是内部或外部命令"），错位点是累计型、
-          # 随字节布局漂移不可预测。GBK 是中文 Windows(936) 的原生代码页，bat 解析与
-          # 显示全程稳定；chcp 行同步改成 chcp 936，防宿主控制台被别的程序切成 65001。
+          # 复制启动/关闭脚本：bat 统一转成 GBK(936) 写入包内。三条硬要求
+          # （详见 docs/MEMORY.md「Windows 打包与发布」）：
+          #   ① 编码 GBK：中文 Windows(936) 的原生代码页，bat 正文解析与显示全程稳定；
+          #   ② 行尾 CRLF：cmd.exe 解析 LF-only 的 bat 会错乱（rem 注释被当命令执行、
+          #      后续行被拦腰截断）。仓库里 .bat 的 blob 就是 LF，而 runner 的
+          #      autocrlf 各不相同，所以写包时强制归一，不依赖检出时的行尾；
+          #   ③ chcp 行统一改 936：模板是 UTF-8+chcp 65001，包内是 GBK+936。
+          #      用正则全量替换，覆盖引导块与正文里的每一处 chcp 行。
           foreach ($bat in @("trawl-start.bat", "trawl-close.bat", "trawl-uninstall.bat", "download-bun.bat")) {
             $text = [IO.File]::ReadAllText("scripts\windows\$bat", [Text.Encoding]::UTF8)
-            $text = $text -replace 'chcp 65001 >nul', 'chcp 936 >nul'
+            # 行尾归一：先统一成 LF，再统一成 CRLF（混合行尾一并清掉）
+            $text = $text -replace "`r`n", "`n"
+            $text = $text -replace "`n", "`r`n"
+            # chcp 行按正则全量替换（引导块与正文各一处）
+            $text = $text -replace 'chcp \d+ >nul', 'chcp 936 >nul'
             [IO.File]::WriteAllText((Join-Path $PACKAGE $bat), $text, [Text.Encoding]::GetEncoding(936))
+          }
+          # 写后校验 1：包内 bat 的缓存根必须与包布局一致。
+          # 这条防的是「本仓 scripts/windows 还没同步过来」：旧版 bat 探 .cache\camoufox，
+          # 而新版工作流把浏览器放包根 camoufox\，两者错位时自检会去不存在的目录找
+          # 文件，报出误导性的「缺 fpgen\values.dat」（CI 实测踩过，逐字复现过）。
+          $PackagedStart = Join-Path $PACKAGE "trawl-start.bat"
+          $StartText = [IO.File]::ReadAllText($PackagedStart, [Text.Encoding]::GetEncoding(936))
+          if ($StartText -notmatch 'CAMOUFOX_CACHE_ROOT=%~dp0camoufox' -or
+              $StartText -match 'TRAWL_CAMOUFOX_CACHE_SEED_DIR=%CAMOUFOX_CACHE_ROOT%') {
+            Write-Host "[ERROR] 包内 trawl-start.bat 与包布局不一致：它没有声明包根 camoufox（CAMOUFOX_CACHE_ROOT=%~dp0camoufox）"
+            Write-Host "[ERROR] 多半是本仓 scripts/windows 未同步到最新（公开仓仍持有探 .cache\camoufox 的旧版脚本），"
+            Write-Host "[ERROR] 此时自检会去不存在的目录找文件并误报「缺 fpgen\values.dat」。请先同步 scripts/windows 再打包。"
+            exit 1
+          }
+          # 写后校验 2：包内 bat 必须是纯 CRLF（cmd.exe 解析 LF-only 会错乱）
+          $RawBat = [IO.File]::ReadAllBytes($PackagedStart)
+          $BareLf = 0
+          for ($i = 0; $i -lt $RawBat.Length; $i++) {
+            if ($RawBat[$i] -eq 10 -and ($i -eq 0 -or $RawBat[$i - 1] -ne 13)) { $BareLf++ }
+          }
+          if ($BareLf -gt 0) {
+            Write-Host "[ERROR] 包内 trawl-start.bat 存在 $BareLf 个裸 LF（行尾未统一 CRLF），cmd.exe 解析会错乱，中止打包"
+            exit 1
           }
           Copy-Item "scripts\windows\trawl-start.vbs" $PACKAGE
           Copy-Item "scripts\windows\trawl-close.vbs" $PACKAGE
@@ -386,6 +415,17 @@ jobs:
           $SelfTest | ForEach-Object { Write-Host $_ }
           if ($SelfTestCode -ne 0) {
             Write-Host "[ERROR] 成品包未通过内置 Camoufox 缓存自检（退出码 $SelfTestCode），中止打包"
+            # 把包内实际内容打出来：自检报「缺某文件」时，要能一眼看出是文件真缺
+            # 还是脚本探错了目录（[CHECK] PROBED ROOT 行也会打印探测根目录）
+            Write-Host "--- 包内 camoufox 顶层 ---"
+            Get-ChildItem -Path "$PACKAGE\camoufox" -Force -ErrorAction SilentlyContinue | ForEach-Object { Write-Host ("  {0,12:N0}  {1}" -f $_.Length, $_.Name) }
+            Write-Host "--- 包内 camoufox\fpgen ---"
+            Get-ChildItem -Path "$PACKAGE\camoufox\fpgen" -Force -ErrorAction SilentlyContinue | ForEach-Object { Write-Host ("  {0,12:N0}  {1}" -f $_.Length, $_.Name) }
+            Write-Host "--- 包内 camoufox\browsers 两层 ---"
+            Get-ChildItem -Path "$PACKAGE\camoufox\browsers" -Directory -ErrorAction SilentlyContinue | ForEach-Object {
+              Write-Host ("  {0}" -f $_.Name)
+              Get-ChildItem -Path $_.FullName -Directory -ErrorAction SilentlyContinue | ForEach-Object { Write-Host ("    {0}" -f $_.Name) }
+            }
             exit 1
           }
           # 自检之外再核对一遍实体文件：脚本解析出来的路径必须真有内容
