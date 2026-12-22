@@ -8,6 +8,13 @@
 
 ## 2026-12-22
 
+### FC2 刷新Cookie：验证未通过走跳adult站兜底重抓复查 + 浏览器用完即关不再常驻第二个窗口（用户 2026-12-22 需求：①验证Cookie有效性也加个跳adult站的兜底 ②刷新Cookie打开的Edge为什么不是平时手动用的窗口而是另外开一个，能不能改成用平时用的Edge窗口——附任务栏双Edge截图）
+
+- **为什么不能直接用日常在用的那个Edge窗口（技术定论，双硬约束）**：①CDP 调试端口只能在浏览器**启动时**用命令行开启，无法附加到已经在运行的实例——程序要读 Cookie（Network.getCookies）与驱动页面（自动填充/点击）全靠 CDP，日常窗口没开调试端口就完全够不着；②Chrome/Edge 136 起出于安全**禁止对默认用户数据目录开远程调试**（必须显式指定独立 --user-data-dir 才生效，Edge 的 RemoteDebuggingAllowed 策略只是总开关、不改这条 Chromium 层限制），所以「拿日常配置目录+调试端口拉起」在新版 Edge 上也被浏览器安全机制挡住。结论：自动化必须用独立 profile 的独立实例（现状设计），无法与日常窗口合并；独立 profile 还有登录会话跨进程持久、密码应用侧记忆的收益。
+- **改动一·验证兜底**（需求①）：`core/fc2_login.py` 的 `_navigate_to_post_login` 加 `force` 参数（对已打开的 adult 页强制重新导航，reload 语义让 Set-Cookie 重新落地）；新增 `recapture_cookies_with_adult_jump()`——对仍存活的登录浏览器强制重导航 adult.contents.fc2.com、等加载完成、重抓 Cookie，并发守卫与登录流程同锁（在跑直接拒绝），浏览器已关则失败返回。界面层 `_get_fc2_cookie`：首验改读 core verdict（`_check_fc2_cookie` 重构为薄壳 + 新增 `_apply_fc2_check_verdict` 统一结论落地出口，文案单一来源），判定 invalid/unknown 时走兜底重抓 → 回填输入框 → 自动复查，复查结论为最终结论；unreachable 是网络/代理层问题重抓救不了、needed（空Cookie）在此不出现，都不进兜底。
+- **改动二·用完即关**（需求②的可行替代）：新增 `close_login_browser()`——CDP Browser.close 优雅关闭（登录会话/Cookie 随独立 profile 落盘）→ 短等进程自行退出（`_CLOSE_WAIT` 3秒上限）→ 仍存活 terminate 兜底，无论哪种路径都清会话登记。`_get_fc2_cookie` 在验证出最终结论（有效/兜底复查后仍无效）后调用；登录流程本身失败（超时/浏览器被手动关）的路径保持窗口打开供用户手动重试。效果：任务栏不再常驻第二个Edge窗口，只在刷新Cookie运行期间出现；下次点击重新拉起时 profile 仍是登录态，不用重新登录。
+- **测试**：`tests/test_fc2_login.py` 31 例涨到 38 例，新增兜底重抓（先 force 重导航再抓的顺序钉死）、无存活会话失败、与登录流程同锁拒绝、用完即关（优雅关闭后进程未退terminate兜底/优雅失败直接强杀/无会话返回False/进程已死只清登记）7 例；`test_cookie_check_gap` 全过；ruff format/check、mypy 改动文件零问题（顺带修正 `_close_browser_graceful` 的 `ws_connect` timeout 用 `ClientWSTimeout` 类型）。
+
 ### FC2 刷新Cookie：登录完成后浏览器跳转 adult.contents.fc2.com 落地页再抓 Cookie（用户 2026-12-22 需求：软件设置-Cookie-FC2-刷新Cookie功能登录完成后跳转打开https://adult.contents.fc2.com/这个地址而不是打开https://contents.fc2.com/这个地址，验证Cookie有效性也是打开https://adult.contents.fc2.com/这个地址而不是https://contents.fc2.com/这个地址）
 
 - **现象溯源（实测，非猜测）**：登录入口 `https://fc2.com/cn/login.php?ref=payarticle` 是 FC2 付费文章服务的登录页，登录完成后 FC2 自带跳转会落在 `https://contents.fc2.com/`（付费文章服务首页）；代码里没有任何地方访问过非 adult 的 contents.fc2.com（全仓 grep 证实），用户看到的 contents.fc2.com 就是这个自带落地页。
