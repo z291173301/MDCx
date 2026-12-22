@@ -8,6 +8,14 @@
 
 ## 2026-12-22
 
+### 日志页相邻====分隔线全局去重:两条紧邻分隔线(含跨日志调用/同条多行)统一压成一条,窗口显示与落盘日志同源(用户2026-12-22需求:软件日志页连续两行====分隔线全部改成一行)
+
+- **缺陷**：同一条 112 个 `=` 的分隔线被各业务模块在段落首尾分别打印，段落之间没有其它日志时日志页出现两条紧邻分隔线。典型路径：刮削完成 `scraper.py` 收尾打一条 → 空目录清理 `base/file.py::_clean_empty_folders` 末尾又打一条 → 汇总块 `scraper.py` 再打一条；停止统计、清理/符号链接/字幕/Emby 工具页等同构收尾点都可能出现双线。
+- **修复**：`core/log_page/queue.py` 新增纯函数 `is_separator_line`（整行仅 10 个以上 `=`，允许首尾空白；短等号与「==== 文字」不误判）与 `collapse_adjacent_separators(text, previous_ends_with_separator)`——同一条日志内的连续分隔线、跨两次 `show_log_text` 调用紧邻的分隔线都只保留第一条，连续三条以上同样压成一条；中间隔着任意文字或空行的分隔线不算紧邻、原样保留；整条就是重复分隔线时清洗为空串跳过入队。
+- **接入点**：主日志唯一入队口 `controllers/main_window/logs.py::_enqueue_main_log` 用实例状态 `_main_log_last_line_separator` 跨调用保存上一行形态（等价于所有队列项用 `\n` 拼接后的完整行流），队列同时是界面渲染与日志文件落盘的共同来源，故显示与保存的日志文件同时生效；彩色 `ColoredLog` 文本被删减时重建对象并保留 color/highlight 元数据。手动清空日志页时复位该状态，避免清屏后第一条分隔线被误吞。
+- **测试**：`tests/core/test_log_page_modules.py` 新增 5 例（分隔线识别边界、跨调用连续重复压缩+状态复位、同条多行内重复、文字/空行间隔保留、行首换行形成空行间隔保留）；`test_log_page_modules` 18 例、`test_log_left_align` 7 例、`test_log_page_blank_space` 9 例、`test_actor_manager_log_flush` 全过，并用真实 `LogPageMixin` 桩模拟刮削收尾/关闭清理/切配置横幅/彩色行四条序列验证队列产物。
+- **门禁**：改动文件 ruff check/format 全过、mypy 2 源文件 0 issue；未跑全量离线 pytest（仅日志相关套件）。
+
 ### 切换配置后自动校验JavDB_APP账号/Token:不再一直卡在⏳「启动时自动校验有效性」(用户2026-12-22需求:切换配置时自动校验账号密码有效性,否则一直提示⏳)
 
 - **缺陷**：⏳ 文案对应的完整自检 `startup_check_javdb_app_token` 只在应用启动的哨兵线程里跑一次；`config_file_change` 切换配置只做 `load_config()` 整页回读，而 `load_config` 对本会话未验证的 Token 一律显示「⏳ Token已保存，启动时自动校验有效性」。切换到另一份配置后没有任何触发源补跑校验，新配置三行就一直停在 ⏳，只有下次重启才会变成 ✅/❌。
