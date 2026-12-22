@@ -102,7 +102,7 @@ Qt 生命周期 · 崩溃与内存 · UI 排错 · 并发与网络库 · 站点�
 ## UI 开发与排错
 
 - 改 UI 先改 `.ui`（唯一权威源）→ pyuic → `scripts/fix_qt_enums.py` → `ruff format` → `tests/test_ui_structure.py`；禁止手工改生成文件。
-- **生成物必须写 LF 行尾**（2026-12-22 定规）：`scripts/build_ui.py` 写 `mdcx_ui` 生成物一律走 `_write_module()`（显式 `newline="\n"`），**不得用 `Path.write_text()` 默认换行**——Windows 上默认写 CRLF，与仓库 `.gitattributes` 的 `*.py text eol=lf`（入库转 LF）相悖，生成物落盘即与索引字节不一致。症状极具迷惑性：`git status` 报脏而 `git diff` 为空（内容哈希与索引完全相同，只有索引 stat 记的尺寸与磁盘对不上——CRLF 版比 LF 版多出「行数」字节），`test_ui_structure.py` 的 generated-source-sync 守卫在 Windows 上恒红，**且与是否提交无关**（历史上被误判为「UI 改动未提交期间按设计报红」）。排查手法：`git ls-files --debug <文件>` 看 stat size 与磁盘字节数对比，差值应等于该文件行数。修复须同时做两件：build 侧钉 LF + 按当前属性重新检出生成物（`git checkout -- mdcx/views/mdcx_ui/`）使索引 stat 与磁盘归位。守卫已由 `test_generated_modules_use_lf_line_endings` 独立成例守住（不与 sync 用例共循环，否则 sync 先红会中断循环导致行尾用例轮不到执行）。
+- **生成物必须写 LF 行尾**（2026-12-22 定规）：脚本生成的文本产物一律显式 `newline="\n"`，**不得用 `Path.write_text()` 默认换行**（Windows 上默认写 CRLF，与仓库 `.gitattributes` 的 `*.py text eol=lf` 相悖）。症状：`git status` 报脏而 `git diff` 为空（内容哈希与索引相同、仅索引 stat 尺寸与磁盘对不上，差值=文件行数），`test_ui_structure.py` 的 generated-source-sync 守卫在 Windows 上恒红，**与是否提交无关**。排查与修法详见 `docs/Development.md` §10.47。
 - 布局问题先写最小复现脚本验证 Qt 原生行为；常见根因是缺末尾 Expanding 间隔（sizeHint 写 0x0）。
 - 富余高度被吃掉两种：灌给唯一控件（补垂直 Expanding + 钉容器高）、顶/行间/底均分（折进 contentsMargins）。
 - **凡「通用宽幅同步 + 页面定制对齐」叠加的滚动区，定制对齐必须挂 `_post_wide_sync_hook`**（2026-11-21）：滚动区自身 resize/show 会单独跑通用拉伸，只写在 `_sync_page_layouts` 里的对齐会被覆盖。详见 §10.20。
