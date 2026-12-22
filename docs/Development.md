@@ -589,9 +589,11 @@ wc -c <可疑文件>                   # 看磁盘实际字节
 
 **规矩**：
 
-1. **活接口单一来源**：`crawlers/thejavdb.py::LIVE_API_BASE` + `build_live_api_url()` 是「活接口」唯一出处，Cookie 检测探测地址从它取；**爬虫本体迁移另案处理**（新接口载荷字段由字符串变 `{public_id, name}` 对象，`TheJavdbMovie` 模型要跟着改，属独立缺陷，不得在无关改动里顺手改）。
-2. **过墙 host 键跟探测地址同源**：`thejavdb_gate_host()` 取探测地址的主机名（现值 `thejavdb.net`）。这是硬要求——调用方探测前要 `cf_gate.discard_host()` 清旧登记，若存储键与探测 host 不一致，旧 Cookie/UA 会在 `AsyncWebClient` 注入时反压本次探测，验的就不是刚粘贴/刚取回的值了。`cf_gate.GATE_DOMAINS` 的键同步改为主域，`api.thejavdb.net` 由子域匹配规则自动覆盖。
-3. **HTTP 4xx/5xx ≠ 连接失败**：换 Cookie 救不回 404/5xx，只有真传输层失败（连接被拒/超时/DNS）才提示「❌ 连接失败！请检查网络或代理设置！」。非 200 在共享通道里表现为传输层错误串，判定侧须从错误串解析 `HTTP {code}` 再分流，否则错误状态会永久冒充网络故障。
+1. **活接口单一来源**：`crawlers/thejavdb.py::API_BASE` + `build_api_url()` 是取数地址唯一出处，Cookie 检测探测地址从它取（core/cookie_check/thejavdb.py）——爬虫取数与探测永远同源，不会一边迁完另一边漏。旧址 `api.thejavdb.net` 已整体下线，**不再留兜底**。
+2. **载荷形状随接口一起变**：新接口把厂牌/发行商/系列从字符串改成 `{public_id, name}` 对象，演员/导演/类型从字符串列表改成对象列表。归一放在**模型的 before 校验器**（`_name_of()` 摊成名字字符串），下游取值函数只认字符串——不归一的话 studio/actors/tags 会落成 `"{'public_id': ..., 'name': ...}"` 这种字典字面量。旧形状（纯字符串）仍要吃得下：接口回滚或旧缓存数据不该把刮削打挂。
+3. **过墙 host 键跟探测地址同源**：`thejavdb_gate_host()` 取探测地址的主机名（现值 `thejavdb.net`）。这是硬要求——调用方探测前要 `cf_gate.discard_host()` 清旧登记，若存储键与探测 host 不一致，旧 Cookie/UA 会在 `AsyncWebClient` 注入时反压本次探测，验的就不是刚粘贴/刚取回的值了。`cf_gate.GATE_DOMAINS` 的键同步改为主域，`api.thejavdb.net` 由子域匹配规则自动覆盖。
+4. **HTTP 4xx/5xx ≠ 连接失败**：换 Cookie 救不回 404/5xx，只有真传输层失败（连接被拒/超时/DNS）才提示「❌ 连接失败！请检查网络或代理设置！」。非 200 在共享通道里表现为传输层错误串，判定侧须从错误串解析 `HTTP {code}` 再分流，否则错误状态会永久冒充网络故障。
+5. **直连白名单的取数域要跟着换**：白名单优先级高于「全部流量走代理」的 `*` 通配——留旧域名，TheJavDB_JSON 就走代理出口，而 cf_clearance 与出口 IP 强绑定（浏览器过墙时不开代理），必然被重新挑战。出厂 `direct_sites` 默认改为 `thejavdb.net`，存量配置做两条迁移（照 airav.io 的先例）：仍等于上一版出厂名单的整表升级为新默认；自定义过的名单不整表改写，但旧域名条目一律换成新域名（幂等、不打印迁移日志）。
 
 **自愈流程（用户 2026-12-22 需求）**：检查判定为「当前这份 Cookie/UA 用不了」（`unreachable`/`invalid`/`needed`）→ 自动拉起本机 Chrome/Edge 打开 `https://thejavdb.net/` → 轮询捕获 `cf_clearance` 与**当时的 UA**（两者强绑定，必须同一次过墙会话）→ 回填 Cookie 框与 UA 框 → **自动再跑一次检查**，复查结论为最终状态。判定为 `valid` 时**不触发**（用户明确要求），`unknown` 也不触发（换 Cookie 未必有用）。
 
