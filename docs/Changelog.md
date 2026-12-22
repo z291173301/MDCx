@@ -8,6 +8,22 @@
 
 ## 2026-12-22
 
+### JavDB_APP Token健康表键统一归一化:带Bearer前缀写入与裸串查询命中同一条目(用户2026-12-22需求:修完verified字段)
+
+- **缺陷**：健康表以原始 Token 串作键；`load_config` 查询侧走 `_normalize_token`（去 Bearer 前缀 + strip），而启动自检/刮削侧写入时可能传带前缀的配置原串——两侧不收口导致「已验证 Token 显示 ⏳」「已失效 Token 显示 ⏳」两种假象（实测：`mark_success('Bearer abc123')` 后健康表键为 `Bearer abc123`，`is_verified_ok('abc123')` 返回 False）。
+- **修复**：五个健康表入口（`_javdb_app_token_health` / `mark_failed` / `mark_success` / `disable` / `is_disabled` / `is_verified_ok`）统一先 `_normalize_token` 收口，键只存裸串。
+- **配套**：`load_config.py` 同步归一化配置项（去前缀 + strip），空白 Token 视同未登录显示 ⚠️；新增重启端到端测试 `tests/test_javdb_app_restart_verification.py` 2 例（重启后未验证 Token 只显示 ⏳；自检全流程好的保留、死的重登换新 Token、标签全程如实）。
+- **测试**：新增 `test_token_health_keys_normalize_bearer_prefix`（带前缀写入、裸串/带前缀查询都命中同一条目）；30 例相关测试全过。
+- **门禁**：`scripts/check.py --skip-hook-install` 全绿（ruff format/check、mypy 715 文件、线程安全、except 括号）；全量离线 pytest 通过。
+
+### JavDB_APP重启后失效Token不假成功:Token健康表加verified标记区分「没判死」与「真的验证过」(用户2026-12-22需求:重启后其他行的失效Token也不得显示✅)
+
+- **根因**：健康表是进程内状态，重启即清空；`is_javdb_app_token_disabled` 用 `setdefault` 查询，未见过 Token 会得到 `{disabled: False}` —— 于是 `load_config` 把「本会话还没校验过」误当成「有效」，所有有 Token 的行都显示 ✅。
+- **修复**：`mark_javdb_app_token_success` 写 `verified=True`，`disable_javdb_app_token` 清 `verified=False`，新增 `is_javdb_app_token_verified_ok`（用 `.get` 只读查询、**不 setdefault 建条目**）。`load_config` 三态如实显示：disabled→❌ Token已失效、verified_ok→✅ Token已保存、未验证→⏳ Token已保存，启动时自动校验有效性。启动自检跑完后各行按真实结果刷成 ✅/❌。
+- **紧急性**：上一提交 `6f6f0af2` 的 `load_config.py` 已导入 `is_javdb_app_token_verified_ok`，但对应的 `javdb_app.py` 定义因并行写入时序未纳入，HEAD 处于导入失败状态；本提交补上定义修复。
+- **测试**：`test_load_config_shows_failure_for_disabled_token` 补三态断言（重启初期 ⏳、失效 ❌、验证后 ✅）；新增 `test_verified_ok_helper_semantics`（空 Token/未见过的 False 且不建条目、失败计数不算验证、success True、disable 后 False）。28 例全过。
+- **门禁**：`scripts/check.py --skip-hook-install` 全绿（ruff format/check、mypy 715 文件、线程安全、except 括号）；全量离线 pytest 通过。
+
 ### JavDB_APP检查登录只影响本行:新增只落盘信号+整页回读时失效Token显示失败(用户2026-12-22需求:两三个JavDB_APP登录失败后手动登录成功其中一个,其他行也显示登录成功,实际并未登录)
 
 - **根因**：手动登录/启动自动登录成功后发 `exec_save_config` → `save_config()` + `load_config()` 整页回读；`load_config` 对三行 `label_javdb_app_login_result_*` 只按「配置里有无 Token」刷新，失败行配置里残留的旧失效 Token 被刷成「✅ Token已保存」——看起来像也登录成功了。
