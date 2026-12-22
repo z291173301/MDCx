@@ -8,6 +8,16 @@
 
 ## 2026-12-22
 
+### FC2 刷新Cookie按钮右侧新增「自动关闭」勾选框：勾选状态写配置、启动自动读取、旧配置补键升级；勾选框与密码框严格上下对齐（用户 2026-12-22 需求：①刷新Cookie按钮右侧加一个自动关闭单选项，勾选在成功获取Cookie并回填后自动关闭打开的浏览器窗口，未勾选不自动关闭 ②是否勾选自动关闭要写入配置文件，启动时自动读取，旧配置自动升级 ③自动关闭与密码严格上下对齐，密码位置保持不变）
+
+- **改动一·界面**：`views/ui/setting_tabs/cookie.ui` 的 `horizontalLayout_fc2_login_check` 行在刷新Cookie按钮与结果标签之间插入定宽垫块 `widget_fc2_auto_close_gap` + 勾选框 `checkBox_fc2_auto_close_browser`（文案「自动关闭」，tooltip 说明勾/不勾的行为），两控件名登记进 manifest.json 的 setting_cookie 映射后 `build_ui.py all` 重新生成 `page_setting/cookie.py`。
+- **改动二·严格上下对齐**（需求③，密码位置不动）：登录账号行的邮件/密码输入框是 Expanding 均分，密码框的 x 随窗口宽度浮动——静态 .ui 摆不出对齐，在 `layout_settings.py::_sync_cookie_check_gap`（切tab/宽幅同步/休眠恢复都会跑）里加差值法动态对齐：勾选框当前x + 垫块宽度增量 = 密码框实测x（两者同在 gridLayoutWidget_10 坐标系），垫块加宽不影响行高，极端窄窗夹到0让位于不重叠。`test_cookie_check_gap.py` 的窄/宽两态用例钉死左边缘逐像素相等；密码框本身在行内的位置一字未动。
+- **改动三·勾选即关**（需求①）：`pushButton_get_fc2_cookie_clicked` 在UI线程读勾选快照传给后台线程；`_get_fc2_cookie(auto_close)` 里验证出最终结论（有效/兜底复查后仍无效）且勾选时才调 `close_login_browser()`，未勾选保持窗口打开（下次刷新复用已登录会话，直接抓现成Cookie更快）；登录流程本身失败的路径不受勾选影响，窗口留给用户手动重试。
+- **改动四·配置持久化**（需求②）：`config/models.py` 新增 `fc2_auto_close_browser: bool`（出厂默认 true 勾选，与上一轮「用完即关」行为一致）；`load_config.py` 启动时 `setChecked` 自动读取；`save_config.py` 保存时读勾选写回配置。
+- **改动五·旧配置自动升级**：`config/migrations.py` 新增 `_migrate_fc2_auto_close_browser` 并注册进迁移链——纯新增键：旧配置缺键时写入出厂默认 true 并返回「[迁移]」提示（manager.load 检测到即回写配置文件，键从此落盘），已有键的配置一律不动、用户勾选状态永不被覆盖；config_version 保持 2。
+- **测试**：新增 `tests/test_fc2_auto_close_migration.py` 3例（旧配置补键默认勾选+迁移提示、已有键False/True都不被覆盖、幂等）；`test_cookie_check_gap.py` 增加勾选框与密码框两态逐像素对齐断言；相关套件全过；ruff/mypy/`uv run check` 全绿。
+- **顺带定规（docs/MEMORY.md「UI 开发与排错」补一条）**：`.json` 文件绝不显式传给 `ruff format`——ruff 0.17 会按自己的 JSON 风格重排（缩进翻倍+补尾逗号），尾逗号让 manifest.json 的严格 json.loads（构建脚本与测试）直接崩；`uv run check` 默认不扫 .json，manifest.json 的 2 空格严格 JSON 风格是权威格式，改 manifest 只做文本级插入。
+
 ### FC2 刷新Cookie：验证未通过走跳adult站兜底重抓复查 + 浏览器用完即关不再常驻第二个窗口（用户 2026-12-22 需求：①验证Cookie有效性也加个跳adult站的兜底 ②刷新Cookie打开的Edge为什么不是平时手动用的窗口而是另外开一个，能不能改成用平时用的Edge窗口——附任务栏双Edge截图）
 
 - **为什么不能直接用日常在用的那个Edge窗口（技术定论，双硬约束）**：①CDP 调试端口只能在浏览器**启动时**用命令行开启，无法附加到已经在运行的实例——程序要读 Cookie（Network.getCookies）与驱动页面（自动填充/点击）全靠 CDP，日常窗口没开调试端口就完全够不着；②Chrome/Edge 136 起出于安全**禁止对默认用户数据目录开远程调试**（必须显式指定独立 --user-data-dir 才生效，Edge 的 RemoteDebuggingAllowed 策略只是总开关、不改这条 Chromium 层限制），所以「拿日常配置目录+调试端口拉起」在新版 Edge 上也被浏览器安全机制挡住。结论：自动化必须用独立 profile 的独立实例（现状设计），无法与日常窗口合并；独立 profile 还有登录会话跨进程持久、密码应用侧记忆的收益。

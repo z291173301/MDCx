@@ -102,6 +102,7 @@ Qt 生命周期 · 崩溃与内存 · UI 排错 · 并发与网络库 · 站点�
 ## UI 开发与排错
 
 - 改 UI 先改 `.ui`（唯一权威源）→ pyuic → `scripts/fix_qt_enums.py` → `ruff format` → `tests/test_ui_structure.py`；禁止手工改生成文件。
+- **`.json` 文件绝不显式传给 `ruff format`**（2026-12-22 定规）：ruff 0.17 会按自己的 JSON 风格重排（缩进翻倍 + 补尾逗号），尾逗号让严格 `json.loads`（manifest.json 的构建脚本与测试）直接抛 `Illegal trailing comma`；`uv run check` 的 `ruff format --check` 默认不扫 .json，仓库里 manifest.json 的 2 空格严格 JSON 风格是权威格式，改 manifest 只做文本级两行插入，误传一次就全文件被重排。
 - **生成物必须写 LF 行尾**（2026-12-22 定规）：脚本生成的文本产物一律显式 `newline="\n"`，**不得用 `Path.write_text()` 默认换行**（Windows 上默认写 CRLF，与仓库 `.gitattributes` 的 `*.py text eol=lf` 相悖）。症状：`git status` 报脏而 `git diff` 为空（内容哈希与索引相同、仅索引 stat 尺寸与磁盘对不上，差值=文件行数），`test_ui_structure.py` 的 generated-source-sync 守卫在 Windows 上恒红，**与是否提交无关**。排查与修法详见 `docs/Development.md` §10.47。
 - 布局问题先写最小复现脚本验证 Qt 原生行为；常见根因是缺末尾 Expanding 间隔（sizeHint 写 0x0）。
 - 富余高度被吃掉两种：灌给唯一控件（补垂直 Expanding + 钉容器高）、顶/行间/底均分（折进 contentsMargins）。
