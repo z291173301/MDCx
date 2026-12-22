@@ -8,6 +8,14 @@
 
 ## 2026-12-22
 
+### Token归一化全库排查:ThePornDB各读取点统一剥Bearer前缀+两套归一函数裸前缀口径对齐(用户2026-12-22需求:再查查还有没有别的token归一化问题)
+
+- **审查范围**：全库 `Bearer` 出现点、`_normalize_token` / `normalize_theporndb_token` 两套归一函数、四个 token 配置字段（`theporndb_api_token`、`javdb_app_token{,_2,_3}`）的全部读取点、`auth[7:]` 三处、TMDB key。
+- **ThePornDB 各读取点此前只 `strip()`**：用户从 curl 示例/抓包连同 `Authorization: Bearer ` 整段复制存入配置时，发出 `Bearer Bearer xxx` 被服务端 401。新增单一来源 `utils/theporndb_token.py::normalize_theporndb_token`，检测（check_theporndb_token）、爬虫请求头（_headers）、JSON 预览、网络检测页两处、演员搜索全部改为消费归一化值；写盘不改（输入框保留用户原文，读时归一）。
+- **排查发现并修复一处口径分歧**：并行会话新写的 ThePornDB 归一函数对裸前缀（`Bearer` / `Bearer ` / `bearer	` / `BEARER  `）返回字面量 `"Bearer"`，而 JavDB_APP 的 `_normalize_token` 上一提交已改为返回空串——两套函数自称「完全同一口径」却在这 4 种形态上不一致，且 `theporndb_token_configured()` 会把裸前缀当已填，发 `Bearer Bearer` 401。给 ThePornDB 归一函数补 `text.lower() == "bearer"` → 空串，同时保留「不以 bearer 开头的本体」不误伤（`bearerabc` 原样）。实测两套函数 9 种形态全部一致。
+- **测试**：新增 `tests/test_theporndb_token_bearer_prefix.py` 14 例（归一化各形态、访问器、探测请求头、爬虫头单前缀、裸前缀视同未填、两函数口径一致）；更正测试里钉死旧行为的 2 处断言。token 相关 81 例全过。
+- **门禁**：`scripts/check.py --skip-hook-install` 全绿（ruff format/check、mypy 715 文件、线程安全、except 括号）；全量离线 pytest 通过。
+
 ### JavDB_APP裸Bearer前缀Token不再显示⏳:空白Token全形态归一+重启链路复测确认不误判(用户2026-12-22需求:空白Token显示⏳这个也一起修了,重启验证那条链路再测一遍确认真不误判,把HEAD那个导入失败的报错修掉)
 
 - **缺陷**：`_normalize_token` 原来只认「bearer + 空格」并截掉 7 字符，但配置里只剩裸前缀（`Bearer ` / `bearer	` / `BEARER  `）时先 `strip()` 成 `"Bearer"`，不再匹配前缀条件，被当成有效 Token 显示「⏳ Token已保存，启动时自动校验有效性」，刮剥侧还拿它发请求。
