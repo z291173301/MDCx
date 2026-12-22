@@ -17,9 +17,9 @@
 
 ### UI 构建守卫行尾根因修复：build_ui 生成物写 LF，generated-source-sync 守卫在 Windows 上恢复可判（用户 2026-12-22 需求：test_ui_structure 的红灯也一起改掉）
 
-- **根因（三层，逐层实测，与是否提交无关）**：①`build_ui.py` 的 6 处 `Path.write_text()` 默认按平台换行，Windows 上写出 CRLF，而仓库 `.gitattributes` 声明 `*.py text eol=lf`（入库转 LF），生成物落盘即与索引字节不一致；②这些生成物是在该属性规则**之前**检出的，长期以 CRLF 留在工作区，索引 stat 记的是 CRLF 尺寸——`git ls-files --debug` 可见 size=19791 而磁盘 19767，**差 24 字节正好是 CRLF 行数**；③Git 据 stat 不一致判「可能已修改」，重算内容哈希却与索引完全相同，于是 `git status` 报脏而 `git diff` 为空（哈希一致、仅 stat 尺寸对不上）。
+- **根因（三层，逐层实测，与是否提交无关）**：①`build_ui.py` 的 6 处 `Path.write_text()` 默认按平台换行，Windows 上写出 CRLF，而仓库 `.gitattributes` 声明 `*.py text eol=lf`（入库转 LF），生成物落盘即与索引字节不一致；②这些生成物是在该属性规则**之前**检出的，长期以 CRLF 留在工作区——排查时 `git ls-files --debug` 可见索引 stat 记的是 CRLF 尺寸（示例文件 `page_about.py` size=19791），而磁盘是 LF 尺寸（19767），**差 24 字节正好是该文件的 CRLF 行数**（该文件共 24 行，已实测）；③Git 据 stat 不一致判「可能已修改」，重算内容哈希却与索引完全相同，于是 `git status` 报脏而 `git diff` 为空（哈希一致、仅 stat 尺寸对不上）。
 - **误判纠正**：历史上把该守卫的红写作「UI 改动未提交期间按设计报红（提交后恢复绿）」，属误判——实测在不含本轮任何改动的历史提交 `HEAD~2` 上用 worktree 单独检出跑 build，同样有 31 个生成文件被标记为改动，证明与提交与否无关。
-- **修法**：新增 `_write_module()` 统一写生成物，显式传 `newline="\n"` 钉死 LF 行尾，与 `.gitattributes` 的 `*.py eol=lf` 对齐，6 处写入全部改走它；同时按当前属性重新检出 `mdcx/views/mdcx_ui` 生成物，使索引 stat 与磁盘尺寸对齐（19767=19767）。
+- **修法**：新增 `_write_module()` 统一写生成物，显式传 `newline="\n"` 钉死 LF 行尾，与 `.gitattributes` 的 `*.py eol=lf` 对齐，6 处写入全部改走它；同时按当前属性重新检出 `mdcx/views/mdcx_ui` 生成物，使索引 stat 与磁盘尺寸对齐（上例 size 已从 19791 归位为 19767）。
 - **新增守卫**：`tests/test_ui_structure.py` 加行尾断言（全部生成模块不得含 CRLF），并**独立成用例**——不与 sync 用例共循环，共循环时 sync 先红会中断循环、行尾用例轮不到执行等于白写。反向验证实测：改坏 `_write_module` 的 `newline` 参数后两个用例各自独立报红（failures=2，同步守卫报产物不同步 + 行尾用例点名 CRLF 文件清单），改回即绿；另实测直接往产物注入 CRLF 无效（前置 build 会先覆写回 LF），验证路径必须是改坏 build 侧。
 - **结果**：`test_ui_structure.py` 从 12 例 1 红转为 13 例全绿；修完跑 `build_ui.py all` 后 `git status --porcelain -- mdcx/views` 输出为空（修前恒有 4~31 个文件报脏）；相关套件合计 98 例全过（0 失败 0 错误 0 跳过）；`scripts/check.py --skip-hook-install` 全绿（ruff format/check、mypy 709 文件零问题、check_thread_safety、check_except_parens）。
 
