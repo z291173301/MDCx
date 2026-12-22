@@ -111,6 +111,7 @@ Qt 生命周期 · 崩溃与内存 · UI 排错 · 并发与网络库 · 站点�
 - 重影/重叠先问「渲染层还是定义层」；实机截图是最终判据。
 - 行首「空 QLabel 做缩进」是对齐的隐形敌人：要左对齐直接从 .ui 删那枚 item。
 - 把末位项右移到锚点：前插 Fixed QSpacerItem（宽度 = 锚点 x − 前导右缘 − spacing，夹到 [0, slack]）；别用 `_pin_row_lead_width`。
+- **跨宽度状态的对齐垫块禁止增量修正，必须按设计几何直接反解**（2026-12-22）：从宽态缩回窄态的瞬间旧垫块宽会让行溢出，Qt 对行内定宽项**压缩排布**，当前位置带压缩失真——「目标x − 当前x」增量修正每轮只收敛一部分，钩子每次 resize 只跑一轮就停在漂移位（实测最大化→还原漂到最右侧）。直接公式「目标x −（行x + 前导宽 + spacing×段数 + 内容区偏移）」与当前压缩态无关，一轮到位；同页若挂 `SE_CheckBoxContents` 这类内容区实测，注意 compression 只挤文字区不挤 indicator 偏移。
 - 位置类判据只用锚点 `sizeHint()`，不加「不裁字」下限（80% 缩放下会右出 20px）。
 - 「文字右缘」≠ widget 右缘：QCheckBox 用 `subElementRect(SE_CheckBoxContents)` + `horizontalAdvance`。
 - QBoxLayout 的 spacing 不在 spacer 相邻侧生效（N 枚复选框 = N−1 段）。
