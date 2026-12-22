@@ -6,6 +6,17 @@
 > 原先逐条重复的「校验：…门禁通过」已收敛到此处，条目里只保留新增用例名、用例数、例外与实测结论。
 > 三份文档分工：本文件只记「做了什么」，`docs/Development.md` 记原因与过程，`docs/MEMORY.md` 记长期规则。
 
+## 2026-12-23
+
+### 国产短剧搜索词剥离发行年份:标准命名「母上攻略.2026.S01E22-E25」不再以「母上攻略2026」整串搜黄果剧场导致5集全败、成功替换开关走不到(用户2026-12-23提供00:11真实运行日志:母上攻略5个分卷全部「搜索页未解析到结果」,根目录E22-E25 mp4+poster未移入「母上攻略 (2026)」)
+
+- **根因**：番号字段 `母上攻略.2026-E25` 经 `core/keywords/duanju.py::extract_keywords` 提取出的 3 个候选全部带发行年份（`母上攻略 2026` / `母上攻略.2026` / `母上攻略 2026 S01E22 E25`）；黄果剧场搜索按整串匹配，2026-12-23 联网实测 `q=母上攻略2026`/`母上攻略 2026` 均返回 0 张 `article.search-content-card`（页面 61250/61258 字符无结果骨架，与日志指纹「正文长度=61258」吻合，指纹去空白后标题显示为搜索「母上攻略2026」），而 `q=母上攻略` 立即命中 `/series/fvg2fdwj`（母上攻略）、`/series/t1ak9lim`（母上攻略第二季）、`/series/oha8b28k`（母上攻略花魁版）。5 个任务（根目录 E22-E25 + 剧目录内 E01-E21 四个分卷）全部卡在搜索阶段，成功 0 / 失败 5；`scraper.py` 仅成功分支进入建目录/移动/图片落位/`duanju_success_file_replace` 事务替换，失败分支只记失败列表、文件一律不移动，故「国产短剧刮削成功替换旧文件」开关（已核对 `duanju.json` 为 True，main_mode=1、fixed_scraping_type=duanju）未被执行到，并非替换链路回归。
+- **修复（`core/keywords/duanju.py`，Huangguoai/JavDay/Lulubar 短剧组三站共用同一提取口径）**：①新增 `strip_release_year(text)`——`_YEAR_PAREN_RE` 剥除括号年份（`母上攻略 (2026)`/`母上攻略（2026）`），`_YEAR_TOKEN_RE` 以前后否定 ASCII 字母/数字边界匹配独立 19xx/20xx 年份（`母上攻略.2026.…`、`母上攻略2026` 均命中，`S2026`/`2026p`/`x264` 等黏连 token 不误伤），`_YEAR_LEFTOVER_SPLIT_RE` 清理删年后的悬空点/下划线/括号并按空白拼回，纯年份输入（如 `2046`）剥成空串交调用方丢弃；②`extract_keywords` 新增第 4 步，按既有候选顺序逐个把「剥年形态」紧贴在原候选之前入列（干净剧名优先搜、带年原词紧随兜底，剧名本身含年份的极少数形态仍可被探到），去重保序、`MAX_TITLE_SEARCH_KEYWORDS=3` 上限不变，无年份候选的输入输出顺序与旧行为完全一致。修复后实测候选为 `['母上攻略', '母上攻略 2026', '母上攻略.2026']`，根目录标准名、`母上攻略 (2026)\…`、`母上攻略2026\…` 三种路径形态首位均为 `母上攻略`。
+- **联网端到端验证**：用修复后的 `HuangguoaiCrawler._generate_search_url` + 真实站点 `_parse_search_page` 跑日志原输入（number=`母上攻略.2026-E25`、file=`F:\国产短剧\母上攻略.2026.S01E22-E25.mp4`），首个搜索 URL 为 `…/search?q=母上攻略`，解析首选 `/series/fvg2fdwj`（正片，相似度排序高于「母上攻略第二季」「母上攻略花魁版」）；带年候选仍保留为第 2、3 个兜底 URL。
+- **现场文件结论（未改动用户文件）**：`F:\国产短剧\母上攻略 (2026)\` 已含 E01-E25 五个标准分卷 mp4 与配套 `-poster/-thumb.jpg`、分集 nfo、剧级 poster/backdrop/season01-poster/tvshow.nfo（2026-12-22 23:16–23:20 生成）；根目录滞留的 `母上攻略.2026.S01E22-E25.mp4`（563431098 字节）与 `母上攻略.2026.S01E22-E25-poster.jpg`（133410 字节）和目标目录同名文件 MD5 完全一致（mp4 双方均为 `429BBCA8646CDC32FE3E899AC12B4AF6`，jpg 哈希一致），属冗余副本；用户选择保留不动，新版重刮时该对文件会走已有的国产短剧身份匹配（剧名归一键 + E22-E25 闭区间）与成功替换事务。
+- **测试（`tests/core/test_keywords.py` 新增 4 组）**：`test_strip_release_year_variants`（点分/半角括号/全角括号/汉字紧邻四形态 + `S2026 2026p x264` 不误伤 + 纯 `2046` 剥空）、`test_build_keywords_duanju_strips_release_year_standard_naming`（日志原输入首位必须是 `母上攻略`、带年原词保留、候选 ≤3）、参数化 `test_build_keywords_duanju_year_strip_for_organized_files`（根目录/带空格括号剧目录/汉字紧邻目录三路径）、`test_huangguoai_year_polluted_standard_name_searches_clean_title`（黄果首个搜索 URL 为干净剧名且后续 URL 含带年兜底）。`test_keywords.py`+`test_huangguoai.py`+`test_replace_identity.py` 62 例通过，`test_success_file_replace.py`+`test_crawler.py`+`test_duanju_naming_templates.py`+`test_tvshow_append.py` 50 例通过，改动文件 ruff check/format 干净。
+- **版本与发布**：`mdcx/consts.py::LOCAL_VERSION` 20261222 → **20261223**（`VERSION_NAME` 仍固定 `3.0`，pyproject/uv.lock 根包版本为展示名 3.0 不动；历史 Changelog 叙述与 `migrations.py` 中 `_PREV_DEFAULT_DIRECT_SITES_20261222` 迁移快照常量名保持原样不改）；`scripts/bump.py --check` 与 `tests/test_version_consistency.py` 要求 Changelog 首个日期段等于 LOCAL_VERSION，本段落日期 2026-12-23 即同步点。用户实际运行的 `D:\应用软件\工具软件\MDCx\MDCx.exe` 为 2026-12-22 冻结包（`MDCx.vbs` 指向的 `MDCx.py` 已不存在），本修复需重新构建发布并替换 exe 后线上生效。
+
 ## 2026-12-22
 
 ### 图片超分阈值统一调整:超分触发阈值1000→1080、倍数分界500→540、poster_sr_max_dim默认800→1080(用户2026-12-22需求:所有图片超分辨率1000的设置改成1080,500的设置改成540,超分逻辑不变只是改阈值,普通海报poster_sr_max_dim默认800改成1080)
