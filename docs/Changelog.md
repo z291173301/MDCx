@@ -8,6 +8,14 @@
 
 ## 2026-12-22
 
+### FC2 刷新Cookie：登录完成后浏览器跳转 adult.contents.fc2.com 落地页再抓 Cookie（用户 2026-12-22 需求：软件设置-Cookie-FC2-刷新Cookie功能登录完成后跳转打开https://adult.contents.fc2.com/这个地址而不是打开https://contents.fc2.com/这个地址，验证Cookie有效性也是打开https://adult.contents.fc2.com/这个地址而不是https://contents.fc2.com/这个地址）
+
+- **现象溯源（实测，非猜测）**：登录入口 `https://fc2.com/cn/login.php?ref=payarticle` 是 FC2 付费文章服务的登录页，登录完成后 FC2 自带跳转会落在 `https://contents.fc2.com/`（付费文章服务首页）；代码里没有任何地方访问过非 adult 的 contents.fc2.com（全仓 grep 证实），用户看到的 contents.fc2.com 就是这个自带落地页。
+- **改动**：`core/fc2_login.py` 新增 `FC2_POST_LOGIN_URL = "https://adult.contents.fc2.com/"` 与跳转导航层（`_navigate_target` CDP Page.navigate / `_find_post_login_page` 找已打开的 adult 页 / `_navigate_to_post_login` 导航并等加载完成）：登录完成的四个抓 Cookie 收尾点（验证URL收尾无输入框、验证码弹窗/残留标签时的落地页侧扫、验证后落回登录样式页、直接落到 fc2.com 完成页）统一改为先跳转再抓取——导航目标依次找已打开的 adult 页（上个流程留下的不重复导航）→ 已加载完成的 fc2.com 落地标签 → 状态机当前探查到的页面 → 开新标签兜底，等到 adult 页加载就绪才抓 Cookie。顺带收益：adult 子域的会话 Cookie 只有真正访问过 adult 站才会种下，先跳转再抓才抓得全。
+- **验证Cookie有效性本就指向 adult 站**：`core/cookie_check/fc2.py` 的检测地址 `https://adult.contents.fc2.com/article/5027015/`（2026-12-21 落地）已是 adult.contents.fc2.com 域；不能换成用户字面给的首页地址 `https://adult.contents.fc2.com/`——匿名首页实测无登录门（200 直出且带ログイン标记），首页分不出登录态，登录态判定依赖详情页双结构（`items_article_wrapper` + userInfo，见 `utils/cookie_state.py`）。本次改动让「登录后浏览器先落 adult 站再抓 Cookie」后，回填的 Cookie 自带 adult 域会话 Cookie，验证环节的判定输入更完整。
+- **尽力而为不拦流程**：跳转失败/等待超时（15 秒上限）照旧抓 Cookie，有效性交给既有检测判定；导航层经 `navigate_fn` 注入点可替身。
+- **测试**：`tests/test_fc2_login.py` 29 例涨到 31 例，新增抓 Cookie 前先跳 adult 站且顺序钉死（navigate 先于 capture）、跳转失败不拦抓取 2 例；`test_cookie_check_gap` 与 `tests/core` 全过；ruff format/check、mypy 改动文件零问题。
+
 ### 海报下载并入同一套三档分段：首选图源档 → 优先刮削组 → 兜底刮削组，命中即停；四条顺序模块补齐（用户 2026-12-22 需求：海报字段与缩略图字段是一样的下载顺序、逻辑，按照以上5点要求改造海报自动下载顺序）
 
 - **改动**：`web.py::poster_download` 与缩略图/剧照同一套档位分段——**首选图源档**（Amazon / DMM / 官方网站；Amazon 与 DMM 只在有码/官方网站/动漫里番且勾选「优先从Amazon、DMM、官方网站下载图片」时才有，官网一档恒定保留）→ **优先刮削组** → **兜底刮削组**，某一档拿到海报就不再尝试下一档；兜底组只在前面档位全失败后才按需补刮（`fallback_fetch` 在兜底档才触发，且新候选里混有前面档位成员时先按原档位补试）。**只在字段优先模式生效**，速度优先 / 指定网站模式保持原有的一次性顺序下载与全局自动选优。尺寸探测同样收窄到档内：勾选海报自动选优时不再一次性探测全部候选尺寸，改为每档尝试前探测本档候选。
