@@ -6,6 +6,33 @@
 > 原先逐条重复的「校验：…门禁通过」已收敛到此处，条目里只保留新增用例名、用例数、例外与实测结论。
 > 三份文档分工：本文件只记「做了什么」，`docs/Development.md` 记原因与过程，`docs/MEMORY.md` 记长期规则。
 
+## 2026-12-22
+
+### TheJavDB 取UA状态提示改打印在「浏览器标识」按钮右侧（用户 2026-12-22 需求：✅已获取浏览器UA并填入向下向右移动打印在浏览器标识按钮右侧）
+
+- **现象**：取 UA 的三条状态（⏳正在获取浏览器UA / ✅已获取浏览器UA并填入 / ❌获取浏览器UA失败）走共用信号 `set_thejavdb_status`，落点是第 23 行 `label_thejavdb_cookie_result`——那个标签在「检查cookie」按钮右侧、UA 输入框**上方**，整条提示因此偏左上，离触发它的「浏览器标识」按钮很远。
+- **改法四层**：①`cookie.ui` 第 25 行 UA 行末尾的行尾弹簧换成专属标签 `label_thejavdb_user_agent_result`（横向 Expanding 吸收行内余量，按钮不被摊到行中间）；对齐取 `AlignLeading|AlignLeft` 且不设 RTL——兄弟标签 `label_thejavdb_cookie_result` 因 RTL+AlignLeading 实际是**右**对齐会把文字推到行尾，与「紧跟按钮起排」的需求相反，离屏探针实测 `visualAlignment` 确认；②`manifest.json` 的 `name_to_part` 登记新控件→`setting_cookie`（漏登记会被 split-py 按 parent 归到 common，生成语句跨桶进 post 致真窗故障）；③`main_window.py` 新增信号 `set_thejavdb_user_agent_status`、`init.py` 接到新标签；④`cookie_checks.py` 取 UA 的三条状态改投新信号，过墙 Cookie 的检查状态仍走 `set_thejavdb_status`，两组状态互不串台（取 UA 不再覆盖「检查cookie」行的判定文案）。
+- **实测几何**：「浏览器标识」按钮 x=136 右缘 216，状态标签左缘 222，文字绘制起点也在 222（按钮右侧 6px 起排）；按钮与「检查cookie」按钮仍严格同列 x=136，未因删弹簧而跑偏。
+- **测试**：新增 `tests/test_thejavdb_user_agent_status.py` 5 例（静态结构：UA 行控件顺序为按钮→状态标签且标签横向 Expanding；运行时几何：标签左缘在按钮右缘之后、两者同行居中、按钮与检查cookie 同列；信号路由：取 UA 三条状态只走 UA 信号、失败文案同样归位、Cookie 检查状态不串台）；相关套件 58 例全过（`test_thejavdb_user_agent_status` / `test_cookie_check_gap` / `test_thejavdb_startup_check` / `test_thejavdb_cookie_check` / `test_cf_gate`）。
+
+### UI 构建守卫行尾根因修复：build_ui 生成物写 LF，generated-source-sync 守卫在 Windows 上恢复可判（用户 2026-12-22 需求：test_ui_structure 的红灯也一起改掉）
+
+- **根因（三层，逐层实测，与是否提交无关）**：①`build_ui.py` 的 6 处 `Path.write_text()` 默认按平台换行，Windows 上写出 CRLF，而仓库 `.gitattributes` 声明 `*.py text eol=lf`（入库转 LF），生成物落盘即与索引字节不一致；②这些生成物是在该属性规则**之前**检出的，长期以 CRLF 留在工作区，索引 stat 记的是 CRLF 尺寸——`git ls-files --debug` 可见 size=19791 而磁盘 19767，**差 24 字节正好是 CRLF 行数**；③Git 据 stat 不一致判「可能已修改」，重算内容哈希却与索引完全相同，于是 `git status` 报脏而 `git diff` 为空（哈希一致、仅 stat 尺寸对不上）。
+- **误判纠正**：历史上把该守卫的红写作「UI 改动未提交期间按设计报红（提交后恢复绿）」，属误判——实测在不含本轮任何改动的历史提交 `HEAD~2` 上用 worktree 单独检出跑 build，同样有 31 个生成文件被标记为改动，证明与提交与否无关。
+- **修法**：新增 `_write_module()` 统一写生成物，显式传 `newline="\n"` 钉死 LF 行尾，与 `.gitattributes` 的 `*.py eol=lf` 对齐，6 处写入全部改走它；同时按当前属性重新检出 `mdcx/views/mdcx_ui` 生成物，使索引 stat 与磁盘尺寸对齐（19767=19767）。
+- **新增守卫**：`tests/test_ui_structure.py` 加行尾断言（全部生成模块不得含 CRLF），并**独立成用例**——不与 sync 用例共循环，共循环时 sync 先红会中断循环、行尾用例轮不到执行等于白写。反向验证实测：改坏 `_write_module` 的 `newline` 参数后两个用例各自独立报红（failures=2，同步守卫报产物不同步 + 行尾用例点名 CRLF 文件清单），改回即绿；另实测直接往产物注入 CRLF 无效（前置 build 会先覆写回 LF），验证路径必须是改坏 build 侧。
+- **结果**：`test_ui_structure.py` 从 12 例 1 红转为 13 例全绿；修完跑 `build_ui.py all` 后 `git status --porcelain -- mdcx/views` 输出为空（修前恒有 4~31 个文件报脏）；相关套件合计 98 例全过（0 失败 0 错误 0 跳过）；`scripts/check.py --skip-hook-install` 全绿（ruff format/check、mypy 709 文件零问题、check_thread_safety、check_except_parens）。
+
+### 依赖全量对齐本机版本：PyQt6 6.12.1→6.12.2（用户 2026-12-22 需求：所有软件包升级到本机版本）
+
+- **本机基准与漂移定位**：按 docs/Development.md §8「依赖升级军规」，「本机版本」基准是全局环境（`C://Program Files\Python315` 全局 pip）而非项目 `.venv`。逐项比对 50 项声明依赖 + 108 项 lock 包 + 106 项 `.venv` 实装包：**唯一漂移是 PyQt6**（全局 6.12.2 / lock 与声明下限仍 6.12.1），其余 100+ 包（含传递依赖 distlib/filelock/idna/markdown-it-py/multidict/platformdirs/pyinstaller-hooks-contrib/python-discovery/soupsieve/types-html5lib/virtualenv 等）三方逐项一致，无需改动。
+- **声明三件套同步**：`pyproject.toml` 与 `requirements.txt` 的 pyqt6 下限 `>=6.12.1`→`>=6.12.2`；`uv lock --upgrade-package pyqt6` 精确升级（仅 pyqt6 版本与 wheel 哈希 7 行变动，其余 107 包未动）；`uv sync --locked` 把 `.venv` 抬到 6.12.2。配套包 `PyQt6-Qt6`（6.12.1）与 `PyQt6-sip`（13.13.2）本机已是最新且满足 pyqt6 6.12.2 的依赖约束（`PyQt6-Qt6>=6.12.0`、`PyQt6-sip>=13.13`），无需变动。
+- **PyQt6 6.12.2 桩变更引出两处代码修复**：①`QApplication.instance()` 的桩返回类型从 `typing.Self` 收窄为 `QCoreApplication | None`（`setStyleSheet` 挂在 `QApplication` 上、`QCoreApplication` 没有），mypy 报 union-attr——`mdcx/controllers/main_window/style.py::set_style` 改用 `isinstance(app, QApplication)` 收窄后再设样式，运行期行为不变；②`pyqtSignal.__init__` 的 `arguments` 参数在 6.12.2 改回带默认值（6.12.0/6.12.1 是必填），上游已修桩，`pyproject.toml` 里针对信号声明模块的 mypy 豁免块按其自身写明的删除判据正式移除。
+- **顺带修掉一处被豁免块掩盖的真实缺陷**：`mdcx/controllers/main_window/json_view.py::_fetch_payload` 同一函数体内有多个站点的 `build_view_payload`，799 行导入 fc2 版（3 参 `sample, html, article_url`）、1004 行导入 javlibrary 版（2 参）却未起别名，后导入的遮蔽先导入的——运行期靠分支互斥侥幸正确，类型检查按最后一次导入解析全部调用点。改为 `import build_view_payload as javlibrary_build_view_payload`（沿用本文件既有的 `<站点>_build_view_payload` 别名惯例），并在调用点同步改名。
+- **本地解析用清华镜像但 lock 的 index 不落盘**：跑 `uv lock` 时带 `UV_DEFAULT_INDEX=https://pypi.tuna.tsinghua.edu.cn/simple`——不带时 uv 会把 lock 里 107 个包的 registry 全量改写成官方 PyPI，产生 872 行噪音 diff（历史提交在两个索引间反复横跳，`docs/Changelog.md` 有记录）；带上后一次 `uv lock --upgrade-package pyqt6` 只动目标包几行。
+- **文档与规则**：docs/Development.md §8 核心清单 PyQt6 6.12.1→6.12.2，并新增三条长期口径——清华镜像只作用于解析、PyQt6 6.12.2 桩变更两处、同名导入必须起别名；pyproject.toml / requirements.txt 的 pyqt6 行注释同步更新。
+- **验证**：`uv lock --check` 通过；`uv sync --locked --dry-run` 报 Would make no changes（venv/lock/pyproject 三方一致）；`python -m scripts.sync_ruff_version --check` 报告 ruff 0.17.8 声明一致；`scripts/check.py --skip-hook-install` 全绿（ruff format 1274 文件、ruff check、mypy 709 文件零问题、check_thread_safety、check_except_parens）；全量离线 pytest 通过；`tests/test_dependency_floors.py` + `test_ruff_version_sync.py` + `test_version_consistency.py` + `test_version_metadata.py` + `test_javlibrary_json_view.py` 共 27 例通过。
+
 ## 2026-12-21
 
 ### TRAWL 便携包解压即用改造：包根 camoufox 目录 + junction 直启 + 每次打包取最新版（用户 2026-12-21 需求：①压缩包解压即用完全傻瓜式，双击 start.bat 直接用 camoufox 过 CF、双击 close.bat 一键全关②规则写入 development.md 与 docs/MEMORY.md③总结写入 docs/Changelog.md④完成后提交 GitHub）
@@ -13,6 +40,8 @@
 - **scripts/windows/trawl-start.bat**：浏览器缓存路径改包根 `camoufox\`（原 `.cache\camoufox` 废弃，`.cache` 字样仅存于禁令注释）；junction 逻辑——`mklink /J` 把 `%LOCALAPPDATA%\camoufox\camoufox\Cache` 联接到包内目录，同版本旧副本原子改名 `Cache.old-seeded` 后替换并清理、联接悬空自愈重建、异版本用户自装保留、改名失败（服务占用）优雅回退；`TRAWL_CAMOUFOX_CACHE_SEED_DIR` 显式清空（防 junction 自复制失控）；新增 `:ReadActiveVersion` 辅助例程（PowerShell ConvertFrom-Json 读 config.json）；删除「缺构建即报错」老设计。
 - **.github/workflows/package-trawl.yml**：删 actions/cache 烘焙缓存——每次打包从零取 latest（`camoufox sync` → `set official/prerelease` → `fetch` 一次装齐浏览器+GeoIP+fpgen+自带插件）；interface 不兼容自动回退 pinned（`set --release` + `fetch`）并告警；自检验证 launchOptions 解析 exe 属于 active_version 构建目录（`resolveInstalledPath` 对不兼容 interface 直接抛错不会静默降级，防「验证通过实为 pinned」的假成功）；addons/UBO 烘焙自检与 zip 条目检查；烘焙产物复制到 `$PACKAGE\camoufox`（原 `.cache\camoufox`）；zip 自检正则改 `^camoufox\` 前缀；pool.ts `prepareBundledCache` 打桩步骤保留（Bun.Transpiler 纯语法门禁 + `cp(seed`/播种变量清零检查；不用 bun build 全量打包——playwright-core 内部 chromium-bidi 动态 require 解析失败的退出码判定随 bun 版本不一致（本地 0/CI 1），CI 首跑即被依赖噪音误判中止，改为只校验语法的确定性门禁）。
 - **打包复制改 robocopy（CI 二跑修复）**：成品包自检报缺 `fpgen\values.dat`（fpgen 在 fetch 时解压出的 211MB 指纹模型）——烘焙步骤同一检查通过、复制进包后缺失，判定为 `Copy-Item` 对非致命错误只报告不中止导致的静默漏拷（CI 机实时防护扫描短暂锁住刚写入的大文件）；烘焙产物与包内复制两处均改 robocopy（`/R:3 /W:2` 重试，退出码 >=8 判失败并输出日志尾部），并在成品包自检前加实体文件预检（config.json/fpgen/geoip 任一缺失即打印 camoufox-bake 与包内 fpgen 目录快照）。CI 三跑暴露新坑：robocopy 退出码 1 是「复制成功」，但 pwsh 脚本末尾不写 `exit` 时进程退出码沿用最后一条原生命令的 `$LASTEXITCODE`（后续 cmdlet 不重置），烘焙步骤打印「烘焙完成」后却以退出码 1 结束——两处 robocopy 检查后显式清零 `$LASTEXITCODE`，烘焙/打包步骤末尾加 `exit 0`。
+- **trawl-start.bat 结构重排：引导块纯 ASCII + 自检门禁前移（CI 四跑修复，根因更正）**：成品包自检报缺 `fpgen\values.dat`，而 PowerShell 实体预检已确认文件存在、且 `[INFO]` 行未输出。真实根因不是编码：CI 跑在**公开仓** `z291173301/MDCx`，那里的 `scripts/windows/trawl-start.bat` 仍是改造前版本（探 `.cache\camoufox`，blob `ed14ca90`），而打包工作流已把浏览器改放包根 `camoufox\`——脚本与包布局错位，自检去不存在的目录找文件，报出「缺 fpgen\values.dat」。用公开仓那份旧 bat 打新布局的包，本地逐字复现了 CI 日志（同样的横幅、同样的 `[CHECK] FAIL: missing fingerprint model fpgen\values.dat`、同样没有 `[INFO]` 行、同样退出码 1）。修复：①`trawl-start.bat` 顶部引导块改为**纯 ASCII**（原先引导块里有一行中文注释，等于让宿主用错误代码页解码引导块本身，恰好破坏它要保证的那件事），并把「缓存根解析 + `--check-cache` 三项检查」整段前移到文件首个中文字节之前且全段纯 ASCII → 门禁与宿主代码页彻底解耦（起始代码页 437/936/65001 下均 PASS，真缺文件时逐项报缺并打印探测根目录、退出码 1）；②`trawl-close.bat` 引导块同样去中文；③workflow 写包时强制 CRLF 行尾 + 正则全量替换 chcp 行 + 写后校验（包内 bat 必须声明 `CAMOUFOX_CACHE_ROOT=%~dp0camoufox`、必须无裸 LF，否则中止并给出「先同步 scripts/windows」的指引），自检失败时补打包内 camoufox/fpgen/browsers 目录快照便于定位；④`.gitattributes` 钉 `*.bat text eol=crlf`；⑤`sync-trawl-scripts.yml` 增加同步后逐文件校验与「打包关键脚本与私有仓不一致即失败」的巡检。另证：cmd.exe 解析 **LF-only** 的 bat 会错乱（rem 注释被当命令执行、后续行截断），而仓库 .bat 的 blob 正是 LF——本地实测 LF 版自检直接崩、CRLF 版全代码页通过，这是「错位」类症状的真正来源。
+- **同步链路加固（CI 四跑续修）**：`sync-trawl-scripts.yml` 推送后改为重新拉取远端目标分支、逐文件比对 blob（push 失败会被 `set -e` 抓住，但「推上去的内容不是本次的内容」这类偏差只有比对才发现得了），并新增全目录一致性巡检：公开仓 `scripts/windows` 与私有仓不一致即判定断链，打包关键脚本（start/close/uninstall/download-bun）不一致直接失败、其余只告警（不踩「公开仓里别人改过的文件一律不碰」这条既定策略）。断链的实际后果已复现：公开仓的打包工作流会用旧脚本打新布局的包，自检去 `.cache\camoufox` 找浏览器并误报「缺 fpgen\values.dat」。
 - **junction 机制依据**：camoufox npm 库硬编码 INSTALL_DIR=`%LOCALAPPDATA%\camoufox\camoufox\Cache` 无法用环境变量安全重定向；`CAMOUFOX_EXECUTABLE_PATH` 方案被否——`fingerprint.ts` 按 `fonts\windows` 子目录判断 Windows 字体，包内平铺布局没有该子目录，指路会让指纹池退化成只剩 Linux（trawl 源码与部署版 bat 注释双重核实）。
 - **trawl-close.bat 核查**：五步兜底（bun 按命令行杀/camoufox 进程族按命令行+镜像名杀/Redis 只认 6380/端口白名单兜底/窗口标题兜底）+按需提权已完整覆盖「一键全关」，无需改动。
 - **验证**：junction 五场景测试（全新建联接/同版本真目录替换清理/幂等/悬空自愈重建/异版本保留）全过（测试 harness 从部署版 bat 原样抽取零偏差）；部署版与模板 `--check-cache` PASS（rc=0）；workflow YAML safe_load 通过、12 步无 cache 步骤残留；14 项关键点复核脚本全绿。部署包 `D:\@Data\Trawl-Portable` 的 start.bat 本轮已先行改造（junction 指向其现有 `.cache\camoufox` 布局，GBK+chcp 936），新布局自下一次打包生效。
@@ -2521,6 +2550,7 @@
 - 全量离线 pytest 改用 `-n 4 --dist loadscope`（本机 `-n auto` worker 过多会触发 `MemoryError` 且耗时十分钟以上）；最终一轮退出码 0、0 失败，ruff format/check、mypy（297 文件）、线程安全检查全绿。
 
 ## 2026-11-20
+
 ### 图片来源优先级改序 + 优先档下载失败才降级（用户指定）
 - **文案**：设置项「优先从Amazon、官网、DMM下载图片」→「优先从Amazon、DMM、官方网站下载图片」；`Config.field_priority_image_source_priority.title`、`MDCx.ui` / `MDCx.py`、`core/web.py` 注释、`docs/Features.md` / `docs/Development.md` / `docs/MEMORY.md` 同源同步；「启用 Amazon 查找高清封面图」说明补「仅有码番号/官方网站生效」。
 - **档位重排**：`image_source_group` 由 Amazon(0) > 官网(1) > DMM站(2) > DMM CDN(3) > MGStage(4) 改为 Amazon(0) > DMM站(1) > DMM CDN(2) > 官方网站(3) > MGStage(4)，`IMAGE_SOURCE_GROUP_NAMES` 随之重排；无码档 `allowed` 由 (1,5) 改 (3,5)；官网档仍只认番号对应官网及配对 JSON 版。
@@ -2603,6 +2633,7 @@
 - **删除两个长期跳过的出厂库用例**：`resources/userdata/actor_database.xlsx` 是可选随包资源（源码仓库按 `.gitignore` 不放、`scripts/check_actor_db.py` 对缺文件也返回 0），`tests/test_actor_db_structure.py` 的 `test_factory_db_has_actor_sheet_first` / `test_factory_db_main_sheet_headers` 因此从未真正执行。直接移除这两例及其依赖的 `FACTORY_XLSX` 常量；文件内其余用例本就用内存/临时文件构造工作簿，仍覆盖 sheet 选择、辅助 sheet 保留与写入归属。全量测试 2 skipped → 0 skipped。
 
 ## 2026-11-18
+
 ### JavDB 专属 UA 指纹池 + 多 Cookie 轮换（用户指定）
 - **UA 指纹池**：`network_fingerprint.py` 新增 `_JAVDB_FINGERPRINTS`（Chrome 136/131 Win + Chrome 136 Mac + Firefox 135/133 Win + Safari iOS 共 6 种），`select_fingerprint()` 对 `javdb580.com` / `javdb.com` 及子域名命中专属池。配合 web_async 的 lifetime（20–45 分钟）+ 请求数（120–240）双重过期自动轮换，CF 挑战失败时排除当前指纹重试。
 - **多 Cookie 轮换**：`javdb.py` 新增 `parse_javdb_cookies()`，按换行分割去空去重；`JavDBCrawler.__init__` 从 cookie 池随机选一个作为本次刮削会话身份（sticky per-instance），`_get_headers` 返回选中 cookie；`_rotate_cookie()` 登录态失效时切换。`actor_name_javdb.py` 演员番号搜索也随机取 cookie 分散压力。
@@ -2662,6 +2693,7 @@
 - **演进注记（当前有效口径）**：本节取代 11-17 三条旧口径（App 域名走通用 10/600、JavDB 5/300、时长上界 600 + App 任一命中即停）；10-24 的 JavBus 四条线路与 JavDB 多节点投票已被 11-17 单一地址定稿取代。上述历史条目已折叠为注记，细节以本节与 `docs/MEMORY.md` 为准。
 
 ## 2026-11-17
+
 ### ~~限速与补齐口径（已由 11-18 定稿取代，折叠）~~
 - **当前有效口径**：通用档非 JavDB 站点仍走 10 req/s + 600 req/min 双桶（wiki 5/180、本机 300 req/s 不变）；JavDB 系 5 host（网页 `javdb580.com`/`www` + App `apidd.czssdgz.com`/`apidd.spthgb.com`/`jdforrepam.com`）统一 2 req/s + 120/min + `asyncio.Lock` 串行化 + 0.5–1s 随机间隔，详见 11-18 段；时长补齐走 App 演员索引 + v4→v2→网页兜底链路、`clean_duration` 不设上界。
 - **演进注记**：本条当日先后尝试过「JavDB 独立 5/300 + 通用 10/600 + 时长上界 600 + App 任一命中即停追查」等中间态，全部被 11-18 定稿统一；仅「自适应退避冷却」作为中间产物被保留进 11-18 实现。通用档 10/600 最初在 10-27 左右引入，经 11-08、11-17 迭代后非 JavDB 部分未再变动。
@@ -2749,6 +2781,7 @@
 - **校验**：新增 `tests/test_json_view_refetch_2026_11_17.py`（6 例：按钮顺序与无关闭、原地刷新地址正文、失败文案与按钮恢复、开关状态重置、缺凭据不起线程、在飞重复点击去重）
 
 ## 2026-11-16
+
 ### 三行间距等分微调（用户指定）
 - 「番号导出目录」(y=96) 与「查询演员番号」(y=147) 保持不动；「番号获取网站」整行（标签 / 下拉 / 全选全不选按钮）从 y=40 下移到 45，按钮 35→40，两段间距都由 56/51 变成 51/51，按钮仍与同行输入居中对齐。
 
@@ -2817,6 +2850,7 @@
 - **校验**：新增 `tests/test_show_web_sites_toggle_2026_11.py`（17 例）——常量与「刻意留空」不变量、两个开关各自的显隐两态、三个站点选择窗口的真实弹窗显隐与排序不变、`aio_web_fallbacks()` 两态、演员源链路两态、单站刮削整站回退与字段补齐两态（含图片候选）；`tests/test_site_source_copy_menu.py` 两处期望同步（隐藏网页版不再出现在复制名单与解析结果里）；`development.md` 新增「两个开关」章节（常量表 / 显隐链路 / 兜底链路）。
 
 ## 2026-11-15
+
 ### 网络检测页 MyWife 行补双按钮 + 下拉 70/67 + pixelated 组剔除 MyWife_JSON（用户指定）
 - **MyWife 网页版按钮接入**：网络检测页 `Official·MyWife` 行右侧补「保存HTML」+「浏览器」。`row_has_html_view()` 改用 `include_hidden=True` 全量注册表（与两个下拉的站点全集同源），一次接通按钮绘制、`sizeHint` 宽度、点击分发（`request_html_save` / `request_html_browser`）、`html_view_target()` 取数（链接地址 `https://mywife.cc/teigaku/model/no/2306`）；该行不是 JSON 站，`row_has_json_button()` 仍为 False，不与 `Official·MyWife_JSON` 的「查看JSON」通道冲突。`_batch_members()` 同步用全量注册表校验成员存在性，避免分组行标题 33 站却因开关关闭漏存隐藏网页版。
 - **开关控制三站（70→67）**：`_prefix_combo_site_values()` 改为以 `include_hidden=True` 全量注册表（70 站）为底；未勾选「显示网页站点」时减去 `DMM` / `JavDB` / `Official·MyWife` 得 67 站，勾选时 70 站，两态都按实际显示名严格 A-Z。「当前网站」与网络检测筛选下拉同源（后者另加四个置顶分组行 → 71/74 行）。本条取代同日上一版「MyWife 无条件显示」；指定网站、编辑网站候选区、类型名单、网络检测探测项仍各自按开关过滤。
@@ -2884,6 +2918,7 @@
 - **网络检测排除**：`AIO_WEB_FALLBACK_SITES` 集合被网络检测构建逻辑显式跳过，隐藏网页版不生成检测项。
 
 ## 2026-11-13
+
 ### FC2_JSON 查看JSON 字段补全 + JSON 浏览器按钮直开 http(s) 地址（用户指定）
 - FC2_JSON 查看JSON 字段全空：文章页不带 fc2 Cookie 时站点回「登录 FC2」空壳页（14KB），演员/标签/发行日/时长/剧照/厂商一个都抠不到，只剩 sample 接口的 path/poster/code。`json_view._fetch_payload` 的 FC2 分支补传配置项 `fc2` 的 Cookie（与刮削器 `FC2JsonCrawler._get_cookies` 同源），sample 与文章页两次请求都带 Cookie 后，ld+json 的标题/简介/评分/品牌/图片/sku 与 DOM 的演员/标签/发行日/时长/厂商/剧照全部补齐。
 - 浏览器按钮直开地址：JavDB_JSON / Madouqu_JSON / Official·1Pondo_JSON / Official·Caribbeancom_JSON / Official·HEYZO_JSON / Official·MyWife_JSON / Official·Pacopacomama_JSON / Prestige_JSON / TheJavDB_JSON / Xcity_JSON / R18_JSON（另含同族的 JavFree_JSON / Official·10Musume_JSON，及原有的 FC2/FC2CMADB/AVBase/7mmtv/Airav/LibreDMM/DMM/Hbox）改为直接打开目标 http(s) 地址，不再落临时 json 文件；站点名统一写 `Website` 枚举的 value。
@@ -2916,6 +2951,7 @@
 - 版本号：`LOCAL_VERSION` 20261111 → 20261113。
 - 纪律：`docs/MEMORY.md` 写入「界面没有要求的不要自作主张修改」严规——只改需求明确点名的界面部位，未点名的一律不动。
 ## 2026-11-12
+
 ### 界面 Official· 前缀收敛到三个下拉 + 网络检测官网文案还原与弹窗宽度钉死（用户指定）
 - 三个下拉保留 Official·：指定网站下拉 `Official` 聚合显示名改为 `Official·pixelated`（`_SITE_DISPLAY_ALIASES`，UserRole/存盘仍为 `Official`），与 `Official·uncensored` 并列；网络检测下拉、当前网站下拉的 Official·pixelated/Official·uncensored 选项保留。
 - 其余界面去 Official·：缩略图/封面图下方的图片来源标签（`image.py` 预览 msg）、字段来源/站点摘要日志（`core/utils.py::show_result`）、评分来源后缀（`_deal_res`）、刮削路由/回退/补齐日志（`file_crawler._display_site`）、检测日志站点前缀（`log_console.with_site_prefix`）一律显示 Moodyz 而非 Official·Moodyz。
@@ -2952,6 +2988,7 @@
 - 测试：新增 `tests/test_log_left_align.py::test_strip_log_spaces_keeps_gaps_between_english_words`、`::test_strip_log_spaces_keeps_gaps_inside_file_and_scraped_values`、`tests/crawlers/test_prestige.py::test_prestige_web_split_names_keeps_internal_spaces`；同步「站点可达但: GET https://…」「Start time: …」「movie name.mp4」等期望与 `tests/crawlers/test_prestige.py` 演员名期望；全量 pytest 除 `tests/test_emby_respx.py`（3 项）、`tests/test_trawl_adapter.py`（2 项）外全部通过，这 5 项在改动前的 HEAD 提交上同样失败（respx / 传输层环境问题），与本次无关。
 - 文档：`docs/Development.md` §10.9 与 `docs/MEMORY.md` 的日志空格定规按新口径同步。
 ## 2026-11-11
+
 ### Xcity_JSON 归位 JSON 段 + Official·JSON 全员核对 + 指定网站聚合行徽标（用户指定）
 - 顺序：有码番号组默认名单里 `Xcity_JSON` 从网页段队尾移回 JSON 段队尾（`TheJavDB_JSON` 之后、`7mmtv` 之前），与「全部 JSON 站 A-Z」口径一致；双击分组标题加入启用网站（从左到右优先级递减）同序。`TYPE_DEFAULT_SITES`、`resources/config/default_config.json`、软件内使用说明、`docs/Features.md` 与相关测试期望同步。
 - 核对：全部 26 个已注册 `***_JSON` 刮削器与检测网络下拉 `Official·JSON` 组成员逐一比对，无遗漏；新增回归测试钉死「注册 JSON 刮削器 ⇄ 组成员」双向包含，以后新增通道漏登记立刻红。

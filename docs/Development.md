@@ -243,7 +243,7 @@ MVC 分层：UI → 控制器 → 核心业务 → 爬虫框架 → 基础设施
 
 ## 8. 依赖
 
-核心：PyQt6 6.12.1、httpx、curl-cffi>=0.17.1、lxml + parsel + beautifulsoup4、Pillow + opencv-contrib-python-headless、Jinja2、openpyxl、uvicorn。
+核心：PyQt6 6.12.2、httpx、curl-cffi>=0.17.1、lxml + parsel + beautifulsoup4、Pillow + opencv-contrib-python-headless、Jinja2、openpyxl、uvicorn。
 
 **cp315 wheel 下限清单**（改依赖务必守住）：
 
@@ -257,6 +257,9 @@ pyyaml>=6.0.5
 
 - `requires-python` 固定 `>=3.15`（唯一构建目标），不带 upper bound。
 - **依赖升级军规**（真源顺序：`uv.lock` > `pyproject.toml` > `requirements.txt`）：**「本机版本」的基准是本电脑全局环境（`C:\Program Files\Python315` 全局 pip）安装的版本，不是项目 `.venv` 的版本**（2026-12-20 用户定规）——`.venv` 是被同步的一方（`uv sync --locked` 跟进 lock），声明下限跟随全局版本上抬（降级不管）；标准流程 `uv lock --upgrade-package <pkg>` → `uv sync --locked` → 同步 requirements.txt → 涉及 cp315 起步包同步 `tests/test_dependency_floors.py` → ruff 走 `python -m scripts.sync_ruff_version`。
+- **本地解析用清华镜像但 lock 的 index 不落盘**：跑 `uv lock` 时带 `UV_DEFAULT_INDEX=https://pypi.tuna.tsinghua.edu.cn/simple`，否则 uv 会把 lock 里 107 个包的 registry 全量改写成官方 PyPI，产生上千行噪音 diff（历史提交在官方 PyPI 与清华镜像之间反复横跳，`docs/Changelog.md` 有记录）；带上该变量后一次 `uv lock --upgrade-package <pkg>` 只动目标包那几行。
+- **PyQt6 6.12.2 桩变更两处**：① `QApplication.instance()` 返回类型从 `typing.Self` 收窄为 `QCoreApplication | None`，`setStyleSheet` 挂在 `QApplication` 上，mypy 报 union-attr，调用点用 `isinstance(app, QApplication)` 收窄；② `pyqtSignal.__init__` 的 `arguments` 改回带默认值（6.12.0/6.12.1 是必填），上游已修桩，`pyproject.toml` 里针对信号声明模块的 mypy 豁免块按其自身判据已删除。
+- **同名导入必须起别名**：`mdcx/controllers/main_window/json_view.py` 同一函数体内有多个站点的 `build_view_payload`，后导入的会遮蔽先导入的，mypy 按最后一次导入解析全部调用点。分支互斥时运行期不炸，但类型检查会报「缺参数」之类的假错，且掩盖真实调用错误——各站点一律 `import build_view_payload as <站点>_build_view_payload`。
 - 例外 cap 不动：`ruff<0.18`（同步脚本按 lock 自动推导）。
 - ruff 版本以 `uv.lock` 为唯一来源；升级后跑同步脚本，`tests/test_ruff_version_sync.py` 钉死一致性。
 
@@ -609,9 +612,9 @@ AVMOO/AVSOX/AVHeat 必须参与发行日/时长/演员补齐：来源行按详�
 - **文档同步**：`sync-docs.yml` push main 且 `docs/*.md` 变化时按 diff 只同步改动文件；dispatch 才全量。
 - **TRAWL Windows 便携包（package-trawl.yml + scripts/windows/*.bat）解压即用纪律（2026-12-21）**：双击 `trawl-start.bat` 直接用 camoufox 过 CF、双击 `trawl-close.bat` 一键全关（close.bat 五步兜底+按需提权已具备），零下载/安装/手动复制；长期规则见 `docs/MEMORY.md`「Windows 打包与发布」。
 - **TRAWL 浏览器随包机制**：本体打包在包根 `camoufox\`（0.5+ 多版本布局 `browsers\<repo>\<version>\` + `config.json` + `geoip\mmdb` + `fpgen` + 自带 `addons\UBO`；`.cache\camoufox` 已废弃）。camoufox npm 库硬编码 INSTALL_DIR=`%LOCALAPPDATA%\camoufox\camoufox\Cache`，启动脚本 `mklink /J` 把它联接到包内目录——启动即包内本体（零复制、离线）；自愈：删除/悬空自动重建、同版本真目录原子改名 `Cache.old-seeded` 后替换并清理、异版本用户自装保留、改名失败（服务占用）优雅回退。
-- **TRAWL 禁止清单**：①运行期播种/复制——`TRAWL_CAMOUFOX_CACHE_SEED_DIR` 显式清空，workflow 把 pool.ts `prepareBundledCache()` 打桩为空实现（按函数签名锚点，失配即中止打包；INSTALL_DIR 已是 junction 时 seed 复制=对自身失控复制，打桩后过 bun build 门禁+cp(seed)/播种变量清零检查）；②`CAMOUFOX_INSTALL_DIR`/`CAMOUFOX_EXECUTABLE_PATH` 指向包内——`fingerprint.ts` 按 `fonts\windows` 子目录判断 Windows 字体，包内平铺布局没有该子目录，指路会让指纹池退化成只剩 Linux；③「缺构建即报错」老设计。
+- **TRAWL 禁止清单**：①运行期播种/复制——`TRAWL_CAMOUFOX_CACHE_SEED_DIR` 显式清空，workflow 把 pool.ts `prepareBundledCache()` 打桩为空实现（按函数签名锚点，失配即中止打包；INSTALL_DIR 已是 junction 时 seed 复制=对自身失控复制，打桩后过 Bun.Transpiler 纯语法门禁——不用 bun build 全量打包，playwright-core 内部 chromium-bidi 动态 require 解析失败退出码随 bun 版本不一致，依赖噪音会误判成打桩失败——再配 cp(seed)/播种变量清零检查）；②`CAMOUFOX_INSTALL_DIR`/`CAMOUFOX_EXECUTABLE_PATH` 指向包内——`fingerprint.ts` 按 `fonts\windows` 子目录判断 Windows 字体，包内平铺布局没有该子目录，指路会让指纹池退化成只剩 Linux；③「缺构建即报错」老设计。
 - **TRAWL 每次打包取最新**：不用 actions/cache；`camoufox sync` → `set official/prerelease` → `fetch`（发布全在 prerelease 频道，一次装齐浏览器+GeoIP+fpgen）；interface 不兼容兜底——`resolveInstalledPath` 对不兼容 interface 直接抛错（不静默降级），验证脚本要求解析 exe 属于 `active_version` 构建目录，失败即回退 pinned（`set --release`+`fetch`）并告警。
-- **TRAWL 编码与门禁**：bat 模板 UTF-8+chcp 65001，打包时统一转 GBK+chcp 936（cmd 65001 下解析含中文 bat 会累计错位，实测 echo 行被拦腰截断；trawl-close.bat 自带 respawn+chcp 机制，转 GBK 后两处 chcp 行同步替换功能不变）；GBK 版禁止回传仓库；`--check-cache` 门禁与运行期同一套两层枚举逻辑（cmd 的 `*` 不跨目录分隔符）；zip 条目表核对浏览器/GeoIP/fpgen/addons/UBO/字体数。
+- **TRAWL 编码与门禁**：bat 模板 UTF-8+chcp 65001，打包时统一转 GBK+chcp 936（cmd 65001 下解析含中文 bat 会累计错位，实测 echo 行被拦腰截断）；**bat 必须 CRLF 行尾**（cmd.exe 解析 LF-only 的批处理会错乱：rem 注释被当命令执行、后续行截断；仓库 .bat 的 blob 就是 LF，写包时强制归一、`.gitattributes` 钉 `*.bat text eol=crlf`，不依赖 runner 的 autocrlf）；两个 bat 顶部必须带**纯 ASCII** 引导块（记录原代码页 → chcp → `cmd /d /c "%~f0" gbk %*` 重启自身）——引导块内不得出现中文字节，否则它自己会被宿主用错误代码页解码；bat 按 cmd 进程**启动时**捕获的代码页解码，运行中 `chcp` 对已启动进程不生效；**自检门禁区段（缓存根解析 + `--check-cache` 三项检查）必须纯 ASCII 且位于文件首个中文字节之前**，门禁因此与宿主代码页无关（437/936/65001 起始下均 PASS）；workflow 的 chcp 替换用正则 `chcp \d+ >nul` 全量覆盖模板全部 chcp 行；**workflow 写包后必须校验包内 bat 与包布局一致**（须声明 `CAMOUFOX_CACHE_ROOT=%~dp0camoufox`、须无裸 LF），否则中止并提示先同步 scripts/windows——本仓 scripts/windows 与公开仓断链时（公开仓仍探 `.cache\camoufox`）自检会去不存在的目录找文件并误报「缺 fpgen\values.dat」，本地已用公开仓那份旧 bat 逐字复现该 CI 日志。GBK 版禁止回传仓库；`--check-cache` 门禁与运行期同一套两层枚举逻辑（cmd 的 `*` 不跨目录分隔符）；zip 条目表核对浏览器/GeoIP/fpgen/addons/UBO/字体数。
 
 ---
 
