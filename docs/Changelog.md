@@ -8,6 +8,14 @@
 
 ## 2026-12-22
 
+### 切换配置后自动校验JavDB_APP账号/Token:不再一直卡在⏳「启动时自动校验有效性」(用户2026-12-22需求:切换配置时自动校验账号密码有效性,否则一直提示⏳)
+
+- **缺陷**：⏳ 文案对应的完整自检 `startup_check_javdb_app_token` 只在应用启动的哨兵线程里跑一次；`config_file_change` 切换配置只做 `load_config()` 整页回读，而 `load_config` 对本会话未验证的 Token 一律显示「⏳ Token已保存，启动时自动校验有效性」。切换到另一份配置后没有任何触发源补跑校验，新配置三行就一直停在 ⏳，只有下次重启才会变成 ✅/❌。
+- **修复**：`CookieCheckMixin` 新增 `auto_check_javdb_app_on_config_switch()`，由 `config_file_change` 在 `load_config()` + 网址列刷新后经 `_spawn_check` 起后台线程复用启动自检（Token 实测 → 有效标 ✅；失效且已存账号密码 → 自动重登换新 Token；无密码 → ❌ 提示手登；网络未知 → ⚠️ 不冲 Token）。`startup_check_javdb_app_token` 增加 `trigger`（`startup`/`config_switch` 两套文案，启动口径逐字不变）与 `session_check` 守卫参数。
+- **并发安全**：新增模块级 `_JAVDB_APP_TOKEN_CHECK_LOCK` 让启动/切配置自检整轮串行；切配置入口用「代际令牌 `_javdb_app_switch_generation` + `manager.path` 比对」生成 `_still_current()`，在每个 slot 开始、Token 校验返回后、自动重登返回后、落盘前四个点检查——快速连续切换时旧配置轮次立即返回 `stale`，绝不把旧账号换到的新 Token 写回已切换的当前配置，也不向当前页面回写过期标签/日志。
+- **测试**：`test_javdb_app_startup_token.py` 新增 5 例（切配置文案+自动重登、有效 Token 不重登不落盘、`session_check=False` 立即 stale 且零 UI/落盘、代际+路径守卫、`config_file_change` 必须先 load 再触发补跑）；`test_javdb_app_restart_verification.py` 新增 1 例真实主窗端到端（同步化 `_spawn_check` + 桩 valid 校验，断言切配置返回时标签从 ⏳ 变 ✅）。JavDB_APP/Cookie 相关 7 套件 68 例全过。
+- **门禁**：改动文件 ruff check/format、mypy 715 文件、线程安全、except 括号全绿。
+
 ### Token归一化全库排查:ThePornDB各读取点统一剥Bearer前缀+两套归一函数裸前缀口径对齐(用户2026-12-22需求:再查查还有没有别的token归一化问题)
 
 - **审查范围**：全库 `Bearer` 出现点、`_normalize_token` / `normalize_theporndb_token` 两套归一函数、四个 token 配置字段（`theporndb_api_token`、`javdb_app_token{,_2,_3}`）的全部读取点、`auth[7:]` 三处、TMDB key。
