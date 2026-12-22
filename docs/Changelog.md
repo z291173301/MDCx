@@ -17,7 +17,7 @@
 - **三条顺序拆成三个彼此独立的模块**（需求 ⑤）：新增 `core/scrape_sites/field_priority/` 下 `field_order.py`（字段刮削顺序：首选站点 → 优先刮削组 → 兜底刮削组）、`thumb_order.py`（缩略图下载顺序：档位判定与分组）、`fanart_order.py`（剧照下载顺序：同一套档位口径的独立实现），三者**彼此零 import、互不影响、互不引用**，只共用配置层的 `TYPE_PRIORITY_SITES` 与新抽出的来源分档底座 `image_source.py`（只做分类，不含顺序逻辑）。来源分档从 `core/web.py` 抽到 `image_source.py` 是为了断掉 `web.py ↔ 顺序模块` 的循环引用；`web.py` 保留 `image_source_group` / `IMAGE_SOURCE_GROUP_NAMES` 同名再导出，既有调用点与测试不受影响。
 - **顺带修正的口径**：缩略图候选原先借用**海报**字段优先级收集（`poster_priority_config`），与「按字段优先级-缩略图依次下载」不符，改为按 `CrawlerResultFields.THUMB` 的类型字段优先级收集（`core/file_crawler.py`）；剧照候选本就按 `EXTRAFANART` 字段优先级收集，口径不变。
 - **测试**：新增 `tests/test_field_priority_download_order.py` 17 例，逐条钉住五项需求——首选图源档命中即停（含 Amazon→DMM→官网的档内回退）、只在字段优先模式生效、动漫里番缩略图与剧照都不用官网、其它类型优先组命中后不触发兜底刮削（`fallback_fetch` 零调用）、优先组全失败才落到兜底组、剧照三档分段（整组来源命中即停）、三个顺序模块源码级零互相 import、动漫里番不请求官网站点、缩略图候选按字段优先级-缩略图收集。`tests/core/test_duanju_show_level_images.py` 的 `_order_cover_candidates` 桩补 `**kwargs`（函数新增可选 `add_direct` 参数）。
-- **文档**：`docs/MEMORY.md`「站点与网络」新增两条长期口径（缩略图/剧照按档位分段命中即停 + 三模块独立；动漫里番没有官方网站）。
+- **文档**：`docs/MEMORY.md`「站点与网络」新增两条长期口径（缩略图/剧照按档位分段命中即停 + 三模块独立；动漫里番没有官方网站）；`docs/Development.md` §18.8 补 §18.8.1「缩略图 / 剧照下载按档位分段、命中即停」——三档模型表、早停口径、三模块分工、动漫里番不碰官网、缩略图候选改按字段优先级-缩略图收集。
 
 ### 严格代码审查与自动修复：按 docs/Code_Review_Prompt.md 逐项审查 TheJavDB 过墙流程与爬虫迁移，修 6 处缺陷 + 还原跨模块契约挂钩点（用户 2026-12-22 需求：按照 docs/Code_Review_Prompt.md 的要求审查代码并修复，完成后将 docs/Code_Review_Prompt.md 一并提交到 github）
 
