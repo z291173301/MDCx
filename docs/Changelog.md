@@ -8,6 +8,22 @@
 
 ## 2026-12-22
 
+### 严格代码审查与自动修复：按 docs/Code_Review_Prompt.md 逐项审查 TheJavDB 过墙流程与爬虫迁移，修 6 处缺陷 + 还原跨模块契约挂钩点（用户 2026-12-22 需求：按照 docs/Code_Review_Prompt.md 的要求审查代码并修复，完成后将 docs/Code_Review_Prompt.md 一并提交到 github）
+
+- **审查范围**：最近两次提交涉及的 TheJavDB 过墙 Cookie 自愈流程与 TheJavDB_JSON 爬虫迁移（936 行改动 / 21 文件），按提示词 A–G 维度逐项过，每条发现都有文件:行号与代码证据。发现统计：P0×0、P1×3、P2×2、P3×1，另 1 条 B 类（待确认）与 1 条 C 类（只报告）；已自动修复 6 处（均属 A 类：行为等价的最小修复）。
+- **[P1] 自动取新 Cookie 的并发守卫有竞态**：`cookie_checks.py` 的守卫锁原先按实例惰性创建（`getattr(self,…,None)` → 新建 → 赋值），启动自检线程与用户手动点击几乎同时到达时两个线程都读到「还没有锁」并各建一把，两个流程一起拉浏览器——Chromium 会把第二个进程移交给既有实例后秒退，第二个流程报「浏览器启动后立即退出」，用户看到一次莫名其妙的失败。**改法**：锁改模块级单例（导入即建，天然免掉 check-then-set 竞态）。**验证**：新增用例先占锁再调用，断言不再启动第二个取新流程。
+- **[P1] 新增界面/日志文案含全角括号，违反项目硬禁令**（`docs/Development.md` §10.9「界面文案一律不得出现（）」）：共 12 处用户可见字符串（`cf_gate.py` 9 处 + `core/cookie_check/thejavdb.py` + `core/thejavdb_cookie_refresh.py` 2 处 + `cookie_checks.py` + 设置页 2 条 placeholder），全部改写成冒号、逗号、感叹号衔接的直陈句，同批清掉中文与英文之间的多余空格。**验证**：新增 `tests/test_thejavdb_text_rules.py`——用 AST 扫出四个模块全部非 docstring 字符串字面量 + 设置页两条 placeholder，逐条断言不含「（」「）」，并按字面比对三条判定文案（项目惯例：界面文案没有 lint 守，靠测试逐字比对）。
+- **[P1] 过墙端口登记首写被异常吞掉，跨重启复用永远不生效**：本轮新增的 `_save_session_port` 用「r+」打开登记文件，首写时文件还不存在 → FileNotFoundError → 被 `except Exception` 吞掉 → 端口静默没记上。**改法**：先读后写、分开两次 open。**验证**：新增 2 例（按站点分键各记一条互不覆盖；登记文件损坏/非法端口读不出就当没有，不抛异常打断过墙流程）——这条是**新写的用例自己查出来的**。
+- **[P2] 直连白名单迁移漏了 www 变体**：白名单按「host==条目 或 host.endswith('.条目')」匹配，用户名单里写 `www.thejavdb.net` 盖不住 `thejavdb.net`（且 `www.thejavdb.net` 在 DNS 上是 NXDOMAIN），TheJavDB_JSON 会走代理出口，而 cf_clearance 与出口 IP 强绑定必然被重新挑战。**改法**：补域名时按去 www 的形态比对。
+- **[P2] 过墙端口登记是全局单条，两个过墙站点互相覆盖**：TheJavDB_JSON 与 JavLibrary 各拉一个浏览器时后启动的覆盖先启动的记录，跨重启只能找回其中一个。**改法**：登记文件改为按站点分键的字典。
+- **[P3] 站点值硬编码字符串**：`thejavdb_cookie_refresh.py` 的 `GATE_SITE_VALUE` 写死 "TheJavDB_JSON"。**改法**：改取 `Website.THEJAVDB_JSON.value`。
+- **[P1] 还原跨模块契约挂钩点（本条目自查发现，属上一提交引入的回归）**：上一条目把 `tests/crawlers/test_thejavdb.py` 的 6 个 `_case_test_*` 改成了 `test_*`，并断言「这些函数不被 pytest 收集、断言从未真正生效」——**该断言是错的**：它们是**跨模块契约矩阵**的挂钩点（`tests/crawlers/test_crawler.py` 的 `_CRAWLER_SYNC_CASES`/`_CRAWLER_ASYNC_CASES` 按名字取用），改名后矩阵取不到挂钩点，`test_crawler_sync_contract_matrix` 报 `AttributeError`。**改法**：6 个挂钩名还原为 `_case_test_*`，并更正上一条目里的错误表述。**验证**：`tests/crawlers/test_crawler.py` + `tests/crawlers/test_thejavdb.py` 24 例全过。
+- **顺带修的过期断言**：迁移后旧域已下线，四处测试仍钉着旧地址（`test_json_channels.py` 的「浏览器」详情页、`test_cf_gate.py` 的过墙探针、`test_network_check.py` 的 TheJavDB 探针、`test_thejavdb_cookie_refresh.py` 的成功文案）。
+- **B 类待确认（未改）**：启动自检线程里跑最长 300 秒的浏览器流程 → JavDB_APP 哨兵 join 该线程 → JavDB_APP 登录信息最多延后 5 分钟。方案：给启动路径单独设更短超时（如 120 秒），或哨兵不等取新流程。影响面：启动日志节奏；风险：缩短超时可能让用户来不及点验证框。
+- **C 类只报告（未改）**：端口存活性探测（CDP HTTP 2 秒超时）在 UI 线程执行，过墙入口点击时最多卡 2 秒；`_GATE_SESSIONS` 进程内状态与登记文件双份来源的同步边界。方案与收益见审查报告，属性能/架构层，按提示词 C 类不由本次直接动手。
+- **版本日期**：`LOCAL_VERSION` 在本次改动前后都已是 20261222（consts.py / pyproject / uv.lock / changelog 首段 / `scripts/bump.py --check` / 版本一致性测试 5 例六个同步点全绿）；用户运行的 3.0 (20261221) 是 2026-12-21 的旧打包产物，新代码打包后即显示 3.0 (20261222)。
+- **门禁与测试**：`scripts/check.py --skip-hook-install` 的 ruff format/check、mypy 710 文件、线程安全、except 括号全绿；本次相关 13 个套件全过；实网复测真浏览器取新 Cookie 2.4 秒 → 复查「✅ 连接正常！」，另起进程再取 0.1 秒（端口登记找回上次浏览器）→ 复查同样「✅ 连接正常！」。本提交另附 `docs/Code_Review_Prompt.md`（审查提示词本体）与 `docs/ROLLBACK-2026-12-19.md` 的删除态。
+
 ### TheJavDB_JSON 爬虫本体迁移到活接口：取数地址、载荷形状归一、直连白名单与存量配置迁移（用户 2026-12-22 需求：推一下 GitHub，把这次改动提交上去，接着修 TheJavDB_JSON 爬虫本体那个缺陷）
 
 - **承接**：上一条目（Cookie 检查自愈流程）把「爬虫本体迁移」明确留作另案——本条目补上。旧取数地址 `https://api.thejavdb.net/v1/movies/{番号}` 所在的域已整体下线（任意路径恒 404 且无正文），TheJavDB_JSON 刮削与「检测网络」页的该站探测双双失效（探测走的是同一份 `build_api_url()`）。
