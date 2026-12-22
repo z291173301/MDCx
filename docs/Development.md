@@ -763,7 +763,7 @@ wc -c <可疑文件>                   # 看磁盘实际字节
 - `image_source_group()` / `image_source_plan()` / `amazon_images_allowed()` / `_order_cover_candidates()` / `_order_poster_candidates()` / `_rank_image_indices()` 在 `core/web.py`。刮削阶段收集全部候选不做静态过滤；**不再预先裁剪 group 5**（`_prune_*_priority_only` 已删）。wuma 只保留官网(3)+其他(5)；extrafanart 不参与来源档排序但仍按类型门禁过滤 Amazon/DMM。
 - DMM 图片门禁（2026-11-21）：`dmm_images_allowed()` 放行 `YOUMA`/`DONGMAN`/`OFFICIAL`，与 Amazon 门禁共用 `_result_looks_like_other_type()` 复核；爬虫层 `upgrade_dmm_cover` 的 awsimgsrc URL 由下载层统一拦截。
 
-### 18.8.1 缩略图 / 剧照下载按档位分段、命中即停（2026-12-22）
+### 18.8.1 缩略图 / 海报 / 剧照下载按档位分段、命中即停（2026-12-22）
 
 上表的「来源档」是**档内定序**用的；2026-12-22 起下载层在此之上再分**三档**（数字越小越优先）：
 
@@ -774,13 +774,16 @@ wc -c <可疑文件>                   # 看磁盘实际字节
 | 2 | 兜底刮削组 | 该类型其余启用站点 |
 
 - **早停**：某一档拿到图就不再尝试下一档——首选图源档命中后不再尝试其它网站；优先刮削组命中后不再动兜底组（`fallback_fetch` 连兜底站点的请求都不发）；兜底组只在前面档位全失败后才按需补刮。**只在字段优先模式生效**（`scrape_like == "info"`），速度优先 / 指定网站模式保持原有一次性顺序下载。
-- **档内仍比对优选**：同一来源的多张候选按图片尺寸取更大的那张（沿用来源定序 + 尺寸选优管线），故「从 Amazon/DMM/官网下载的缩略图仍要比对优选」成立。
-- **三条顺序拆成三个彼此独立的模块**（`core/scrape_sites/field_priority/`，彼此零 import、互不影响、互不引用，只共用配置层 `TYPE_PRIORITY_SITES` 与来源分档底座）：
+- **档内仍比对优选**：同一来源的多张候选按图片尺寸取更大的那张（沿用来源定序 + 尺寸选优管线），故「从 Amazon/DMM/官网下载的缩略图仍要比对优选」成立；海报自动选优沿用原启用口径（仅未勾选「优先从Amazon、DMM、官方网站下载图片」时启用，`use_size_selection = poster_auto_best and not plan`）并收窄到**同档内**做直下/搜索图与 thumb 右裁剪的面积比较，不再跨档挑最大的那张。
+- **四条顺序拆成四个彼此独立的模块**（`core/scrape_sites/field_priority/`，彼此零 import、互不影响、互不引用，只共用配置层 `TYPE_PRIORITY_SITES` 与来源分档底座）：
   - `field_order.py` —— 字段刮削顺序（首选站点 → 优先刮削组 → 兜底刮削组）；
   - `thumb_order.py` —— 缩略图下载顺序（档位判定与分组）；
+  - `poster_order.py` —— 海报下载顺序（同一套档位口径的独立实现）；
   - `fanart_order.py` —— 剧照下载顺序（同一套档位口径的独立实现）；
-  - `image_source.py` —— 三者共用的**来源分档**底座（只做分类，不含顺序逻辑；从 `core/web.py` 抽出是为断掉 `web.py ↔ 顺序模块` 的循环引用，`web.py` 保留 `image_source_group` / `IMAGE_SOURCE_GROUP_NAMES` 同名再导出）。
+  - `image_source.py` —— 四者共用的**来源分档**底座（只做分类，不含顺序逻辑；从 `core/web.py` 抽出是为断掉 `web.py ↔ 顺序模块` 的循环引用，`web.py` 保留 `image_source_group` / `IMAGE_SOURCE_GROUP_NAMES` 同名再导出）。
 - **动漫里番不碰官网**：刮削层按类型过滤 `type_sites`（官网组站点连数据都不请求）；下载层三处 `_drop_official_*_candidates` 剔除官网来源的缩略图 / 海报 / 剧照候选；官网组的 MGStage 官方直构对里番同样不适用（`mgstage_images_allowed()` 对 DONGMAN 返回 False）。
+- **海报档位分段的接入点**：`web.py::poster_download` 在 `_build_poster_candidates` 之后按档位分组逐档尝试——档内先 `_order_poster_candidates` 定序（`add_direct=False`，直构候选已在分档前并入候选池），`POSTER_AUTO_BEST` 勾选时档内走 `_select_best_poster_candidate` 选优循环；兜底档先 `fallback_fetch()` 补刮再试，新候选里若混有前面档位成员（首选站点之外的优先组站点）先按原档位补试。速度优先 / 指定网站模式保持原有一次性顺序下载与全局自动选优。
+- **官网类型海报放行直下**（2026-12-22）：`POSTER_DIRECT_DOWNLOAD_TYPES` 补入 `OFFICIAL`——官方网站类型原先只走 thumb 右裁剪，海报无法享受「优先从Amazon、DMM、官方网站下载」档位；放行后官网档优先直下站点/Amazon/DMM 竖版海报，直下全部失败仍走既有 MGStage 兜底 → thumb 裁剪链，行为只增不减。
 - **顺带修正**：缩略图候选原先借用**海报**字段优先级收集（`poster_priority_config`），改为按 `CrawlerResultFields.THUMB` 的类型字段优先级收集，与「按字段优先级-缩略图依次下载」对齐。
 
 ### 18.9 演员名查号站点拆分（2026-11-23）
