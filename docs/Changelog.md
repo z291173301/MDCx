@@ -8,6 +8,14 @@
 
 ## 2026-12-22
 
+### 爬虫审查A类修复:Huangguoai时长转换空串/非数字崩溃+6个从未执行的契约用例补登记(用户2026-12-22需求:继续完成任务)
+
+- **P1 时长转换崩溃**：`crawlers/huangguoai.py::duration_text_to_minutes` 原实现直接 `[int(part) for part in text.split(":")]`，空串或站点 chip/badge 里出现非数字段时抛 ValueError 把整条刮削打挂（调用点在剧集页取站点文本）。`tests/crawlers/test_huangguoai.py` 里的用例明写断言「''→''、'abc'→''」，但该函数**从未被契约矩阵登记**，断言一直没跑，缺陷藏到现在。**改法**：int 转换包 try/except ValueError，不合法一律返回空串；合法 M:SS / H:MM:SS 输入输出完全不变。**验证**：''/'abc'/'::'/'-1:30' 均返回 ''，原有 4 个正常值不变。
+- **P2 六个孤儿用例补登记**：对比「各测试模块里的 `_case_test_*`」与「`tests/crawlers/test_crawler.py` 的 `_CRAWLER_SYNC_CASES`/`_CRAWLER_ASYNC_CASES` 登记项」，发现 6 个用例写好但从未登记、从未执行——test_base_types 的 placeholder_only_actors_become_missing、test_huangguoai 的 episode_pure_helpers / episode_release_fallbacks / episode_number_from_cd_part / duration_text_to_minutes、test_madou_club 的 search_only_checks_exact_title_number。全部补进同步矩阵（均为同步函数），其中时长那条正是能抓到上面 P1 的用例。补登后矩阵全过。
+- **机械扫描（102 个爬虫文件 / 29854 行）**：defusedxml、eval/exec、shell=True、verify=False、裸 except、凭据进日志、外部数据拼路径——全部 0 命中；`.group()` / `int()` / `xpath` 索引 / `split` 高位索引 / `.get()` 链式字符串方法逐条精读后仅上面 1 处真缺陷，其余均为 finditer 循环或已判空。49 处文案全角括号与 82 处 `except` 静默吞异常属存量系统性问题，按审查提示词 C 类只报告不动代码。
+- **同批入库（并行会话同日审出）**：iqqtv 年份提取遇到「令和5年」等非公历串时不再透传原串；mgstage_direct 番号带空格时解析侧与 raw_num 同口径去空格，避免 `str(int("1 111"))` ValueError；xcity 响应形状漂移按瞬时失败处理并过滤 sku 里的非 dict 成员；NFO 层三处同批修复。
+- **门禁与测试**：`scripts/check.py --skip-hook-install` 全绿（ruff format/check、mypy 715 文件、线程安全、except 括号）；全量离线 pytest 通过（仅 `tests/test_tvshow_append_real_files.py` 那 7 例改动前既有 ERROR）。
+
 ### FC2 刷新Cookie行重排：提示标签移到按钮与「自动关闭」之间、「闭」字右缘对齐密码输入框右缘；Cookie改为验证通过才回填+保存、验证失败自动填回原Cookie（用户 2026-12-22 需求：①✅连接正常等提示词在刷新Cookie按钮右侧自动关闭左侧打印，自动关闭向右移使「闭」字与密码输入框右缘严格上下对齐，密码及输入框位置保持不变 ②获取到最新Cookie并回填之前不修改已保存的Cookie，自动获取的Cookie只有验证通过后才显示在FC2 Cookie显示框并模拟点击保存按钮保存到JSON配置，验证失败则填回原本的Cookie）
 
 - **改动一·行内重排与右缘对齐**（需求①）：`horizontalLayout_fc2_login_check` 改为 **[刷新Cookie按钮][label_fc2_login_result 提示标签 Expanding][自动关闭勾选框]**——所有提示（登录流程状态、✅连接正常、❌失败原因）都落在按钮右侧、自动关闭左侧；垫块控件 `widget_fc2_auto_close_gap` 与 `_sync_cookie_check_gap` 里的整段动态对齐同步**删除**。右缘对齐不再需要任何动态代码：勾选框是按钮行**末项**、密码输入框是登录账号行**末项**，两行同在 gridLayout_10 同一网格列且行边距全 0，widget 右缘由布局天然钉死在同一列右缘（拉伸/字体/DPI/最大化还原都不会错位——上一轮「宽态缩窄漂移」这类问题从结构上不可能再发生）；「闭」字右缘 = widget 右缘（勾选框 Fixed 政策贴内容排布，QSS 无右侧 padding）。密码标签与输入框位置一字未动。manifest.json 移除垫块登记，`build_ui.py all` 重新生成。
