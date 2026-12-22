@@ -8,6 +8,13 @@
 
 ## 2026-12-22
 
+### JavDB_APP检查登录只影响本行:新增只落盘信号+整页回读时失效Token显示失败(用户2026-12-22需求:两三个JavDB_APP登录失败后手动登录成功其中一个,其他行也显示登录成功,实际并未登录)
+
+- **根因**：手动登录/启动自动登录成功后发 `exec_save_config` → `save_config()` + `load_config()` 整页回读；`load_config` 对三行 `label_javdb_app_login_result_*` 只按「配置里有无 Token」刷新，失败行配置里残留的旧失效 Token 被刷成「✅ Token已保存」——看起来像也登录成功了。
+- **修复**：①`main_window.py` 新增 `exec_save_config_only` 信号，`init.py` 接到新槽 `save_config_without_reload`，`settings_actions.py` 的新槽只调 `manager.save()` 落盘、不整页回读；②`cookie_check.py` 的手动 `_check_javdb_app_login` 与启动 `startup_check_javdb_app_token` 成功后一律改发 `exec_save_config_only`；③`load_config.py` 按 `is_javdb_app_token_disabled()` 健康表如实刷新——失效 Token 显示「❌ Token已失效」，账号与 Token 都清空时标签同步清空，不再残留旧判定文案。
+- **测试**：新增 `tests/test_javdb_app_login_isolation.py` 3 例（手动成功只替换本行 Token 且只落盘不回读、失败不动任何行、整页回读时失效 Token 显示 ❌）；`test_javdb_app_startup_token.py` 补 3 处断言（valid 不落盘、自动重登只落盘、三行刷新只落盘）；`test_javdb_duplicate_guards.py` 信号桩同步更名。27 例全过。
+- **门禁**：`scripts/check.py --skip-hook-install` 全绿（ruff format/check、mypy 715 文件、线程安全、except 括号）；全量离线 pytest 通过。
+
 ### 爬虫审查A类修复:Huangguoai时长转换空串/非数字崩溃+6个从未执行的契约用例补登记(用户2026-12-22需求:继续完成任务)
 
 - **P1 时长转换崩溃**：`crawlers/huangguoai.py::duration_text_to_minutes` 原实现直接 `[int(part) for part in text.split(":")]`，空串或站点 chip/badge 里出现非数字段时抛 ValueError 把整条刮削打挂（调用点在剧集页取站点文本）。`tests/crawlers/test_huangguoai.py` 里的用例明写断言「''→''、'abc'→''」，但该函数**从未被契约矩阵登记**，断言一直没跑，缺陷藏到现在。**改法**：int 转换包 try/except ValueError，不合法一律返回空串；合法 M:SS / H:MM:SS 输入输出完全不变。**验证**：''/'abc'/'::'/'-1:30' 均返回 ''，原有 4 个正常值不变。
