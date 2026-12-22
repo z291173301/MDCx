@@ -8,6 +8,14 @@
 
 ## 2026-12-22
 
+### JavDB_APP裸Bearer前缀Token不再显示⏳:空白Token全形态归一+重启链路复测确认不误判(用户2026-12-22需求:空白Token显示⏳这个也一起修了,重启验证那条链路再测一遍确认真不误判,把HEAD那个导入失败的报错修掉)
+
+- **缺陷**：`_normalize_token` 原来只认「bearer + 空格」并截掉 7 字符，但配置里只剩裸前缀（`Bearer ` / `bearer	` / `BEARER  `）时先 `strip()` 成 `"Bearer"`，不再匹配前缀条件，被当成有效 Token 显示「⏳ Token已保存，启动时自动校验有效性」，刮剥侧还拿它发请求。
+- **修复**：`_normalize_token` 补一条 `text.lower() == "bearer"` → 返回空串；同时避免误伤「恰好以 bearer 开头的 JWT 本体」（`bearerabc` 原样保留，不用 `startswith("bearer")` 一刀切）。至此 7 种空白形态（空串、空格、裸 Bearer 各大小写/空白变体）全部归一为空，UI 落 ⚠️「已填写账号，尚未登录」，与刮剥侧 get_stored_token 跳过空白 Token 同口径。
+- **重启链路复测**：`tests/test_javdb_app_restart_verification.py` 9 例全过——重启清空健康表后未验证 Token 只显示 ⏳（绝不假 ✅）；启动自检桩掉网络走全流程：好 Token 原样保留不误判、死 Token 自动重登换新 Token、自检后标签如实、再整页回读无残留；新增 7 例参数化覆盖全部空白 Token 形态，断言绝不出现 ⏳/✅。
+- **HEAD 导入**：复验 `from mdcx.crawlers.javdb_app import is_javdb_app_token_verified_ok` + `from mdcx.controllers.main_window.load_config import load_config` 均成功——此前断点（load_config 导入但 javdb_app 未定义）已在 8fc37326 修复并推送，本次再次确认。
+- **门禁**：我的文件 ruff check/format 与 mypy 全绿；JavDB_APP 相关 62 例全过。并行会话正在编辑的 theporndb token 文件未纳入本提交。
+
 ### JavDB_APP Token健康表键统一归一化:带Bearer前缀写入与裸串查询命中同一条目(用户2026-12-22需求:修完verified字段)
 
 - **缺陷**：健康表以原始 Token 串作键；`load_config` 查询侧走 `_normalize_token`（去 Bearer 前缀 + strip），而启动自检/刮削侧写入时可能传带前缀的配置原串——两侧不收口导致「已验证 Token 显示 ⏳」「已失效 Token 显示 ⏳」两种假象（实测：`mark_success('Bearer abc123')` 后健康表键为 `Bearer abc123`，`is_verified_ok('abc123')` 返回 False）。
