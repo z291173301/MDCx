@@ -8,6 +8,11 @@
 
 ## 2026-12-22
 
+### FC2「自动关闭」对齐基准从控件左缘细化为文字左缘：「自」字左缘逐像素对齐「密」字左缘（用户 2026-12-22 需求：自动关闭向左移动使得自动关闭这四个字的左缘与密码这两个字的左缘严格上下对齐，即自与密严格上下对齐）
+
+- **改动**：`layout_settings.py::_sync_cookie_check_gap` 的差值法对齐基准由「勾选框 widget 左缘 = 密码输入框左缘」改为「勾选框**文字**左缘 = 密码**标签**文字左缘」——勾选框 widget 左缘含 indicator 实占（全局 QSS `QCheckBox::indicator` 14px+间距），「自」字左缘按 `SE_CheckBoxContents` 内容区实测（MEMORY「文字右缘≠widget右缘」同款手法）；密码标签无内边距，「密」字左缘即 label.x()。垫块宽度 = 旧宽 +（目标x − 勾选框文字当前x），窄/宽两态逐像素钉死在 `test_cookie_check_gap.py`（断言同步改用文字左缘口径），密码框与标签位置不变。
+- **验证**：`test_cookie_check_gap` 3例全过（两态对齐+幂等）；ruff format/check、mypy、`uv run check` 全绿。
+
 ### FC2 刷新Cookie按钮右侧新增「自动关闭」勾选框：勾选状态写配置、启动自动读取、旧配置补键升级；勾选框与密码框严格上下对齐（用户 2026-12-22 需求：①刷新Cookie按钮右侧加一个自动关闭单选项，勾选在成功获取Cookie并回填后自动关闭打开的浏览器窗口，未勾选不自动关闭 ②是否勾选自动关闭要写入配置文件，启动时自动读取，旧配置自动升级 ③自动关闭与密码严格上下对齐，密码位置保持不变）
 
 - **改动一·界面**：`views/ui/setting_tabs/cookie.ui` 的 `horizontalLayout_fc2_login_check` 行在刷新Cookie按钮与结果标签之间插入定宽垫块 `widget_fc2_auto_close_gap` + 勾选框 `checkBox_fc2_auto_close_browser`（文案「自动关闭」，tooltip 说明勾/不勾的行为），两控件名登记进 manifest.json 的 setting_cookie 映射后 `build_ui.py all` 重新生成 `page_setting/cookie.py`。
