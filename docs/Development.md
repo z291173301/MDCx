@@ -6,7 +6,7 @@ MDCx 开发文档（精炼版）。只记架构、模块职责与**现行口径*
 > **章节编号被代码与测试注释引用，保持不变。**
 
 **章节索引**：1 项目结构 / 2 架构 / 3 核心模块 / 4 爬虫框架 / 5 网络层 / 6 缓存 / 7 配置 / 8 依赖 / 9 测试 /
-10 代码规范（10.1–10.47） / 11 状态区图标 / 12 筛选框 / 13 版本号 / 14 构建发布 / 15 迁移 / 16 命令行 /
+10 代码规范（10.1–10.48） / 11 状态区图标 / 12 筛选框 / 13 版本号 / 14 构建发布 / 15 迁移 / 16 命令行 /
 17 大图预览 / 18 专题调研笔记 / 19 界面文件拆分 / 20 八页面界面与功能逻辑分离。
 
 ---
@@ -578,6 +578,26 @@ wc -c <可疑文件>                   # 看磁盘实际字节
 **守门**：`tests/test_ui_structure.py::test_generated_modules_use_lf_line_endings` 断言全部生成模块不得含 CRLF。该用例**独立成例**，不与 sync 用例共循环——共循环时 sync 先红会中断循环，行尾用例轮不到执行等于白写。反向验证路径必须是**改坏 build 侧的 `newline` 参数**（两个用例各自独立报红）；直接往产物注入 CRLF 无效，前置的 build 会先把它覆写回 LF。
 
 **范围不止 UI**：`scripts/` 下任何生成文本的脚本都适用同一条；仓库 `.bat` 是**相反**规矩（必须 CRLF，见 `docs/MEMORY.md`「Windows 打包与发布」），两者不冲突——`.py`/`.md`/`.json` 走 LF，`.bat` 走 CRLF。
+
+---
+
+### 10.48 TheJavDB 取数接口迁移与过墙 Cookie 自愈流程（2026-12-22 定规）
+
+**背景与真因**：用户在启动日志里看到「❌ TheJavDB连接失败！请检查网络或代理设置！」，第一反应是网络/代理故障。2026-12-22 实测定性：**与网络无关**——旧取数地址所在的域 `api.thejavdb.net` 已整体下线（`/v1/`、`/v1/movies/{番号}`、`/movies/{番号}` 任意路径恒 HTTP 404 且无正文），而共享请求通道把非 200 记成传输层错误串（`GET … 失败: HTTP 404`），判定侧据此落进「连接失败」分支。同一份**可用**的 cf_clearance 因此被误判失败。
+
+**活接口在哪**：网页版 SPA 是 React 应用，取数走**同源** `/api/v1`——`https://thejavdb.net/api/v1/movies/{番号}` 返回 200 + 含 `universal_id` 的完整 JSON（对比实测：同地址带浏览器指纹直连 200；旧域恒 404）。定位手段：抓首页 HTML → 取 `/assets/*.js` → 在 bundle 里搜 `/api/v1/movies/:universalId`（路由串在 JS 里，不在 HTML 里）。
+
+**规矩**：
+
+1. **活接口单一来源**：`crawlers/thejavdb.py::LIVE_API_BASE` + `build_live_api_url()` 是「活接口」唯一出处，Cookie 检测探测地址从它取；**爬虫本体迁移另案处理**（新接口载荷字段由字符串变 `{public_id, name}` 对象，`TheJavdbMovie` 模型要跟着改，属独立缺陷，不得在无关改动里顺手改）。
+2. **过墙 host 键跟探测地址同源**：`thejavdb_gate_host()` 取探测地址的主机名（现值 `thejavdb.net`）。这是硬要求——调用方探测前要 `cf_gate.discard_host()` 清旧登记，若存储键与探测 host 不一致，旧 Cookie/UA 会在 `AsyncWebClient` 注入时反压本次探测，验的就不是刚粘贴/刚取回的值了。`cf_gate.GATE_DOMAINS` 的键同步改为主域，`api.thejavdb.net` 由子域匹配规则自动覆盖。
+3. **HTTP 4xx/5xx ≠ 连接失败**：换 Cookie 救不回 404/5xx，只有真传输层失败（连接被拒/超时/DNS）才提示「❌ 连接失败！请检查网络或代理设置！」。非 200 在共享通道里表现为传输层错误串，判定侧须从错误串解析 `HTTP {code}` 再分流，否则错误状态会永久冒充网络故障。
+
+**自愈流程（用户 2026-12-22 需求）**：检查判定为「当前这份 Cookie/UA 用不了」（`unreachable`/`invalid`/`needed`）→ 自动拉起本机 Chrome/Edge 打开 `https://thejavdb.net/` → 轮询捕获 `cf_clearance` 与**当时的 UA**（两者强绑定，必须同一次过墙会话）→ 回填 Cookie 框与 UA 框 → **自动再跑一次检查**，复查结论为最终状态。判定为 `valid` 时**不触发**（用户明确要求），`unknown` 也不触发（换 Cookie 未必有用）。
+
+**过墙浏览器的坑（同 profile 只能开一个实例）**：Chromium 会把二次 Popen 移交给既有实例后**秒退**，调试端口随之起不来——表现是「CDP调试端口未就绪」这种天书。两条对策：①端口登记文件 `userdata/cf_gate_session.json`（app 重启后据此找回仍开着的浏览器，端口仍应答即复用，不再新起进程）；②进程秒退时报「已有过墙浏览器窗口在运行，请先关闭它再重试」，别报「未就绪」。实测跨进程第二次取新 0.1 秒命中（端口找回），首次 4.5 秒（真浏览器自动过 CF 挑战）。
+
+**分工**：`core/thejavdb_cookie_refresh.py` 只管「取」（叶子模块，不碰 GUI）；界面层（`controllers/main_window/cookie_checks.py`）负责回填与复查；浏览器与 CDP 机制归 `mdcx/cf_gate.py`（新增阻塞式 `capture_site_cookie()`，与 fire-and-forget 的 `launch_and_monitor()` 相对）。启动自检与手动「检查cookie」按钮共用同一条链路，带非阻塞锁防重入。
 
 ---
 

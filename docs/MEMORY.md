@@ -159,6 +159,9 @@ Qt 生命周期 · 崩溃与内存 · UI 排错 · 并发与网络库 · 站点�
 - **预告片探测与下载以「下载预告片」勾选为唯一前提**（2026-12-02 严规）：没勾时任何情况下不发预告片网络请求；主题视频不再例外（未勾时只有本地已存在预告片才复制生成）。
 - **日志页始终不自动滚到底**（2026-11-29）：追加/展开失败列表都不得改变阅读位置；任何滚到底行为不许加回。
 - **TheJavDB_JSON 与 JavDB 完全解耦且已退出演员工具**（2026-12-06）：三站代码不得混在一起、不得相互引用；分页取号站点必须入 `_SELF_MANAGED_BUDGET_SITES`；详情补充分批续预算。
+- **TheJavDB 取数接口已迁同源，Cookie 检测走活接口**（2026-12-22 实测定规）：网页版 SPA 实际调 `https://thejavdb.net/api/v1/movies/{番号}`（200 + 真实 JSON），旧域 `api.thejavdb.net` 已整体下线（任意路径恒 404）——`crawlers/thejavdb.py::LIVE_API_BASE` 是「活接口」单一来源，Cookie 检测探测地址取 `build_live_api_url()`；**爬虫本体迁移（含载荷字段由字符串变 `{public_id,name}` 对象）另案处理，不得顺手改**。过墙 host 键 = `thejavdb.net`（cf_clearance 按 `.thejavdb.net` 通配域签发，`api` 子域由子域规则自动覆盖）。
+- **Cookie 检测判定：HTTP 4xx/5xx ≠ 连接失败**（2026-12-22 定规）：换 Cookie 救不回 404/5xx，只有真传输层失败（连接被拒/超时/DNS）才提示「❌ 连接失败！请检查网络或代理设置！」并触发自动取新 Cookie；HTTP 状态错误单列「⚠️ 接口返回 HTTP {code}（与Cookie无关）」。非 200 响应在共享通道里记成传输层错误串（`... 失败: HTTP {code}`），判定侧须从错误串解析状态码再分流。
+- **过墙浏览器同 profile 只能开一个实例**（2026-12-22 定规）：Chromium 把二次 Popen 移交给既有实例后秒退，调试端口起不来——过墙会话按端口登记文件 `userdata/cf_gate_session.json` 跨重启找回（端口仍应答即复用），进程秒退时报「已有过墙浏览器窗口在运行，请先关闭它再重试」，不许报「未就绪」天书。
 - 探测与检测：18+ 年龄门一律选成人入口（`crawlers/base/age_gate.py`）；**刮削探测必须复用真实抓取路径**（经 `crawler._fetch_search`，不 raw request）；**探测全站直达详情页、搜索优先直连为例外**（22 个例外在 `DIRECT_PROBE_SITES`，两集合相等由测试钉死）；**AIO 三站探测同打详情页**（AVMOO_JSON/AVSOX_JSON/1Pondo_JSON 地址见 §10.31）；**探测爬虫 base 剥探测路径统一走 `_probe_crawler_base(spec)`**（两边 rstrip("/")）。
 - **TheMovieDB_JSON**：网络检测下拉独立一项（「聚合：电影/电视」），不依赖 API Key，检测/缓存徽标走检测项名键；`api_key=` 展示一律脱敏；共用逻辑在 `core/themoviedb.py`。见 §10.32。
 - **LibreDMM 网页版刮削器已注册，勿删**（2026-12-01）：`hidden_in_ui()` 只作 JSON 兜底；检测探测同打 `/movies/IPX-535`；**且是有码番号组的兜底刮削源**（启用名单与该组各字段优先级 `type_field_config.site_prority` 两处都要有——运行时按字段取站是 `f_sites = [s for s in type_field_config.site_prority if s in type_site_set]`，只进启用名单永远不会被请求；存量由迁移 `_migrate_libredmm_youma_fallback` 补齐，用户删掉 JSON 版视为不要这一家、不硬塞回）。

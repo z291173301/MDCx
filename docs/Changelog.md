@@ -8,6 +8,14 @@
 
 ## 2026-12-22
 
+### TheJavDB 检查Cookie 失败自动取新Cookie：查清「连接失败」真因 + 自动从thejavdb.net取最新Cookie回填并自动复查（用户 2026-12-22 需求：启动/手动检查提示❌TheJavDB连接失败时自动从https://thejavdb.net/取最新Cookie回填并自动复查，检测到有效就不启动取新流程）
+
+- **真因（实测，非猜测）**：用户报的「❌ TheJavDB连接失败！请检查网络或代理设置！」并非网络故障——旧探测地址 `https://api.thejavdb.net/v1/movies/{番号}` 所在的域**已整体下线**（`/v1/`、`/v1/movies/{番号}`、`/movies/{番号}` 任意路径恒 HTTP 404 且无正文）。共享请求通道把非 200 记成传输层错误（`GET … 失败: HTTP 404`），判定便落进「连接失败」分支——用户本机那份**可用**的 cf_clearance 也被判失败。对照实验：同地址带浏览器指纹（curl_cffi chrome152）直连 200 + 真实 JSON；用**本机真实配置**里的 Cookie+UA 跑 `check_thejavdb_cookie` 复现出「❌ 连接失败」；网页版 SPA 的 JS bundle 里接口路径为 `/api/v1/movies/:universalId`，同源实测 `https://thejavdb.net/api/v1/movies/SSNI-545` 返回 200 + 含 `universal_id` 的完整 JSON。
+- **改动四层**：①`core/cookie_check/thejavdb.py`：探测地址改指活接口（`crawlers/thejavdb.py` 新增 `LIVE_API_BASE` + `build_live_api_url()` 作单一来源，爬虫本体的载荷字段迁移另案处理不顺手改）；判定新增「HTTP 状态错误」分流（错误串解析 `HTTP {code}`，4xx/5xx 报「⚠️ 接口返回 HTTP {code}（与Cookie无关）」，不再冒充「连接失败」）；过墙 host 键随探测地址改为 `thejavdb.net`（`cf_gate.GATE_DOMAINS` 键同步改为主域，`api` 子域由子域规则自动覆盖，注入路径不变）。②`core/thejavdb_cookie_refresh.py`（新模块，只管「取」不管 GUI）：拉起本机 Chrome/Edge（独立 profile + CDP 调试端口）打开 `https://thejavdb.net/` → 轮询捕获 `cf_clearance` 与**当时的 UA**（两者强绑定，必须同源）→ 拼请求头格式回传。③`cf_gate.py`：新增**阻塞式** `capture_site_cookie()`（与 fire-and-forget 的 `launch_and_monitor` 相对，供后台线程直接拿结果）、`_poll_pages_multi()`（多域优先序：主域先命中）、端口登记文件 `userdata/cf_gate_session.json`（跨重启找回仍开着的过墙浏览器）与 `_reuse_gate_browser()`/`_launch_gate_browser()` 复用层。④界面层 `cookie_checks.py`：判定为「当前Cookie用不了」（`unreachable`/`invalid`/`needed`）→ 自动取新Cookie → 回填 Cookie 框与 UA 框 → **自动再跑一次检查**，复查结论为最终状态；判定为 `valid` 时**不触发**（用户明确要求），`unknown` 也不触发；启动自检与手动按钮共用同一条链路，带非阻塞锁防重入。
+- **实测（真浏览器 + 真网络，非打桩）**：第 1 次取新 4.5 秒（Chrome 自动过 CF 挑战，捕获到 cf_clearance）→ 用新 Cookie 复查得「✅ 连接正常！」；**另起进程**再取一次 0.1 秒（端口登记文件找回上次仍开着的浏览器，未新起进程）→ 复查同样「✅ 连接正常！」；用用户本机真实配置里的旧 Cookie+UA 复查，也从「❌ 连接失败」变为「✅ 连接正常！」。过墙浏览器实例用 CDP `Browser.close` 收尾，未留残留窗口。
+- **测试**：新增 `tests/test_thejavdb_cookie_refresh.py` 8 例（取数域与优先级、请求头格式、成功路径取值、捕获失败/缺UA/缺cf_clearance 三类半截结果不误判成功、进度提示透传、参数缺失不拉浏览器）；`tests/test_thejavdb_startup_check.py` 补 3 例（判定有效时**绝不**启动取新流程、判定不可用时自动取新并回填且复查结论为最终状态、「连接失败」触发取新）；`tests/test_thejavdb_cookie_check.py` 补 2 例（HTTP 404/502 不再报「连接失败」、探测地址指向活接口）；旧断言随 host 键变更同步更新。相关套件 62 例全过；全量离线 pytest 通过（`tests/test_tvshow_append_real_files.py` 的 7 例 ERROR 为**改动前既有**问题，`git stash` 后原样复现，与本次无关）。
+- **文档**：`docs/MEMORY.md`「站点与网络」新增四条长期口径（活接口单一来源且爬虫迁移另案、HTTP 4xx/5xx ≠ 连接失败、过墙同 profile 单实例与端口登记、TheJavDB host 键口径）。
+
 ### TheJavDB 取UA状态提示改打印在「浏览器标识」按钮右侧（用户 2026-12-22 需求：✅已获取浏览器UA并填入向下向右移动打印在浏览器标识按钮右侧）
 
 - **现象**：取 UA 的三条状态（⏳正在获取浏览器UA / ✅已获取浏览器UA并填入 / ❌获取浏览器UA失败）走共用信号 `set_thejavdb_status`，落点是第 23 行 `label_thejavdb_cookie_result`——那个标签在「检查cookie」按钮右侧、UA 输入框**上方**，整条提示因此偏左上，离触发它的「浏览器标识」按钮很远。
