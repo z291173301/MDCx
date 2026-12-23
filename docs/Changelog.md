@@ -8,6 +8,14 @@
 
 ## 2026-12-23
 
+### Cookie/Token 多配置文件自动同步独立模块：验证通过的凭据同步写入同目录全部配置（2026-12-23 用户需求）
+
+- **新增独立模块 `mdcx/core/cookie_sync.py`（供现有与后续功能统一调用）**：维护 `COOKIE_TOKEN_FIELDS`（「软件设置-Cookie」全部 Cookie/Token 及强绑定伴随字段）与 `FIELD_GROUPS`（联动组），提供 `queue_cookie_sync` / `flush_pending_cookie_sync` / `sync_cookie_tokens` / `sync_from_current_config` / `discard_pending_cookie_sync` / `expand_cookie_sync_fields`，以及 `CookieSyncReport` 结果对象。以当前配置为唯一真源，仅更新同目录其余 MDCx 配置文件（排除 `license.json` 与无关 JSON）中指定凭据字段，其它设置逐字保留；写入沿用 `ConfigManager._write_config_text`（Windows 保留 ACL、POSIX 原子替换）、`RLock` 串行，单文件损坏/占用只记日志并汇入 `report.errors`，不打断主配置保存。
+- **联动字段同源同步**：`thejavdb` 携带 `thejavdb_user_agent`（`cf_clearance` 与 UA 逐字符绑定）；`javdb_app_token{,_2,_3}` 携带同槽 `javdb_app_username/password` 及共用的 `javdb_app_device_id/secret`，避免切到别的配置后 Token 与账号/设备脱节；`theporndb_api_token` 一并纳入凭据一致性范围。
+- **验证通过后统一入队、保存后刷新**：后台检测线程在判定 `valid` / Token 登录成功时只登记字段名（不写值），主线程 `manager.save()` 成功后由 `settings_actions._flush_cookie_sync_after_save` 从已归一化的 `manager.config` 读取实际落盘值再同步，保证与当前配置逐字一致、无跨线程读写；保存失败清空待同步队列，同步异常不影响当前配置保存与主流程。
+- **全路径接线（覆盖需求 1/2/3）**：FC2「刷新Cookie」与「检查cookie」(`_apply_fc2_check_verdict`)、JavDB Cookie 三槽检查 (`_apply_javdb_cookie_result`)、JavDB_APP 手动「检查登录」与启动/切配置自动重登 (`_check_javdb_app_login` / `_auto_login`)、FC2CMADB / JavBus / AVEntertainments / TheJavDB（含自动取新Cookie复查，`_check_thejavdb_cookie`）、ThePornDB API Token 验证成功 (`core/token_check/theporndb.py`) 均接入；验证失败/未通过不登记同步。
+- **测试**：新增 `tests/core/test_cookie_sync.py` 29 例（字段全集与联动展开、五份示例配置增量同步与其余设置保真、JavDB_APP 槽位联动、TheJavDB UA 绑定、license/无关 JSON 跳过与坏文件错误隔离、无变更不写盘、队列刷新/清空、各站验证通过/失败接线、保存入口落盘联动、清单每字段独立同步）；`tests/conftest.py` 的 `_DummyManager` 补齐 `_write_config_text` 以对齐真实配置写入器。
+
 ### 依赖全量对齐本机全局版本：openai 3.74.1→3.76.1 + pygments/types-webencodings 传递依赖随升（2026-12-23 用户需求：所有软件包更新到本机版本）
 
 - **基准与漂移核对**：按 `docs/Development.md` §8「依赖升级军规」，「本机版本」以全局环境 `C:\Program Files\Python315` 为准而非项目 `.venv`；逐项比对 108 项 lock 包、50 项声明依赖（37 主 + 13 dev）、106 项 `.venv` 实装包与 113 项全局包，共同包中仅 3 项落后于全局：`openai` 3.74.1→**3.76.1**（直依赖）、`pygments` 2.21.0→**2.21.1**（rich 传递）、`types-webencodings` 0.6.0.20261104→**0.6.0.20261223**（types-lxml 传递）；其余 105 项 lock 包与全局逐项一致。全局独有且不在项目依赖图中的 8 项（`greenlet`/`imagehash`/`pip`/`py-spy`/`pywavelets`/`pywin32`/`scipy`/`uv`）属本机独立安装的工具/包，不纳入项目声明与 lock，未改动。
