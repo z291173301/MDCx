@@ -8,6 +8,12 @@
 
 ## 2026-12-23
 
+### 主日志刮削段块间空行+分隔线统一包边:启动扫描/并发线程块各段首尾112格线与空行,版本横幅与启动自检不加分隔线(用户2026-12-23提供10:26:53真实日志前后对照:版本行后直接接「启动自检」、自检末尾无分隔线;⏰开始时间前起块、首个🧵线程块前收边;每个🏖/⏸/完成块尾分隔线后留空行)
+
+- **`controllers/main_window/window_ops.py`**：移除版本横幅后的 112 格分隔线、`_start_startup_checks` 哨兵线程在最后一个 JavDB_APP 登录行之后补的分隔线及临时 `LOG_SEPARATOR_LINE` 常量——版本横幅直接接「启动自检」提示行，自检末尾不收边。
+- **`core/scraper.py`**：新增 `LOG_BLOCK_BOTTOM = f"{LOG_SEPARATOR_LINE}\n"`；两处 `⏰ 开始时间` 起块改为 `f"\n{LOG_SEPARATOR_LINE}\n ⏰ 开始时间：…"`（自带前置空行）；`_run` 初始化 `_launch_section_closed`，首个完整日志块（🧵 行）输出前只补一条启动扫描段块尾线（紧跟的 🧵 顶线自带前置空行，两条线之间正好空一行）；🏖 进度行、⏸ 休息提示、无间歇刮削兜底三处块尾统一改用 `LOG_BLOCK_BOTTOM`，把并发插入的「🕷 …开始刮削：N/M」行与下一块隔开。
+- **测试**：新增 `tests/test_log_section_separators.py` 4 例（分隔线常量对齐、版本横幅直接接启动自检、自检末尾无分隔线、按主日志入队清洗口径校验完整四段骨架）；日志分隔线/日志页队列/启动自检/短剧展示模拟等 6 套件 67 例全过，ruff check/format 0 issue。
+
 ### 国产短剧番号定稿「剧名.年份.S季号E起始[-E结束]」点分季集形态:单集文件命名不再带「.第N集」段+设置页预览样例同步(用户2026-12-23需求:①番号用「剧名.年份.季号.E集号-E集号」「剧名.年份.季号.E集号」形式,剧名/年份/季号/集号之间都要加.,正确是母上攻略.2026.S01E22-E25、妈妈陪儿子高考.2026.S01E01,错误是母上攻略2026S01E22-E25、妈妈陪儿子高考2026S01E01粘连形态;②预览样例「number=母上攻略.2026-E22, studio=AAA, originaltitle=Original Title definition=4K」改成「number=母上攻略.2026.S01E22-E25, originaltitle=Title definition=4K」、「number=ABC-123, studio=AAA, originaltitle=Original Title definition=4K」改成「number=ABC-123, studio=AAA, originaltitle=Title definition=4K」;③命名不要写入第N集:妈妈陪儿子高考.2026.S01E01.第1集→妈妈陪儿子高考.2026.S01E01、妈妈陪儿子高考.2026.S01E06.第6集-poster→妈妈陪儿子高考.2026.S01E06-poster、妈妈陪儿子高考.2026.S01E10.第10集-thumb→妈妈陪儿子高考.2026.S01E10-thumb,参考F:\国产短剧\JAV_output\妈妈陪儿子高考 (2026)、F:\国产短剧\JAV_output\母上攻略 (2026)下的文件命名)
 
 - **番号口径升级（覆盖同日早些「剧名.年份-E22-E25」形态）**：`file_duanju.build_canonical_duanju_number` 输出 `剧名.年份.S01E22-E25`（多集合并首尾集号都写）/ `妈妈陪儿子高考.2026.S01E01`（单集，不带 `.第N集`）——`core/tvshow/episode_index.py` 新增统一函数 `format_episode_stem_tail`：单集 ``.S01E22``、多集合并 ``.S01E22-E25``（季号只在首集出现一次、终点裸 `E25`，与 emby/jellyfin 多集文件口径一致），`SEASON_NUMBER=1`（短剧固定第 1 季）随函数迁到 episode_index.py、output.py 从此转出避免两处漂移；展示番号（file_duanju）与输出文件名（tvshow.output）共用此函数，保证日志番号与落盘主干逐字符一致。
