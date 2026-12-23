@@ -8,6 +8,12 @@
 
 ## 2026-12-23
 
+### 依赖全量对齐本机全局版本：openai 3.74.1→3.76.1 + pygments/types-webencodings 传递依赖随升（2026-12-23 用户需求：所有软件包更新到本机版本）
+
+- **基准与漂移核对**：按 `docs/Development.md` §8「依赖升级军规」，「本机版本」以全局环境 `C:\Program Files\Python315` 为准而非项目 `.venv`；逐项比对 108 项 lock 包、50 项声明依赖（37 主 + 13 dev）、106 项 `.venv` 实装包与 113 项全局包，共同包中仅 3 项落后于全局：`openai` 3.74.1→**3.76.1**（直依赖）、`pygments` 2.21.0→**2.21.1**（rich 传递）、`types-webencodings` 0.6.0.20261104→**0.6.0.20261223**（types-lxml 传递）；其余 105 项 lock 包与全局逐项一致。全局独有且不在项目依赖图中的 8 项（`greenlet`/`imagehash`/`pip`/`py-spy`/`pywavelets`/`pywin32`/`scipy`/`uv`）属本机独立安装的工具/包，不纳入项目声明与 lock，未改动。
+- **声明三件套同步**：`pyproject.toml` 与 `requirements.txt` 的 `openai` 下限 `>=3.74.1`→`>=3.76.1`，`pyproject.toml` 中 `jiter` 行注释的版本引用同步为 `openai 3.76.1`；`uv lock --upgrade-package openai --upgrade-package pygments --upgrade-package types-webencodings`（带 `UV_DEFAULT_INDEX` 清华镜像解析，lock 的 registry 不落盘）精确升级，仅这 3 个包的版本与哈希变动，其余 105 包与 lock index 未动；`uv sync --locked` 把 `.venv` 同步至同一版本。
+- **验证**：`uv lock --check`、`uv sync --locked --dry-run`（Would make no changes）、`python -m scripts.sync_ruff_version --check`、`uv run quick-check` 与 `uv run check --skip-hook-install` 全过（ruff format/check、mypy 721 文件零问题、线程安全与 except 括号守卫）；lock / 全局 / `.venv` 三方共同包逐项零漂移，50 项声明下限与 lock 版本完全一致，`openai 3.76.1` / `pygments 2.21.1` 导入实测正常。
+
 ### 全量测试用例集压减至 3000 例以下 + 同名原图事务测试缺失目标目录修复
 
 - **压减结果**：pytest 全量收集用例 4585 → **2897**（< 3000），减少 1688 例（约 36.8%）；删除 `tests/` 顶层 288 个一次性 UI 几何/对齐/间距补丁、静态同步契约、CI/构建/脚本元测试、真实网络页面及主题重复测试文件，保留 87 个顶层核心文件与 `tests/core`（43 文件 / 752 例）、`tests/crawlers`（61 文件 / 335 例）全部；生产与运行代码零改动。
