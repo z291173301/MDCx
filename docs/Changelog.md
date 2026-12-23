@@ -8,6 +8,27 @@
 
 ## 2026-12-23
 
+### 图片超分重构为「整轮图片下载/裁剪完成后统一批量处理」+独立管线模块+临时暂存目录强制分层删除(用户2026-12-23需求:超分一律在所有图片下载裁剪完成后执行;功能拆成独立模块供其他/未来功能调用;裁剪成品超分前先放临时目录,超分后从事务移动到目标,移动覆盖与国产短剧/视频/STRM同一套事务;临时目录在所有图片移动完成后自动删除,部分移动失败也要在任务全部进入成功/失败列表后删除;删除先整目录,失败进目录逐文件删再删目录,每级失败仅提权管理员重试一次,再失败不再重试)
+
+- **新增 `core/image_sr_pipeline.py`（独立可复用批量管线）**：`ImageSrBatch` 收集器按绝对路径去重登记 `SmallImageJob`（短剧单边 height/width+threshold）/`PosterImageJob`（海报最长边）；`drain()` 串行执行「前置判定过滤 → `shutil.copy2` 复制成品到 `userdata/sr/staging/batch_<pid>_<id>/<4位序号>/<原文件名>`（保留原名让 ✨ 日志显示真实文件名、子目录防同名撞车）→ 在暂存副本上调原 `maybe_upscale_if_small`/`maybe_upscale_poster`（预设选择/产物校验/换工具回退全部复用）→ 成功后经 `core/file_replace.replace_file_transactional` 把产物事务覆盖回最终目标（旧图同目录备份→移动含 UAC→删备份→失败整体回滚）」；不满足超分条件/超分失败/事务失败均不投递，目标原图不动。提供活动批次桥 `activate_batch/deactivate_batch/current_batch/submit_small/submit_poster` 与一次性入口 `run_image_sr(jobs)` 供其他功能直接复用。
+- **临时目录强制删除 SOP `force_remove_staging_tree`**：所有任务（含事务投递失败）处理完后的 `finally` 与停止/异常路径的 `discard()` 统一调用——①整目录普通 `rmtree`（`_normal_rmtree` 对只读位先 `chmod S_IWRITE` 重试）；②仍在则 `elevated_delete_file(root)` 提权整目录删除一次（Windows `rd /S /Q` UAC / POSIX `sudo -n rm -rf`）；③仍在则进入目录自底向上：文件逐一 `unlink`，失败的对该文件提权删除一次；空目录自深向浅 `rmdir`，失败的子目录提权一次；root 已在第②步用过整目录提权，末级只普通 `rmdir` 不重复弹 UAC；④最终残留返回 `StagingCleanupReport(removed=False, leftover_files)` 并打一条 🟠 日志，不再重试（避免 UAC 风暴）。整个清理吞异常，不影响成功/失败列表与收尾。
+- **`core/scraper.py` 接线**：`Scraper.__init__` 持有 `image_sr_batch`；`run()` 开头 `activate_batch`（对 `Scraper.__new__` 构造的取消测试替身用 `getattr` 懒补批次）、`finally` 还原活动批次并 `discard()` 兜底清理；`_run` 在 `_run_tasks_with_limit` 全部结束+`save_success_list`+停止检查之后、收尾 `\n`+112 分隔线清理块之前调新增的 `_drain_image_sr_batch()`（异常再兜一层）。
+- **6 处即时超分调用全部改为登记**：`core/scraper.py::_download_images`（poster 成功判定后：短剧 thumb=height/poster=width/fanart=height，其他类型 poster）、`core/web.py` 本地同名竖海报落位分支与 `_try_cover` 网络竖图 `_orient_episode_image` 改名后两处 `submit_small(..., dim="width")`、`core/web_duanju.py` 三处裁剪完成点（`ensure_episode_horizontal_thumb`、`ensure_show_level_horizontal_thumb` 直接复制横图分支与居中裁剪分支）改为 `submit_small(..., dim="height")`；生产代码中 `maybe_upscale_*` 从此仅被 `image_sr_pipeline` 调用，短剧「先超分后裁剪」的重复/错位超分随之消除，✨ 完成日志集中在整轮收尾段。
+- **`core/super_resolution.py`**：抽出纯前置判定 `small_image_sr_plan(path,*,dim,threshold)->(value,preset,scale)|None` 与 `poster_image_needs_sr(path)`（=`_sr_trigger_ok`），`maybe_upscale_if_small` 改为复用同一判定，管线暂存前过滤与引擎内部口径永不漂移。
+- **测试**：新增 `tests/core/test_image_sr_pipeline.py` 13 例（去重/None、活动批次桥、真实事务覆盖成功并校验尺寸/备份清理/暂存删除、海报口径、尺寸过滤不复制不投递、超分失败不调事务保原图、缺失文件、discard 清理、强制删除 SOP 4 例：普通删除不提权/整目录提权一次/逐文件提权顺序/持续失败有界且每目标至多提权一次、`run_image_sr` 一次性入口）；`tests/test_super_resolution.py` AST 哨兵改写为 `test_scraper_registers_poster_sr_after_download_success`（登记在 `poster_task.result()` 后、下载段不再即时超分、`_drain_image_sr_batch` 位于 `_run_tasks_with_limit` 后）与 `test_image_sr_pipeline_uses_transactional_delivery`；`tests/core` 全套离线 pytest 通过（含本模块 13 例与 `test_lease_release_on_cancel` 取消清理回归），刮削/图片/事务/日志等根目录关联套件复跑通过，ruff check/format 干净；真机用 `D:\应用软件\工具软件\MDCx\userdata\sr\tools\realesrgan` 端到端验证 720×405 短剧缩略图 → 2880×1620，事务投递成功、无 `.mdcx_replace_bak_` 残留、暂存目录自动删除。
+
+### 修复 waifu2x 超分必败「未知模型目录」: `-m` 传参从模型裸名改为官方目录名 `models-upconv_7_photo`+失败分类可读化,超分完成日志高度/宽度中文化(用户2026-12-23提供真实日志:exe 文件明明存在却报「🔴 海报超分未生效:超分工具执行失败」;以及日志文案 `height=405`→`高度=405`)
+
+- **根因**：`waifu2x-ncnn-vulkan` 的 `-m` 是**模型目录路径**（默认 `models-cunet`），官方 20250915 Windows zip 内目录名为 `models-upconv_7_photo`（与 `models-cunet`、`models-upconv_7_anime_style_art_rgb` 并列）；原代码传裸名 `upconv_7_photo`，exe 直接退出码 -1 并输出 `unknown model dir type`，该文本不含 vulkan/oom 关键词，被 `_classify_upscale_failure` 兜底成笼统的「超分工具执行失败」，真实 stderr 只进 traceback 调试通道。
+- **`core/super_resolution.py`**：`_PRESET_WAIFU_MODEL` 改为 `models-upconv_7_photo`（realesrgan 的 `-n realesrgan-x4plus` 是模型名、走 `models/` 子目录，两者语义不同）；`_classify_upscale_failure` 新增 `unknown model dir` / `model ... not found/no such file` → 「超分模型目录缺失或参数不匹配（请重新解压官方完整工具包）」；短剧超分成功/重试日志的 `height=`/`width=` 本地化为 `高度=`/`宽度=`（重试成功行补齐放大倍数，`dim_label` 提前定义避免重试分支 NameError）。
+- **测试**：`tests/test_super_resolution.py::test_build_args_per_preset` 断言同步为 `["-m","models-upconv_7_photo"]`，新增 `test_classify_upscale_failure_detects_model_dir_mismatch`；用用户机器真实 exe 复现旧参数 `unknown model dir type`、新参数退出码 0 并产出 2x 图。
+
+### 主日志相邻分隔线之间的连续空行收口为至多一个:跨日志调用首尾相接的双空行在入队口统一折叠(用户2026-12-23反馈收尾段两条 112 分隔线间出现两个空行,要求只保留一个)
+
+- **`core/log_page/queue.py`**：新增纯函数 `collapse_repeated_blank_lines(text, previous_ends_with_blank)`，同条日志内连续多个空行与跨 `show_log_text` 调用首尾相接的空行（如块尾 `LOG_BLOCK_BOTTOM=SEP+"\n"` 的尾换行 + 收尾顶线 `"\n"+SEP` 的首换行叠加）统一压成一个；空行之间的分隔线/文字正常复位状态。
+- **`controllers/main_window/logs.py`**：`_enqueue_main_log` 在分隔线折叠后接入空行折叠，新增跨调用状态 `_main_log_last_line_blank`；手动清屏 `pushButton_clear_logs_clicked` 与分隔线状态一并复位（自动清屏只清控件不复位）。
+- **测试**：`tests/core/test_log_page_modules.py` 新增 3 个纯函数用例；`tests/test_log_section_separators.py` 新增 2 个走真实 `LogPageMixin.show_log_text` 入队口的端到端用例（🏖 块尾+收尾顶线恰好一个空行；短剧 └ 行收尾无块尾空行时顶线自带空行仍保留），`_clean_stream` 骨架同步接入空行折叠。
+
 ### 启动头部日志空行口径定稿:配置块「🐰软件版本」后直接接单行版本横幅,版本横幅与「启动自检」之间保留一个空行(用户2026-12-23实际源码输出二次校正:删除🐰行与「基于MDC-GUI修改…」之间的多余空行,同时保留版本横幅后的分隔空行)
 
 - **`controllers/main_window/load_config.py`**：启动加载配置成功日志的最后一行 `🐰 软件版本：…` 去掉字符串末尾多余的 `\n`；该尾部换行随配置块进入日志队列后，会与下一条版本横幅按批次拼接出一个空行，导致实际输出在「🐰 软件版本」和「基于MDC-GUI修改…」之间多一空行。
