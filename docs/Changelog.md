@@ -8,6 +8,14 @@
 
 ## 2026-12-23
 
+### Cookie/Token/UA 同步事务化 + 仅同步已验证值 + 「自动同步」开关与点击触发（2026-12-23 用户需求）
+
+- **写入事务（`core/cookie_sync.py::_transactional_write`）**：每个目标配置文件按「写入前 JSON 合法性校验 → 旧字节快照 → 同目录 `.cookiebak` 落盘备份（非 `.json`，不进配置列表）→ 原位写保留 ACL → 回读逐字校验 → 失败用快照逐字节回滚并回读确认 → 成功清备份」执行。备份都写不进去＝没有回滚依据时直接放弃且不碰目标文件；回滚也失败时保留 `.cookiebak` 供手动恢复并打严重日志。新 Cookie/Token/UA 写不进去时，目标文件完整、准确保留旧 Cookie/Token/UA，单个文件失败不影响其它目标与当前配置保存。
+- **仅同步已验证正确的凭据（会话级登记表）**：新增 `mark_cookie_token_verified` / `mark_javdb_slot_verified` / `collect_verified_sync_values` / `sync_verified_to_sibling_configs`，同步前逐联动组比对「当前配置值 == 验证通过时的登记值」，未验证过、验证后又被改动的值整组跳过，空值不参与同步（绝不清空目标有效凭据）；`javdb` 三槽合并字段要求全部非空槽位都验证过才整字段同步，槽位登记按 `save_config` 的 `locale=en→zh` 口径归一化；TheJavDB Cookie 与 UA、JavDB_APP Token 与同槽账号/设备凭据整组同进同退，设备凭据等伴随字段不脱离组主字段单独扩散。所有站点验证通过路径（FC2/FC2CMADB/JavBus/AVE/TheJavDB/JavDB 三槽/JavDB_APP 三槽/ThePornDB）均先登记验证值再入队。
+- **「自动同步」单选项（UI + 配置）**：`setting_tabs/cookie.ui` 在 TheJavDB UA 下方、浏览器标识行末尾新增 `checkBox_cookie_auto_sync`（文本「自动同步」），与「自动关闭」同为所在行末 Fixed 宽度四字勾选框，两行同列右缘对齐，严格上下对齐且「自动关闭」位置与几何保持不变；同步更新 `manifest.json` 与 `scripts/build_ui.py all` 生成物。配置新增 `cookie_auto_sync: bool`（默认勾选，旧配置缺键由 Pydantic 自动补 True），`load_config`/`save_config` 双向接线；未勾选时验证通过的新凭据只保存当前配置文件，勾选后自动同步。
+- **点击勾选即触发一次性同步**：`settings_actions.checkBox_cookie_auto_sync_clicked` 用 `clicked` 信号（配置回显不误触发），点击勾选时立即把本会话「已验证正确且当前未变」的 Cookie/Token/UA 事务同步到其它配置文件并自动保存当前配置（含勾选状态），后台线程执行并在日志页给出成功/失败/跳过详情；取消勾选只停用自动同步并落盘开关状态。点击触发同样走事务与已验证值闸门。
+- **测试**：`tests/core/test_cookie_sync.py` 扩至 46 例（写入失败/半截写入/备份失败/回滚失败四类事务回滚、成功清备份、已验证值闸门与空值/整组/JavDB 全槽位规则、开关门控与旧配置升级、UI 对齐契约、点击触发接线、各站验证路径登记与入队）；`uv run check --skip-hook-install` 与相关 222 例回归全过。
+
 ### Cookie/Token 多配置文件自动同步独立模块：验证通过的凭据同步写入同目录全部配置（2026-12-23 用户需求）
 
 - **新增独立模块 `mdcx/core/cookie_sync.py`（供现有与后续功能统一调用）**：维护 `COOKIE_TOKEN_FIELDS`（「软件设置-Cookie」全部 Cookie/Token 及强绑定伴随字段）与 `FIELD_GROUPS`（联动组），提供 `queue_cookie_sync` / `flush_pending_cookie_sync` / `sync_cookie_tokens` / `sync_from_current_config` / `discard_pending_cookie_sync` / `expand_cookie_sync_fields`，以及 `CookieSyncReport` 结果对象。以当前配置为唯一真源，仅更新同目录其余 MDCx 配置文件（排除 `license.json` 与无关 JSON）中指定凭据字段，其它设置逐字保留；写入沿用 `ConfigManager._write_config_text`（Windows 保留 ACL、POSIX 原子替换）、`RLock` 串行，单文件损坏/占用只记日志并汇入 `report.errors`，不打断主配置保存。
