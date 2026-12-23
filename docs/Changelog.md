@@ -8,6 +8,14 @@
 
 ## 2026-12-23
 
+### 空值/未通过校验凭据绝不进同步列表 + TMDB API KEY 格式校验 + ThePornDB KEY 联网核验（2026-12-23 用户需求）
+
+- **空值/未通过校验闸门强化（`core/cookie_sync.py`）**：新增统一闸门 `_sync_allowed`——空值一律不同步；`tmdb_api_key` 还须通过「32 位、仅英文字母与数字」格式校验。三处收口：①`mark_cookie_token_verified` 空值/校验不过**不登记**并同步移除该字段早前登记值，杜绝「先验证通过、后清空」残留旧值扩散；②`_group_sync_values` 输出前再过滤一遍；③`sync_cookie_tokens` 硬闸门过滤入参，即使调用方直接传空值也绝不写盘。复核全部登记调用点：Cookie/JavDB_APP Token/UA 的 `mark_*` 均只在验证通过（`verdict.should_save` / Token 登录成功）分支调用，未通过校验的值从未进入同步列表；`register_saved_api_token_values` 对空值/格式不符的 API Token 同样不登记。
+- **TMDB API KEY 格式校验（用户定规：32 位、仅英文字母与数字，不含特殊字符）**：新增 `mdcx/utils/api_token_format.py::is_valid_tmdb_api_key`（`^[A-Za-z0-9]{32}$`，空值不算有效）。`save_config.py` 保存时校验——非空且格式不符则**不写入配置**并日志告警「本次保存未写入该KEY」（与 LLM/Emby 地址「保留原值」同口径）；`health_check.py::run_tmdb_key_check` 对已填但格式不符的 KEY 给出专项⚠️提示；同步层经 `_sync_allowed` 拦截，格式不符的 KEY 绝不登记、绝不扩散到其它配置。
+- **ThePornDB KEY 格式联网核验结论（用户问：是否一律 48 字符、仅字母数字？）**：**不能这样断言，故不加硬校验**。证据（2026-12-23 实测/查证）：①官方 OpenAPI 规范（`api.theporndb.net/specs`，v3.25.20）未定义令牌格式，无 securitySchemes 描述；②直连实测需鉴权端点——真实 48 位字母数字 KEY 在 `/feed`、`/favourites` 返回 200，而伪造令牌（5 位短串、JWT 形态 `eyJ...`、含特殊字符等）统一返回 401 `{"message":"Unauthenticated."}`，**无任何格式差异提示**，说明服务端按不透明字符串逐值校验、格式无官方约束；③官方 `/scenes/hash/*` 探针端点本身不校验令牌（无 Authorization 被 Cloudflare 拦 403，带任意 Authorization 即放行），不能用它验证格式；④第三方客户端（metatube-sdk-go 等）一律原样透传令牌。用户现有 KEY 恰为 48 位字母数字，但这只是其个人令牌的形态。因此 ThePornDB KEY 只保留「Bearer 前缀剥离 + 检测按钮网络验证 + 服务端 401/403」的正确性验证，不做长度/字符集硬校验，避免误伤其它形态的合法令牌。
+- **UI 提示**：`setting_tabs/cookie.ui`「自动同步」提示补充「空值、未通过校验的值与格式不符的 TMDB API KEY（须为32位英文字母与数字）绝不参与同步」，跑 `scripts/build_ui.py all` 重生成。
+- **测试**：`tests/core/test_cookie_sync.py` 扩至 89 例（新增空值移除旧登记、同步硬闸门拒空值、非法/合法 TMDB KEY 参数化同步行为、保存入口与健康检查接线契约）；全量测试执行至 100% 无用例失败；`uv run check --skip-hook-install` 全过。
+
 ### 网络页 API Token 三项纳入自动同步 + 第三轮边界/耦合审查修复（2026-12-23 用户需求）
 
 - **同步清单扩容**：`core/cookie_sync.py` 将「软件设置-网络-API Token」的 `tmdb_api_base`（TMDB API URL）、`tmdb_api_key`（TMDB API KEY）与 `theporndb_api_token`（ThePornDB KEY，原已在清单中）统一收口为 `API_TOKEN_FIELDS`，全部加入 `COOKIE_TOKEN_FIELDS` 与 `FIELD_GROUPS`（各自独立联动组），纳入「整组凭据一致性快照」「完全一致跳过、仅写差异字段」与事务写入范围。
