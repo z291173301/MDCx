@@ -8,6 +8,12 @@
 
 ## 2026-12-23
 
+### 跳过日志合并三个 JavDB_APP Token + 第四轮登记/空值闸门逐项复核（2026-12-23 用户需求）
+
+- **跳过日志文案定稿**：`format_sync_report` 新增 `_friendly_skipped`——三个 JavDB_APP Token 槽位（`javdb_app_token`/`_2`/`_3`）全部跳过时合并为「⏩ 三个JavDB_APP Token未同步：本会话未验证/未保存或验证后已改动，跳过自动同步以防同步错误凭据」（与其它跳过组并存时合并标签插入原位置，其余组名保留）；仅部分槽位跳过时不误合并、保留原始字段名。
+- **第四轮逐项复核（登记时机与空值闸门，未发现新漏洞）**：①全部 `mark_*` 调用点复核确认只在验证通过分支执行——JavDB Cookie 槽位（`_apply_javdb_cookie_result`）、JavDB_APP 三槽手动登录与自动重登（`_check_javdb_app_login` / `_auto_login`）、TheJavDB、FC2/FC2CMADB/JavBus/AVE（`verdict.should_save`）、ThePornDB（服务端 200）——失败/封禁分支只禁用不登记，未通过校验的 Cookie/JavDB_APP Token/UA 从未进入同步列表；②空值/格式闸门 `_sync_allowed` 在登记（空值不登记并移除旧登记）、组输出、`sync_cookie_tokens` 入参三层收口，空值绝不写盘；③「检测通过的凭据需要同步时自动加入列表」路径复核：验证通过即登记（会话级）+ `queue_cookie_sync` 入队（开关开启时随保存刷盘），开关关闭时登记仍在，配置切换固定自动同步与手动勾选触发均使用已登记值；④`sync_from_current_config` 已无生产调用点（仅保留为文档化底层原语），`auto_sync_enabled` 仅模块内使用，耦合面收敛完成。
+- **测试**：`tests/core/test_cookie_sync.py` 扩至 92 例（新增三 Token 合并文案逐字断言、部分槽位不误合并、未登记/空值/格式不符值零扩散）；全量测试执行至 100% 无用例失败（`test_tvshow_append_real_files` 7 例仍因用户当前配置为欧美模式而环境性报错，切回短剧配置实测全过，非本轮回归）；`uv run check --skip-hook-install` 全过。
+
 ### 空值/未通过校验凭据绝不进同步列表 + TMDB API KEY 格式校验 + ThePornDB KEY 联网核验（2026-12-23 用户需求）
 
 - **空值/未通过校验闸门强化（`core/cookie_sync.py`）**：新增统一闸门 `_sync_allowed`——空值一律不同步；`tmdb_api_key` 还须通过「32 位、仅英文字母与数字」格式校验。三处收口：①`mark_cookie_token_verified` 空值/校验不过**不登记**并同步移除该字段早前登记值，杜绝「先验证通过、后清空」残留旧值扩散；②`_group_sync_values` 输出前再过滤一遍；③`sync_cookie_tokens` 硬闸门过滤入参，即使调用方直接传空值也绝不写盘。复核全部登记调用点：Cookie/JavDB_APP Token/UA 的 `mark_*` 均只在验证通过（`verdict.should_save` / Token 登录成功）分支调用，未通过校验的值从未进入同步列表；`register_saved_api_token_values` 对空值/格式不符的 API Token 同样不登记。
