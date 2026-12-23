@@ -8,6 +8,17 @@
 
 ## 2026-12-23
 
+### 「自动同步」由未勾选变为勾选立即同步 + 第二轮边界/耦合审查修复（2026-12-23 用户需求）
+
+- **状态跃迁触发同步**：`init.py` 将 `checkBox_cookie_auto_sync` 从 `clicked` 改为 `toggled` 连接 `checkBox_cookie_auto_sync_toggled`，覆盖一切「未勾选→勾选」状态跃迁并立即运行一次同步（原 `clicked` 仅响应鼠标/键盘点击，程序化置勾不触发）；`load_config` 回显勾选状态时 `blockSignals`，槽内再比对 `manager.config.cookie_auto_sync` 兜底拦截重复/回显信号，避免加载配置误触发同步；勾选→取消仍只落盘开关状态并清空待同步队列（配置切换自动同步照旧执行）。待同步队列由本次全量已验证同步覆盖，清空避免保存后再重复刷一遍；主线程预先抓取 `source_path` 与凭据快照传给后台线程，消除后台对 `manager` 全局对象的跨线程读取。
+- **第二轮审查修复的边界/耦合问题**：
+  1. `sync_on_config_switch` 仅在内存配置与旧配置文件确有差异时才 `manager.save()`（无法比对时保守落盘），避免每次切换无谓改写文件；保存异常拓宽到 `Exception` 并在报告新增 `save_error` 字段，切换前给出明确告警而非误报「还没有验证通过」；
+  2. `_transactional_write` 备份落盘后检测目标字节是否被其它实例改动，检测到即放弃写入、清理本次备份且**不回滚**（避免过期快照覆盖另一实例的合法写入）；
+  3. 候选配置扫描改为 `iterdir()` + `suffix.lower() == ".json"`，与 `ConfigManager.list_configs()` 大小写口径一致（覆盖 `.JSON`）；
+  4. `theporndb.py` 的附带同步异常完全隔离，磁盘占用/权限错误不再把「✅ 连接正常」误报成「❌ 连接失败：请求异常」；
+  5. 保留旧槽名 `checkBox_cookie_auto_sync_clicked` 作为别名，兼容历史调用。
+- **测试**：`tests/core/test_cookie_sync.py` 扩至 69 例（新增 toggled 接线与回显阻塞、已勾选回显不重复同步、未勾选→勾选主线程快照、切前保存失败告警、并发修改不回滚、大写 `.JSON`、ThePornDB 同步异常隔离）；`core` 全套与关联套件全过，`uv run check --skip-hook-install` 全过。
+
 ### 每次配置切换自动同步 Cookie/Token/UA + 同步模块审查加固与降耦（2026-12-23 用户需求）
 
 - **配置切换自动同步（无需手动点）**：`core/cookie_sync.py` 新增 `sync_on_config_switch`，由 `settings_actions.config_file_change` 在 `manager.path` 改写前于主线程调用。切换前先 `manager.save()` 落盘当前配置（防后台验证写入 `manager.config` 的新凭据随切换丢失），丢弃待同步队列避免二次写入，再把全部「已验证正确且当前未变」的凭据事务同步到同目录其它配置（沿用「完全一致整份跳过、仅写差异字段」规则）；不受「自动同步」勾选状态限制，但同步异常完全隔离、绝不阻断切换；`save()` 失败则不扩散可能未落盘的值。
