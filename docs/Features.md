@@ -373,7 +373,7 @@ DMM 与 DMM CDN 图床只有日本有码番号、动漫里番与官方网站的�
 
 ### 1080像素以下海报超分辨率
 
-对最终落盘的海报做 AI 超分辨率放大补清（Real-ESRGAN 4x / waifu2x 2x 两档预设），仅当海报最长边低于阈值（默认 800px）时触发：
+对最终落盘的海报做 AI 超分辨率放大补清，仅当海报最长边低于阈值（默认 1080px）时触发，档位与短剧一致：最长边 <540px 用 Real-ESRGAN 4x，540~1080px 用 waifu2x 2x：
 - 工具为 Real-ESRGAN、waifu2x 官方预编译的 ncnn-vulkan 二进制，非内置模型推理，无 torch/ONNX 依赖
 - 获取方式随打包形态而定：Windows / Linux 打包版内置，首次使用时释放到 `userdata/sr/tools/<tool>/`；macOS 打包版与源码运行首次使用时从 GitHub Release 下载（约 30-60MB，仅一次）
 - 下载后按内置 sha256 基准校验，不符即判该源失败，避免拿到被替换的可执行文件
