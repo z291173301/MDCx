@@ -8,6 +8,17 @@
 
 ## 2026-12-23
 
+### 网络页 API Token 三项纳入自动同步 + 第三轮边界/耦合审查修复（2026-12-23 用户需求）
+
+- **同步清单扩容**：`core/cookie_sync.py` 将「软件设置-网络-API Token」的 `tmdb_api_base`（TMDB API URL）、`tmdb_api_key`（TMDB API KEY）与 `theporndb_api_token`（ThePornDB KEY，原已在清单中）统一收口为 `API_TOKEN_FIELDS`，全部加入 `COOKIE_TOKEN_FIELDS` 与 `FIELD_GROUPS`（各自独立联动组），纳入「整组凭据一致性快照」「完全一致跳过、仅写差异字段」与事务写入范围。
+- **以用户保存为登记时机**：API Token 无独立网络验证按钮，故由设置保存两条入口（`pushButton_save_config_clicked` / `save_config_without_reload`）在 `manager.save()` 成功后调用 `queue_saved_api_token_sync()` 登记并排队三项；`sync_on_config_switch` 也在切换前调用 `register_saved_api_token_values()` 把当前已落盘配置的三项登记为可同步真源，因此即使从未跑过网络检测，每次配置切换也会自动同步它们。仍受统一「当前配置值 == 登记值」闸门约束、不扩散未保存改动；勾选框关闭时只登记不主动推送，切换配置仍自动同步。
+- **UI 提示与生成物**：`setting_tabs/cookie.ui` 中「自动同步」提示文案补充三项 API Token、状态跃迁即同步、切换配置自动同步与差异口径，跑 `scripts/build_ui.py all` 重生成 `mdcx/views/mdcx_ui/page_setting/cookie.py`。
+- **第三轮审查修复**：
+  1. `sync_on_config_switch` 显式传入非当前 `manager.path` 的源路径时，只从该文件读取 API Token 快照，杜绝跨配置误读全局 `manager.config`；
+  2. `format_sync_report` 文案从「Cookie/Token/UA」扩展为「Cookie/Token/UA/API Token」并区分「已验证或已保存」，避免纳入 API Token 后日志口径失真；
+  3. 新增字段全集/联动组/保存接线/提示文案契约回归，确保后续新增凭据字段不会漏接同步链路。
+- **测试**：`tests/core/test_cookie_sync.py` 扩至 77 例（新增 API Token 登记与排队、自动同步开关约束、无网络验证随切换同步、显式源路径不串配置、保存入口与提示文案契约）；全量测试执行至 100% 无用例失败（xdist 收尾 `node down` 告警）；`uv run check --skip-hook-install` 全过。
+
 ### 「自动同步」由未勾选变为勾选立即同步 + 第二轮边界/耦合审查修复（2026-12-23 用户需求）
 
 - **状态跃迁触发同步**：`init.py` 将 `checkBox_cookie_auto_sync` 从 `clicked` 改为 `toggled` 连接 `checkBox_cookie_auto_sync_toggled`，覆盖一切「未勾选→勾选」状态跃迁并立即运行一次同步（原 `clicked` 仅响应鼠标/键盘点击，程序化置勾不触发）；`load_config` 回显勾选状态时 `blockSignals`，槽内再比对 `manager.config.cookie_auto_sync` 兜底拦截重复/回显信号，避免加载配置误触发同步；勾选→取消仍只落盘开关状态并清空待同步队列（配置切换自动同步照旧执行）。待同步队列由本次全量已验证同步覆盖，清空避免保存后再重复刷一遍；主线程预先抓取 `source_path` 与凭据快照传给后台线程，消除后台对 `manager` 全局对象的跨线程读取。
