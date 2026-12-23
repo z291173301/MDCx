@@ -8,6 +8,21 @@
 
 ## 2026-12-23
 
+### 每次配置切换自动同步 Cookie/Token/UA + 同步模块审查加固与降耦（2026-12-23 用户需求）
+
+- **配置切换自动同步（无需手动点）**：`core/cookie_sync.py` 新增 `sync_on_config_switch`，由 `settings_actions.config_file_change` 在 `manager.path` 改写前于主线程调用。切换前先 `manager.save()` 落盘当前配置（防后台验证写入 `manager.config` 的新凭据随切换丢失），丢弃待同步队列避免二次写入，再把全部「已验证正确且当前未变」的凭据事务同步到同目录其它配置（沿用「完全一致整份跳过、仅写差异字段」规则）；不受「自动同步」勾选状态限制，但同步异常完全隔离、绝不阻断切换；`save()` 失败则不扩散可能未落盘的值。
+- **降耦与统一收口**：
+  - 所有同步入口（手动点击、切换前、验证后保存刷盘、ThePornDB Token 即时同步）统一经 `_SYNC_LOCK` 串行，并在锁内抓取「路径 + 凭据值」快照，消除配置切换与后台同步的 TOCTOU 竞态；`sync_verified_to_sibling_configs` 新增 `fields` / `respect_auto_sync` 参数，供单字段验证路径复用统一闸门。
+  - `core/token_check/theporndb.py` 去掉对底层 `sync_from_current_config` 的直接调用与 `auto_sync_enabled` 重复判断，改为 `mark_cookie_token_verified` + `sync_verified_to_sibling_configs(..., respect_auto_sync=True)`，消除后台线程裸写磁盘与「已验证归一化值 vs 原值」不一致。
+  - 日志文案生成下沉为纯函数 `format_sync_report`，`settings_actions` 后台线程改走 `signal_qt.show_log_text` 线程安全信号（不再直接操作无锁日志队列状态）。
+- **审查修复的越界/边界/可靠性漏洞**：
+  1. 配置候选结构标记从「含任一凭据字段」收紧为 `config_version`/`media_path`/`website_single`，避免含 `javbus`/`fc2` 等同名键的无关 JSON 被误判为配置并覆写；
+  2. 排除 `_failed.json`（校验失败保护会话文件）与符号链接/指向目录外的 `.json`，防止越界写；
+  3. 事务备份名加进程号（`<名字>.<pid>.cookiebak`）避免双开实例互踩同一备份导致回滚用错快照；事务写入额外拒绝非对象 JSON；源配置读取兼容 UTF-8 BOM；
+  4. `javdb` 三槽与 `theporndb_api_token` 的验证/一致性比对按 `save_config` / `normalize_theporndb_token` 口径归一（`locale=en`→`locale=zh`、去 `Bearer ` 前缀、strip），修复 `locale=en` 槽位已验证却被误跳过、以及带前缀 Token 与归一验证值比对失败的问题；
+  5. `tests/conftest.py` 的 `_DummyManager` 补齐 `save()` 与 `path` property（对齐真实 `ConfigManager`），使切换前落盘路径可被测试覆盖。
+- **测试**：`tests/core/test_cookie_sync.py` 扩至 61 例（新增切换自动同步、切前落盘/落盘失败中止、无关 JSON 与符号链接与 `_failed.json` 越界防护、pid 备份、非对象 JSON 拒绝、javdb locale、Bearer 归一、开关门控、纯函数报告、配置切换接线与异常隔离）；`core` 全套与关联套件（含 `test_javdb_app_startup_token` / `test_javdb_app_restart_verification` / `test_tvshow_append_real_files` / `test_theporndb_token_bearer_prefix`）单进程复跑全过；全量 2958 例执行至 100% 无用例失败（xdist 工作进程收尾 `node down` 告警导致命令退出码非零）；`uv run check --skip-hook-install` 全过。
+
 ### 修复 Cookie/Token/UA 与配置下拉项「不显示」+ 同步仅在凭据存在差异时执行（2026-12-23 用户截图反馈与需求）
 
 - **界面凭据/配置选项消失的根因与修复**：仓库根目录运行时标记文件 `MDCx.config` 被上一轮临时配置验证现场改写并残留为 `C:\Users\ZhouHan\AppData\Local\Temp\tmpcz8cxajh\duanju.json`，软件按标记文件加载了这个只有 `duanju.json`/`studios.json` 且凭据全空的临时测试配置，导致「软件设置-Cookie」的 Cookie/Token/UA 全部显示为空、「当前配置」下拉框只剩一项。已将 `MDCx.config` 恢复指向用户真实配置 `D:\应用软件\工具软件\MDCx\duanju.json`（同目录 5 份配置 `actor.json`/`default.json`/`duanju.json`/`studios.json`/`theporndb.json` 的 Cookie/Token/UA 与各项设置均在原处，未丢失）；用户实际配置未作任何改动。
