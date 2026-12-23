@@ -8,6 +8,12 @@
 
 ## 2026-12-23
 
+### 修复 Cookie/Token/UA 与配置下拉项「不显示」+ 同步仅在凭据存在差异时执行（2026-12-23 用户截图反馈与需求）
+
+- **界面凭据/配置选项消失的根因与修复**：仓库根目录运行时标记文件 `MDCx.config` 被上一轮临时配置验证现场改写并残留为 `C:\Users\ZhouHan\AppData\Local\Temp\tmpcz8cxajh\duanju.json`，软件按标记文件加载了这个只有 `duanju.json`/`studios.json` 且凭据全空的临时测试配置，导致「软件设置-Cookie」的 Cookie/Token/UA 全部显示为空、「当前配置」下拉框只剩一项。已将 `MDCx.config` 恢复指向用户真实配置 `D:\应用软件\工具软件\MDCx\duanju.json`（同目录 5 份配置 `actor.json`/`default.json`/`duanju.json`/`studios.json`/`theporndb.json` 的 Cookie/Token/UA 与各项设置均在原处，未丢失）；用户实际配置未作任何改动。
+- **仅在不同配置凭据不一致时同步（`core/cookie_sync.py`）**：新增 `_normalize_credential` / `_credential_snapshot`，按 `save_config` 口径（strip、`javdb` 的 `locale=en`→`locale=zh`）取当前配置（源文件快照叠加本次待同步值）与每份目标配置的整个 `COOKIE_TOKEN_FIELDS` 归一化快照。若两者**完全一致则整份跳过、不写盘**（`report.unchanged`）；仅在存在差异时，从待同步值中筛出与目标真正不同的字段事务写入，已一致的字段与其它设置逐字保留。原有事务回滚、已验证值闸门与「自动同步」开关逻辑不变。
+- **测试**：`tests/core/test_cookie_sync.py` 新增 3 例（全集一致整份跳过、仅写差异字段、locale/空白归一视为一致），共 49 例全过；ruff check/format 与 mypy 全过；在用户 5 份真实配置的只读副本上核验同步判定与差异字段集符合预期。
+
 ### Cookie/Token/UA 同步事务化 + 仅同步已验证值 + 「自动同步」开关与点击触发（2026-12-23 用户需求）
 
 - **写入事务（`core/cookie_sync.py::_transactional_write`）**：每个目标配置文件按「写入前 JSON 合法性校验 → 旧字节快照 → 同目录 `.cookiebak` 落盘备份（非 `.json`，不进配置列表）→ 原位写保留 ACL → 回读逐字校验 → 失败用快照逐字节回滚并回读确认 → 成功清备份」执行。备份都写不进去＝没有回滚依据时直接放弃且不碰目标文件；回滚也失败时保留 `.cookiebak` 供手动恢复并打严重日志。新 Cookie/Token/UA 写不进去时，目标文件完整、准确保留旧 Cookie/Token/UA，单个文件失败不影响其它目标与当前配置保存。
