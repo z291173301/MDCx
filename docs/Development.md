@@ -603,6 +603,42 @@ wc -c <可疑文件>                   # 看磁盘实际字节
 
 ---
 
+### 10.49 日志打印统一门面 `mdcx/logger.py`（2026-12-24 定规）
+
+**背景**：日志打印原先四条途径并存——`log_console` 单例（`add_log`/`log_text`/`show_traceback_log`，底层模块约 270 处调用）、`signals.py` 的 Qt 包装（`signal.show_log_text` 等，约 200 处）、标准库 `logging.getLogger("mdcx.*")`（10 个文件，输出只进 stderr 不进 UI 日志页）、散落 `print()`。新模块不知道该用哪个，且 logging 途径的日志用户在界面上永远看不到。
+
+**定规：所有模块（base/core/crawlers/config/controllers/tools 及以后新加的功能）打日志一律 `from mdcx.logger import ...`，不再直接触碰 `log_console` 与 `signals`。**
+
+**API 分工**：
+
+| API | 用途 |
+|---|---|
+| `log_text` / `log_text_color` | 原始/彩色文本写 UI 日志页，不加工存量消息自带的图标与格式 |
+| `log_info` ℹ️ / `log_success` ✅ / `log_warning` 🟡 / `log_error` 🔴 | 分级日志；消息首字符已是日志图标（按 Unicode 区间判定，中文/字母不会误判）时透传，否则补该级别默认图标 |
+| `log_debug` | 调试明细写日志页下方详情框（详情框即调试日志，不进主日志页） |
+| `log_traceback` | 异常/关键现场：终端 print 一份 + 详情框留一份 |
+| `add_detail_log` / `get_detail_log` | 详情框缓冲写入（带 `⏰ HH:MM:SS` 时间戳，上限 2000 行）/取出 |
+| `log_stopped` / `set_log_stopped` | 全局停止标志转发（`log_console.stop` 同一变量） |
+| `bind_text_sink` / `bind_color_sink` | Qt 侧注册 UI 日志/彩色日志出口（每进程一次） |
+| `install_logging_bridge` | 标准 logging 桥接（main.py 启动早期调用，幂等） |
+
+**架构与约束**：
+
+- `logger.py` 是无状态门面，内部委托 `log_console.py` 内核（缓冲、锁、停止标志的真身都在那里）；Qt 无关约束不变——导入 logger 不会把 PyQt6 拖进任何层，无 GUI 环境下 `log_text` 经 sink 判空退化为空操作。UI 出口由 `Signals` 构造时经 `logger.bind_text_sink` / `bind_color_sink` 注入。
+- **标准 logging 桥接**：`install_logging_bridge()` 往 root logger 挂 `_UIBridgeHandler`，把 WARNING 及以上记录按级别路由（ERROR→`log_traceback`、WARNING→`log_warning`、其余→`log_info`），DEBUG/INFO 维持 stderr 现状不刷日志页。转发目标是 `log_*` 函数不再经过 logging，无递归风险。散在各模块的 `logging.getLogger("mdcx.*")` 与未来第三方库的 logging 输出由此自动进 UI 日志页。
+- `signals.py` 的 `add_log`/`get_log`/`show_traceback_log` 兼容方法已删除（无调用方），`show_log_text`/`show_log_text_color` 保留但仅作为 sink 本体；`log_console.py` 降级为内部内核，业务模块不再导入它打日志。`log_console` 的非日志工具（`with_site_prefix`、`strip_leading_indent`）与 `stop` 标志（`utils/task_stop.py`）仍从原模块导入，属正常用法。
+
+**改造中踩过的坑（新模块接入时同样适用）**：
+
+1. **循环导入**：处于 `config.enums` 初始化链上的极底层模块（如 `crawler_registry.py`）**不能顶层导入 logger**——`logger → log_console → utils → manual → config.enums` 会成环。这类模块在函数体内延迟导入（`crawler_registry.py::registered_site_values` 的 except 块内）。
+2. **同名遮蔽**：本地包装函数不得与 logger API 撞名（曾出现本地 `def log_traceback()` 遮蔽导入并无限递归，ruff F811 拦下）；撞名时本地函数改 `_xxx` 前缀。
+3. **测试捕获口径**：测试捕获日志 patch `mdcx.log_console.log_console` 单例的方法（`log_text`/`add_log`/`show_traceback_log`）——logger 委托它，运行时实例属性查找 patch 必生效；patch `signal_qt.show_log_text` 或 `<被测模块>.log_console` 的旧口径已失效（后者属性已不存在）。
+4. **极早期退出路径**保留 `print(..., file=sys.stderr)`：进程退出阶段（atexit 清理失败、崩溃兜底、CLI 输出）UI 已不可用，stderr 是最后手段，不属于本定规收口范围。
+
+**改造规模与验证**（2026-12-24）：87 个业务文件约 470 处调用机械替换 + 10 个 logging 文件桥接 + 日志性质 print（`utils/file.py`/`file_delete.py` 的 `add_detail_log+print` 双写合并为 `log_traceback`）收口；ruff format/check（py315 口径）与 mypy 全绿，pytest 分段全过（crawlers 335 + core 844 + 根目录 2643）。
+
+---
+
 ## 11. 左下角状态区图标规范
 
 实现文件：`mdcx/controllers/main_window/layout_actor.py`。

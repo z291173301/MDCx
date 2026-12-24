@@ -8,6 +8,15 @@
 
 ## 2026-12-24
 
+### 日志打印抽离统一门面 mdcx/logger.py：470+ 处调用与标准 logging 全量收口（2026-12-24 用户需求）
+
+- **新建统一日志模块 `mdcx/logger.py`**：全项目日志打印的唯一入口，Qt 无关（导入不拖 PyQt6），无 GUI 环境自动退化为空操作。API：原始 `log_text`/`log_text_color`（写 UI 日志页）、分级 `log_info` ℹ️/`log_success` ✅/`log_warning` 🟡/`log_error` 🔴（消息已带图标时透传不重复加，图标判定按 Unicode 区间）、`log_debug`（写详情框）、`log_traceback`（print+详情框）、`add_detail_log`/`get_detail_log`（详情框缓冲）、`log_stopped`/`set_log_stopped`（停止标志）、`bind_text_sink`/`bind_color_sink`（UI 出口注册）、`install_logging_bridge`（标准 logging 桥接）。
+- **四条日志途径收口成一条**：`log_console` 单例 269 处调用、`signal/signal_qt.show_log_text` 等 Qt 包装 208 处调用，共 87 个业务文件约 470 处全部改为 `from mdcx.logger import ...`；`log_console.py` 降级为内部内核（缓冲/锁/停止标志真身），业务模块不再导入它打日志（`with_site_prefix`/`strip_leading_indent` 工具与 `stop` 标志除外）；`signals.py` 删除已无调用方的 `add_log`/`get_log`/`show_traceback_log` 兼容方法，UI 出口经 logger 门面注册，文档同步更新。
+- **标准 logging 桥接层**：10 个用 `logging.getLogger("mdcx.*")` 的模块此前输出只进 stderr（用户在界面看不到），现在 `install_logging_bridge()` 把 WARNING+ 记录按级别路由进 UI 日志页（ERROR→`log_traceback`、WARNING→`log_warning`），DEBUG/INFO 维持 stderr；未来新模块与第三方库的 logging 输出自动汇流。
+- **日志性质 print 收口**：`utils/file.py` 8 处、`utils/file_delete.py` 2 处的 `add_detail_log(error_info)+print(error_info)` 双写合并为 `log_traceback(error_info)`；`crawler_registry.py` provider 异常诊断 print 收口（函数内延迟导入避免初始化链成环）；CLI 输出、stderr 退出清理、崩溃兜底、docstring 示例等 14 处非日志 print 保留。
+- **衍生问题修复**：`crawler_registry.py` 顶层导入 logger 与 `config.enums` 初始化链成环（ImportError）——改为 except 块内延迟导入；`core/tvshow/nfo_series.py` 本地 `def log_traceback()` 遮蔽新导入并无限递归（ruff F811 拦下）——重命名 `_log_traceback_detail`；26 个测试的日志捕获 patch 目标失效（`<被测模块>.log_console` 属性已不存在、`signal_qt.show_log_text` 不再被调用）——统一改为 patch `mdcx.log_console.log_console` 单例方法。
+- **验证**：ruff format/check（py315 门禁口径）+ mypy 全绿；pytest 分段全过（crawlers 335 + core 844 + 根目录 2643，含修复的 26 例）；临时重构脚本已清理。规则落 `docs/Development.md` §10.49 与 `docs/MEMORY.md` 通用纪律。
+
 ### 切换配置时JavDB_APP登录正常不再打印成功日志（用户 2026-12-24 需求：切配置日志只保留配置加载信息，JavDB_APP 仅在登录错误时才打印）
 
 - **成功日志静默（`controllers/main_window/cookie_check.py`）**：`_startup_check_javdb_app_token_locked` 新增 `_log_success` 辅助——`trigger="config_switch"`（切配置补跑）时直接返回不写日志页，`trigger="startup"`（启动自检）与代际过期守卫行为不变。收口三处成功日志：①Token 校验 valid 分支的「✅ 登录正常！账号：…」与无账号名回退的「✅ Token已保存…」；②自动登录成功分支的「✅ 登录成功！账号：…，已保存Token！」；③`_auto_login` 内 `ok and new_token` 判定改为成功走 `_log_success`、失败仍走 `_log`。错误/异常路径（「⚠️ Token状态未知」「❌ Token已失效且无密码」「❌ 登录失败」及封禁文案）仍照常打印，Cookie 页三行状态标签（`_set_status`）与返回值摘要（`summaries`）完全不受影响——只是日志页不再刷「✅ JavDB_APP登录正常！账号：a291173301」等成功行，切配置日志只剩「切换配置：… / 🛠 当前配置…加载完成！…」等配置加载信息。手动「检查登录」按钮（`_check_javdb_app_login`）是显式动作，成功日志保留不动。
