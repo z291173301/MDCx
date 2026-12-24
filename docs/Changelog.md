@@ -8,6 +8,30 @@
 
 ## 2026-12-24
 
+### 欧美刮削与番号链路补齐 release 220261221 剩余项（移植 Hazard804/mdcx 11 提交，用户 2026-12-24 需求）
+
+- **背景**：对照旧仓库 `D:/@Data/MDCx_old` 的 `64a71d1..26b444a`（release 220261221）逐项移植落地到当前架构，覆盖欧美识别/解析/匹配/番号/NFO/站点接入 11 个提交。
+- **欧美解析与分类统一（`mdcx/utils/western.py`、`core/auto_route.py`）**：新增结构化解析模块 `western.py`（`parse_western_stem/parse_western_path/looks_like_western_path/apply_escape_strings/normalize_site`），日期分隔符兼容 `.`/`-`/`_`/空格、年份兼容 2 位与 4 位、站点多 token 与缩写展开（bex→BrazzersExxtra）；`classify_auto_scrape_task` 增加第三信号「整条路径按欧美形态命中即归欧美组」；用户配置的转义字符串（`manager.computed.escape_string_list`）在 `parse_western_path`、`looks_like_western_path`、`theporndb.py` 三处解析入口统一生效——`489155.com@` 这类采集站前缀不再污染站点名。
+- **ThePornDB 匹配与降级（`mdcx/crawlers/theporndb.py`）**：①新增 `search_query_variants` 多轮降级搜索（精确 → 标题词 → 站点+日期 → 裸番号）；②RapidFuzz 幂集相似度评分（`_powerset_similarity`/`match_name_similarity`）取代旧式逐词比对，候选标题/演员/日期/站点四维加权选优；③同站同日多作品唯一番号（`get_base_number` + `get_number` 追加 slug 派生标题标识，总长按 56 字符上限收窄）；④演员性别解析优先 `parent.extras.gender`、缺失回退 `extra.gender`，非 Male 才入女优表；⑤厂牌/厂商回退链 network → parent → series，避免 studio/publisher 恒空；⑥`prefer_site_number()` 声明站点番号可覆盖文件名番号，`file_crawler._use_site_number` 按站点分派（欧美唯一番号生效，日系仍以文件名为准）。
+- **欧美 PHASH 兜底（`mdcx/utils/video_phash.py` 新建）**：文件名搜索全部未命中或存在歧义时，按 5×5=25 帧（时长 5%~95%）拼图 → 64×64 灰度 DCT → 64bit 感知哈希，调 `/scenes/hash/{phash}` 并二次校验时长，`switch_on` 关闭 `THEPORNDB_NO_HASH` 时生效；失败一律静默返回 None 不阻断主流程。
+- **avwikidb.com 接入（`mdcx/crawlers/avwikidb.py` 新建 + 注册/迁移）**：有码番号组兜底刮削源（FANZA 素人/ビデオ/VR 与 MGS 作品，字段补齐），`Website.AVWIKIDB` 注册进爬虫注册表、`models.py` 站点/字段优先级/DMM 预告片站点、`network_check` 探针 `/search?q=IPX-535`、`manual.py` 域名路由；`migrations._migrate_avwikidb_youma_fallback` 把存量配置的启用名单与有码组字段优先级补到 LibreDMM 之后（一次性迁移标记 `avwikidb_youma_fallback_migrated`）。
+- **Amazon Jubei 辅助搜索与 black-curtain 重试（`mdcx/core/jubei.py` 新建、`mdcx/core/amazon.py`）**：`jubei.jp` 仅作 ASIN 候选来源（标题/演员/条码/封面仍由 Amazon 详情页校验），默认关闭开关 `amazon_jubei_search`（配置字段 + 下载页复选框 `checkBox_amazon_jubei_search`，随 Amazon 高清图主开关联动启停）；不可用自动全局冷却 300s 并回退原 Amazon 搜索；详情页命中年龄确认页（文案识别 `_is_amazon_age_warning_page`）时改用 `black-curtain/save-eligibility` 入口重试一次；详情页主图兜底 `_extract_amazon_detail_main_image_url` 为 Jubei 等无图 URL 候选补齐封面。
+- **LLM 翻译拒答识别（`mdcx/base/refusal.py` 新建、`base/translate.py`、`mdcx/llm.py`）**：见下条「LLM 翻译新增拒答识别与自动重试」。
+- **转义字符串在欧美文件名处理中生效**：见上文 `western.py` 与 `theporndb.py` 三处解析入口（`test_parse_western_path_applies_configured_escape_strings` + `test_theporndb_crawler_applies_configured_escape_strings` 钉死）。
+- **NFO 标题基础番号与反复整理防叠套（`core/naming/fields.py`、`renderer.py`、`core/nfo/video.py`、`reader.py`）**：标题类渲染（NFO `<title>` / 排序标题）使用 `base_number`（欧美为「系列.日期」）保持原有短番号展示，文件/目录命名仍用唯一番号避免撞名；`_strip_number_prefix` 改为包裹符/空格/连字符多形态循环剥离，NFO 读取时再按基础番号剥一次，消除欧美标题前缀反复整理时不断叠套。
+- **avbase 搜索解析与演员/预告片提取（`mdcx/crawlers/avbase_json.py`）**：`thumb` 在 `image_url` 为空时回退 `thumbnail_url`；`trailer` 优先 `sample_movie_url` 再回退 `trailer_url`；搜索页解析 `__NEXT_DATA__ works[]` 精确匹配 `work_id`（含 `prefix:id` 形态）并排除 `/works/date`、`/works/recent` 等列表链接。
+- **测试**：新增 `tests/test_western_parsing.py`(46)、`tests/test_phash.py`(5)、`tests/test_site_number_override.py`(6)、`tests/test_jubei.py`(18)、`tests/test_translate_refusal.py`(41)、`tests/crawlers/test_avwikidb.py`(17)、`tests/crawlers/test_avbase_json.py`(5)，扩展 `tests/crawlers/test_theporndb.py`(35)；`tests/core` 全量 + 上述新增共 962 例通过。
+- **验证**：ruff format/check、mypy 全绿。
+
+### LLM 翻译新增拒答识别与自动重试（移植 Hazard804/mdcx release 220261221 缺失项，用户 2026-12-24 需求）
+
+- **审计确认**：对照旧仓库 `D:/@Data/MDCx_old` 的 `64a71d1..26b444a`（release 220261221）11 个提交逐项核对，欧美刮削 PHASH 兜底/parse 多轮降级/RapidFuzz 幂集评分/站点缩写展开/同站同日唯一番号/avwikidb 源/Jubei 辅助搜索/转义字符串/演员性别/番号聚合/NFO 前缀剥离/avbase 回退等 11 项均已在此前移植到位（含适配当前架构的改进实现），唯一缺失「LLM 拒答识别与自动重试」。
+- **新建 `mdcx/base/refusal.py`**：四层判定模型返回的是译文还是拒答说明，精度优先（①强模板：把"翻译"本身当被拒绝对象，如"无法将…翻译成…"；②句级共现：拒绝词+翻译词/政策词/拒办"这段内容"；③结构佐证：通篇无目标语言文字或输出远短于原文；④反向否决：原文自身含该表述、输出长度与原文相当或台词在引号内→不算拒答），输出 `RefusalVerdict`（kind/confidence/evidence/reason）供日志回查判定依据。
+- **`base/translate.py` 集成拒答重试**：`_llm_translate` 的 `_do_translate` 改为带拒答识别的重试循环——命中拒答说明后追加英文加固指令（`_REFUSAL_HARDENING_SUFFIX`：声明上次是拒答、禁止致歉/解释/谈政策、敏感词音译）并按 `+0.15/次` 递增温度（封顶 1.0）重试，内置 `LLM_REFUSAL_RETRY_TIMES = 3` 次（单字段最多 4 次请求）；重试成功打「✅ LLM 拒答后重试成功」；用尽后打「❌ LLM 拒绝翻译：判定依据」并返回 None，由上层 `translate_with_best_engine` 多引擎降级切换下一个翻译引擎并保留原文，避免把道歉说明写进 NFO；拒答结果不写入 LLM 翻译缓存（缓存只存成功译文）。
+- **`mdcx/llm.py` 兜底与审核拦截**：非流式响应 content 为空时读取 OpenAI 兼容接口的 `refusal` 字段当正文返回（交给上层拒翻识别，而不是被当成空响应）；`finish_reason == "content_filter"` 且无正文时按审核限制处理——打日志提示换模型/服务商并返回 None（有正文时保留正文交拒翻识别，不在这里丢弃）。当前架构 `ask()` 为纯非流式，无流式分支（旧仓库流式 content_filter 中断逻辑不适用）。
+- **测试**：新建 `tests/test_translate_refusal.py` 41 例——拒答正例 16 组（中英文常见话术）+ 误判反例 12 组（台词/政策叙述/引号对白/第三人称拒绝）+ 结构佐证与反向否决边界 5 例 + 重试行为 4 例（重试至成功、温度递增与加固指令断言、用尽后保留原文且 4 次请求上限、标题成功简介拒答的混合态、缓存不被拒答污染）+ `llm.py` refusal 字段兜底与 content_filter 两种形态 3 例；`tests/test_translate_llm.py` 5 例、`tests/test_llm_translate_cache.py` 5 例、`tests/core/test_lease_release_on_cancel.py` 7 例回归全过。注：本机 pytest-xdist worker 退出崩溃（node down）为既有环境问题，基线文件同样出现，与本次改动无关。
+- **验证**：ruff format/check + mypy（3 文件）全绿。
+
 ### 日志打印抽离统一门面 mdcx/logger.py：470+ 处调用与标准 logging 全量收口（2026-12-24 用户需求）
 
 - **新建统一日志模块 `mdcx/logger.py`**：全项目日志打印的唯一入口，Qt 无关（导入不拖 PyQt6），无 GUI 环境自动退化为空操作。API：原始 `log_text`/`log_text_color`（写 UI 日志页）、分级 `log_info` ℹ️/`log_success` ✅/`log_warning` 🟡/`log_error` 🔴（消息已带图标时透传不重复加，图标判定按 Unicode 区间）、`log_debug`（写详情框）、`log_traceback`（print+详情框）、`add_detail_log`/`get_detail_log`（详情框缓冲）、`log_stopped`/`set_log_stopped`（停止标志）、`bind_text_sink`/`bind_color_sink`（UI 出口注册）、`install_logging_bridge`（标准 logging 桥接）。
@@ -150,7 +174,7 @@
 - **`core/dir_replace.py` 新增 `replace_directory_transactional_sync`**：`replace_directory_transactional` 的同步版本（状态机 / 结果码完全一致：旧目录改名备份→populate 填充→失败回滚恢复→成功清理备份），供本身同步阻塞的安装流程使用；`utils/file_delete.py` 配套新增 `force_remove_tree_sync`（与异步版分级 SOP 完全一致：整目录普通删→提权删一次→进目录逐文件删→自深向浅删空目录，`_elevated_delete_sync` 以路径消失为准）。
 - **失败文件移动接入事务（`base/file.py::move_file_to_failed_folder`）**：主视频改走 `replace_file_transactional`（上方 @ 去重已保证目标通常不存在，事务退化为带 UAC 重试的普通移动；极端撞名 / 占用时获得「旧文件备份→移动→失败整体回滚」保护，`move_file_async` 的 `_conflict_` 改名保护作为底层兜底仍保留）；预告片 / 字幕维持 best-effort 普通移动不纳入事务。事务失败记 🔴 日志并返回原路径（照旧列刮削失败）。
 - **超分工具安装事务化（`core/super_resolution.py`）**：`_extract_zip`（zip 解压安装）与 `_install_from_builtin`（内置目录释放）从「先 `_rmtree_force` 裸删再 copytree」改为经 `replace_directory_transactional_sync`——旧工具目录先改名备份，解压 / 复制 / 可执行文件校验成功后清理备份，任一步失败自动把旧工具目录回滚恢复，不再出现「旧工具已删、新包安装失败」导致超分彻底不可用；既有原因码契约（`extract_failed` + 「缺少可执行文件」）保持。
-- **测试**：新增 `tests/test_failed_folder_move.py`（主视频事务移动 / 事务失败回滚后照旧列失败、预告片维持普通移动）；新增 `tests/test_sr_install_transaction.py`（zip 解压替换旧目录无备份残留、解压 / 复制 / 完整性失败回滚恢复旧目录、既有原因码契约）；`tests/core/test_dir_replace.py` 补同步版状态机用例；`tests/test_super_resolution.py` 补分档用例。相关套件 84 例全过。
+- **测试**：新增 `tests/test_failed_folder_move.py`（主视频事务移动 / 事务失败回滚后照旧列失败、预告片维持普通移动）；SR 安装事务回滚用例（zip 解压复制失败、内置包完整性失败均恢复旧工具目录且无备份残留）并入 `tests/test_super_resolution.py`（原独立文件在 2026-12-24 测试集压减中并入既有超分套件）；`tests/core/test_dir_replace.py` 补同步版状态机用例；`tests/test_super_resolution.py` 另补分档用例。相关套件全过。
 
 ### 海报超分与短剧统一按尺寸分档：阈值 800→1080、最长边 <540 放大 4x / 540~1080 放大 2x(用户2026-12-23需求)
 
