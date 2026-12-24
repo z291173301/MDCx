@@ -21,6 +21,15 @@
   - `python-discovery`: 1.9.15 → 1.9.16（pytest 传递依赖）
 - 其余 105 个包版本保持不变，锁文件共 108 个包；`uv run check --skip-hook-install` 全过（ruff format/check、mypy 723 文件零问题、线程安全、except 检查均通过）。
 
+### 日志文案重组：搜索完成合并为单行、分集图/背景图/Poster策略改逗号分隔、超分区块独立成块、刮削块尾加分隔线（2026-12-24 用户需求）
+
+- **搜索完成日志合并（`base/file.py`）**：`movie_lists` 收尾的「搜索完成！…」行与 `get_movie_list` 单独的「🎬 找到{N}个视频」行合并为一行，输出 `🎬 搜索完成！找到{N}个视频/STRM，跳过已刮削{N}个，重复软链{N}个，耗时{int}秒`，耗时取整秒并统一用「秒」；移除闲置的 `count_all` 变量。两个日志渠道（`show_traceback_log`/`log_text`）均输出，图标统一为 `🎬`。
+- **分集图成对落位与补全横向背景图日志（`core/web_duanju.py`）**：去掉中文全角括号，改用逗号分隔拼接，如 `🖼 分集图成对落位：xxx-poster.jpg，竖版主图+xxx-thumb.jpg，1080x608，同源居中裁剪`；`🖼 补全横向背景图：backdrop.jpg，720x405，源 poster.jpg 居中裁剪，旧竖版 backdrop 已替换`。
+- **Poster策略日志（`core/web.py`）**：`🖼 Poster策略：尝试直下Poster (Huangguoai)` 改为 `🖼 Poster策略：尝试直下Poster，网站：Huangguoai`，括号包裹改为 `，网站：` 前缀。
+- **超分日志独立成块（`core/scraper.py`）**：`_run` 收尾的图片超分批量收尾，超分明细后直接跟一条底线分隔线，再留空行，再输出收尾块顶线分隔线（行首换行），避免两条分隔线连在一起。
+- **刮削块尾分隔线（`core/scraper.py`）**：每个文件刮削块尾 `🏖 已累计刮削…` 行（及短剧聚合剧级休息进度行）之后输出一条 `LOG_SEPARATOR_LINE` 分隔线，替代被 `strip_log_spaces` 过滤的空行；配合下一块 `scrape_info_begin` 的前导 `\n{LOG_SEPARATOR_LINE}`，呈现「块尾分隔线 → 空行 → 下一块分隔线+🧵行」。
+- **测试**：无新增用例（日志文案纯展示层改动，不含逻辑分支）；`python -m py_compile` 对三改文件通过。
+
 ## 2026-12-23
 
 ### 跳过日志合并三个 JavDB_APP Token + 第四轮登记/空值闸门逐项复核（2026-12-23 用户需求）
