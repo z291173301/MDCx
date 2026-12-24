@@ -6,6 +6,13 @@
 > 原先逐条重复的「校验：…门禁通过」已收敛到此处，条目里只保留新增用例名、用例数、例外与实测结论。
 > 三份文档分工：本文件只记「做了什么」，`docs/Development.md` 记原因与过程，`docs/MEMORY.md` 记长期规则。
 
+## 2026-12-24
+
+### 切换配置时JavDB_APP登录正常不再打印成功日志（用户 2026-12-24 需求：切配置日志只保留配置加载信息，JavDB_APP 仅在登录错误时才打印）
+
+- **成功日志静默（`controllers/main_window/cookie_check.py`）**：`_startup_check_javdb_app_token_locked` 新增 `_log_success` 辅助——`trigger="config_switch"`（切配置补跑）时直接返回不写日志页，`trigger="startup"`（启动自检）与代际过期守卫行为不变。收口三处成功日志：①Token 校验 valid 分支的「✅ 登录正常！账号：…」与无账号名回退的「✅ Token已保存…」；②自动登录成功分支的「✅ 登录成功！账号：…，已保存Token！」；③`_auto_login` 内 `ok and new_token` 判定改为成功走 `_log_success`、失败仍走 `_log`。错误/异常路径（「⚠️ Token状态未知」「❌ Token已失效且无密码」「❌ 登录失败」及封禁文案）仍照常打印，Cookie 页三行状态标签（`_set_status`）与返回值摘要（`summaries`）完全不受影响——只是日志页不再刷「✅ JavDB_APP登录正常！账号：a291173301」等成功行，切配置日志只剩「切换配置：… / 🛠 当前配置…加载完成！…」等配置加载信息。手动「检查登录」按钮（`_check_javdb_app_login`）是显式动作，成功日志保留不动。
+- **测试**：`tests/test_javdb_app_startup_token.py` 扩至 22 例——`test_switch_trigger_valid_token_keeps_neutral_valid_label` 补断言切配置 valid 分支日志页零输出（标签仍刷 ✅）；新增 `test_switch_trigger_login_success_not_logged_but_failure_logged`（切配置自动登录成功不打印、登录失败仍打印）；启动自检（`trigger="startup"`）带账号名成功日志的原口径用例继续通过。JavDB_APP 端到端 10 例、Cookie 同步 92 例回归全过。
+
 ## 2026-12-23
 
 ### 跳过日志合并三个 JavDB_APP Token + 第四轮登记/空值闸门逐项复核（2026-12-23 用户需求）
