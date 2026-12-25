@@ -8,6 +8,13 @@
 
 ## 2026-12-25
 
+### LLM 翻译逐字段写回与错误分类（移植 Hazard804/mdcx 2885824/576b037，release 220261122 审计收尾）
+
+- **逐字段写回（2885824 可移植语义，`mdcx/base/translate.py`、`core/translate.py`、`core/translation/engines/_base.py`）**：`TranslateResult` 新增 `title_error`/`outline_error` 字段级失败原因，`success` 改为「任一字段拿到有效翻译即成功」——简介失败不再连带丢弃已翻译好的标题；`_build_translate_result` 源文本存在但译文与原文一致（模型回显/返回空）时记「未获得有效翻译结果」字段级原因，有字段成功时整体 `error` 清空；`llm_translate` 与 `translate_with_engine` 的 LLM 分支按字段传原因（拒答重试用尽 →「模型拒绝翻译: …」、请求失败 →「LLM API 请求失败(详见网络日志)」、基础设施异常 →「LLM 请求异常: …」），部分成功时返回已翻译字段；主写回路径部分失败输出 `🟡 Translation partially failed!`，`outline_from` 只在简介真正翻译成功时记录（避免 NFO 对未翻译简介标注翻译来源）；编排器 `translate_with_best_engine` 单字段成功即接受该引擎，不再换引擎重试整组字段。缓存路径原因经闭包 cell 带出（同 key 并发合并等待时退回通用归因）。
+- **错误分类与超时放大（576b037 可移植语义，`mdcx/llm.py`）**：新增 `_classify_llm_error`（timeout/auth/rate_limit/server/network/other；APITimeoutError 是 APIConnectionError 子类须先判超时）——鉴权失败（401/403）重试无意义直接失败并提示检查 Key；首次超时按「模型较慢」处理：`_scaled_timeout` 各分量同比例放大 2 倍后重试一次，后续超时仍按 max_try 走退避（不把尝试压缩成 2 次）；超时日志带已等待秒数；限流器改为只覆盖单次请求，重试等待不再占用信号量。流式输出部分（chunk 空闲超时语义、按模型流式降级冷却）不移植：本仓库 LLM 客户端为非流式实现，超时语义问题以「放大一次超时 + 按 max_try 重试」等价覆盖。
+- **release 220261122 窗口（220260517..220261122 共 22 提交）审计收尾**：上游 `cbc3cd5`（空结果 score 默认 "0.0" 导致评分永不写入）在本仓库不存在（`model_types.py` 空值本就是 `""`）；`be98fad`（avsox SPA 改版改走 JSON 接口）与 `72a3ebf`（纯数字番号分隔符两级匹配）由本仓库 `avsox_api.py` + `normalize_key`（剥全部分隔符+补零折叠，比上游两级匹配覆盖更广）独立等价实现；`ae73b7b`（Amazon 高清封面命中率优化）本仓库有独立演进的标题置信度管线（`get_best_title_confidence` + 下载流图片校验）等价覆盖；`514510b`（多级目录命名截断）由本仓库 `_stable_directory_budgets` 按目录段预算方案等价覆盖（`test_folder_template_separators_truncation_and_reserved_names` 钉死）；`70133ff`/`ae8fd27`（giga 年龄确认/封面兜底）不移植——giga 属 2026-08 精简的失效/重复爬虫（见 `config/migrations.py` 议题 #55 注释）；caribbean/heyzo 缩略图两修复为种子前内容且本仓库爬虫为独立实现。
+- **测试**：`tests/test_translate_llm.py` 新增 8 用例（标题保留×2、拒答原因流转、编排器部分成功不降级、鉴权不重试、超时放大一次成功、持续超时仍用满 max_try、错误分类矩阵）+ runner `test_translate_field_writeback_and_llm_error_classification`；`tests/test_translate_refusal.py` 的部分成功断言随新语义更新（error=None、原因入 outline_error）。翻译相关 5 套件 96 例通过。
+
 ### javrate/avfan/javarchive 三站接入（移植 Hazard804/mdcx release 220261122）
 
 - **三站定位**：javrate.com（繁中综合库，同一番号站内同时收录有碼/無碼/國產三种徽标，受 Cloudflare 保护由 AsyncWebClient 统一过盾）、avfan.com（繁中综合库，有码/无码/欧美混排，搜索接口已要求登录——新增 avfan cookie 设置项，匿名访问会被 302 到登录页；站点只有横版封面、竖版海报由裁剪生成）、javarchive.com（老作品库 1998 年至今，站点模糊匹配须自行精确校验番号，自动搜索时跳过英文字幕版条目）。均为网页解析爬虫：`mdcx/crawlers/javrate.py`、`avfan.py`、`javarchive.py` 新建并注册。
