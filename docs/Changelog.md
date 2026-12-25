@@ -6,7 +6,13 @@
 > 原先逐条重复的「校验：…门禁通过」已收敛到此处，条目里只保留新增用例名、用例数、例外与实测结论。
 > 三份文档分工：本文件只记「做了什么」，`docs/Development.md` 记原因与过程，`docs/MEMORY.md` 记长期规则。
 
-## 2026-12-25
+## 2026-12-26
+
+### 移植覆盖回归修复：ThePornDB 本地测试与 nearest 诊断随 select_best_match 移植被覆盖，适配新版查询语法恢复
+
+- **背景**：release 220261221 移植（`ccbe8292`）重写 `mdcx/crawlers/theporndb.py` 搜索引擎（`get_real_url` → `select_best_match` 元组返回、parse 查询改 namer 点号语法、per_page 100→25）时，覆盖了 8 个本仓库自有回归测试（子域主域回退、哈希 403 回退、Token 403 文案、议题 #94 端到端降级、裸番号 nearest 诊断等）与 `_normalize_date`/`_site_dict` 两个助手；对全仓库修改文件做「定义丢失」扫描后逐一核查——源码功能均有新版等价实现，丢失的是测试钉住的回归边界，其中 nearest 诊断存在真实功能退化。
+- **功能修复**（`mdcx/crawlers/theporndb.py`）：①裸番号「同站点相邻日期候选」诊断此前只在 `get_search_keyword` 关键词组分支生效且仅写 debug 日志——结构化解析（`parse_western_path`）路径的裸番号（文件名只有「站点.日期.」）丢失诊断、且提示进不了 `debug_info.error`；现统一到最终失败判定处：两条路径共用 bare 判定（解析路径按 `query.name` 为空、关键词组路径按第二词退化为纯系列名），`ambiguous` 时不查询，提示以「；同站点相邻日期候选: …（未自动采用）」拼进最终错误信息（恢复旧实现「错误里能看到最近有什么」的行为）。②`VIDEO_EXTS` 补 `strm`——Emby/Jellyfin 虚拟媒体文件是媒体库直刮入口格式，旧实现 `os.path.splitext` 无差别剥扩展名，移植版白名单漏掉导致 `.strm` 文件的文件名尾词 "strm" 混进标题污染搜索词与相似度评分。
+- **测试恢复**（`tests/crawlers/test_theporndb.py`，8 个用例适配新版查询语法）：`continues_search_when_hash_misses`（哈希 404 → 首轮 parse 命中，断言 `search_urls` 前两条）、`long_form_number_appends_slug_identifier`（长形式输入番号 → 结果番号用 slug 派生标识 `Nurumassage.26.02.23.EllieNova` 消解同站同日撞名，替代旧「拼演员标题」口径）、`subdomain_dead_falls_back_to_main_domain`（api 子域超时 → `theporndb.net/api` 主域重试）、`hash_403_falls_back_to_search`（哈希 403 → 标题搜索照常 + 日志明示）、`search_403_reports_token_permission`（搜索 403 → Token 权限文案且不甩原始 body）、`search_falls_through_when_date_bucket_mismatches`（议题 #94 端到端：站点.日期.标题 → 站点.日期. → 站点.标题 逐级拒收后命中，兼覆盖 `.strm` 解析）、`crawler_log_keeps_percent_encoding`（`ctx.debug` 保留 `%20` 原样）、`bare_number_failure_reports_nearest_site_candidate`（裸番号失败报 `2026-06-18《Break In》` 且「未自动采用」）；新增 `_hash_guard`/`_restore_config` 夹具助手。契约助手 `_case_test_get_real_url_bare_number_file_does_not_guess_from_date_bucket` 随 `.strm` 剥离语义更新（改用带无关标题的文件名固定「有标题但不匹配 → 拒绝」边界；真裸番号走日期桶精确匹配的既有采纳路径）。`_normalize_date`/`_site_dict` 不恢复：畸形候选跳过、日期桶防御已由 `select_best_match` 与矩阵助手（`skips_malformed_candidate` 等）等价钉死。theporndb 全文件 44 例 + 契约矩阵 + western/phash/site_number 回归通过。
 
 ### LLM 翻译逐字段写回与错误分类（移植 Hazard804/mdcx 2885824/576b037，release 220261122 审计收尾）
 
@@ -45,7 +51,7 @@
 
 ### 版本
 
-- `LOCAL_VERSION` 20261224 → 20261225。
+- `LOCAL_VERSION` 20261224 → 20261226。
 
 ## 2026-12-24
 
