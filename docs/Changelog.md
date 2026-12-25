@@ -6,6 +6,40 @@
 > 原先逐条重复的「校验：…门禁通过」已收敛到此处，条目里只保留新增用例名、用例数、例外与实测结论。
 > 三份文档分工：本文件只记「做了什么」，`docs/Development.md` 记原因与过程，`docs/MEMORY.md` 记长期规则。
 
+## 2026-12-25
+
+### javrate/avfan/javarchive 三站接入（移植 Hazard804/mdcx release 220261122）
+
+- **三站定位**：javrate.com（繁中综合库，同一番号站内同时收录有碼/無碼/國產三种徽标，受 Cloudflare 保护由 AsyncWebClient 统一过盾）、avfan.com（繁中综合库，有码/无码/欧美混排，搜索接口已要求登录——新增 avfan cookie 设置项，匿名访问会被 302 到登录页；站点只有横版封面、竖版海报由裁剪生成）、javarchive.com（老作品库 1998 年至今，站点模糊匹配须自行精确校验番号，自动搜索时跳过英文字幕版条目）。均为网页解析爬虫：`mdcx/crawlers/javrate.py`、`avfan.py`、`javarchive.py` 新建并注册。
+- **全链路登记**：`Website.JAVRATE/JAVARCHIVE/AVFAN` 枚举与注册、有码/无码两组类型默认名单（有码三站全进、无码 javrate/javarchive）、字段优先级补充源、`default_config.json` 出厂模板、`migrations._migrate_new_web_sites_20261122` 存量迁移（启用名单与两组字段优先级按锚点相邻位置补齐，用户手动删过的不塞回）、`network_check` 探针 URL、avfan 登录 Cookie 设置项（`models.py` + cookie 设置页 UI）。
+- **默认代理名单修复（含 avwikidb 遗留）**：release 220261221 的 avwikidb 与本批三站的请求域此前全部漏在默认代理名单外（回归测试实证），出厂名单追加 `avwikidb.com,javrate.com,avfan.com,javarchive.com`（javrate.com 经子域后缀匹配同时盖住 www.javrate.com）；`_PREV_DEFAULT_PROXY_SITES_20261225` 存量迁移把未自定义的旧默认名单整体升级。
+- **类型名单 A-Z 排序契约修复**：新站插入位置违反「兜底刮削组 A-Z 在后」契约（youma 组 tail 无序），`TYPE_DEFAULT_SITES` youma/wuma 组按站点值 A-Z 重排（avfan/avwikidb 落 Airav_JSON 与 DMM 之间、javarchive 落 Jav321 与 JavBus 之间、javrate 落 JavLibrary/JavFree_JSON 之后），期望名单测试（`test_site_source_type_groups`、`test_config_conversion`）与出厂模板同步。
+- **刮削字段表番号链接**：`site_fields.number_link` 补四站（含 avwikidb）分支——番号详情 id 不透明（须先搜索拿站内 id），链接输出浏览器可直接打开的番号搜索页，转义方式与各爬虫 `_generate_search_url` 逐字一致；行数契约 73→77。
+- **测试**：新建 `tests/crawlers/test_javrate.py`、`test_avfan.py`、`test_javarchive.py`；`test_default_proxy_sites` 补 20261225 存量迁移与新站覆盖断言。
+
+### DMM 站点保护：主机级并发闸门 + 年龄确认重定向处理（`mdcx/web_async.py`）
+
+- **主机级并发闸门 `_HostThrottle`**：易限流主机（www.dmm.co.jp/com、api.theporndb.net）按配置档启用并发上限 + 命中 429 后的主机级全局冷却——任一请求命中 429 后，同主机后续请求统一排队等待，避免各连接自顾自重试形成二次冲击；`throttle_retries` 控制命中后仍可再尝试次数，`max_wait` 超过冷却窗判定即放弃。
+- **DMM 年龄确认重定向守卫**：DMM 详情请求被 302 到 `/age_check/` 时按「未收录/需年龄门」语义处理，不再当成刮削失败重试（`tests/test_web_async_dmm_guard.py` 钉死限流与重定向两类行为）。
+- **附属修复**：`_CompositeLimiter.__aenter__` 返回注解类体内自引用改 `typing.Self`（ruff F821）；`_HOST_THROTTLE_PROFILES` 值类型改 `dict[str, Any]`（mypy 关键字展开校验）。
+
+### LTX 破解标识全链路恢复（旧仓库 465cdbb/8711153/2235076 等价移植）
+
+- 文件名 `番号-LTX` 后缀识别 → mosaic 归 LXT（`core/naming/mosaic_style.detect_mosaic_style`）；NFO tag 文本判 LTX 各种元素形态（`models/mosaic.nfo_tag_has_ltx`）；读 NFO 时 LTX/LXT 标签恢复为 LXT 不退化成普通破解（`core/nfo/reader.py`）；`core/file.py`、`core/auto_route.py` 配套识别。`tests/core/test_ltx_restore.py` 全链路回归。
+
+### 凭据类字段归一化（`mdcx/utils/secret.py` 新建，release 220261205 修复）
+
+- 从网页/聊天记录/配置文件复制 Key 常连引号、换行、`Bearer ` 前缀一起带上，直接破坏请求头构造（`LocalProtocolError: Illegal header value b'Bearer sk-...\n'`）或重复拼成 `Bearer Bearer ...`，日志却只显示"网络连接失败"。新建 `normalize_api_key`/`normalize_model_id` 统一收敛：剥离零宽字符与软连字符、换行、包裹引号、`Bearer ` 前缀；`TranslateConfig` 的 baidu_appid/baidu_key/deepl_key/llm_key 与 llm_model/deeplx_url 字段 validator 挂接（配置文件加载与粘贴归一）。
+- **LLM 连接错误因由链展开（`mdcx/llm.py`）**：新增 `_exception_detail` 展开异常 `__cause__` 链——openai SDK 的 `APIConnectionError` 文案固定为 "Connection error."，真正原因（DNS 失败/端口不通/代理拒绝）被吞掉，用户无法判断代理不通还是网络故障。
+
+### MyWife seesawiki 老番号条目兼容（`mdcx/crawlers/mywife.py`）
+
+- 老番号在官网下架后 wiki 会删掉详情页链接、只保留封面图：此类条目仍收下（演员与封面可用于日志与补全），官网地址交给调用方判断；无官网详情链接时改用官网搜索兜底，不再拿空地址去探访。
+
+### 版本
+
+- `LOCAL_VERSION` 20261224 → 20261225。
+
 ## 2026-12-24
 
 ### 欧美刮削与番号链路补齐 release 220261221 剩余项（移植 Hazard804/mdcx 11 提交，用户 2026-12-24 需求）
