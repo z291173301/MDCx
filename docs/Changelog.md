@@ -8,13 +8,23 @@
 
 ## 2026-12-26
 
+### Avfan 站点配置值统一 AVFan：枚举值改写 + 存量配置迁移（用户 2026-12-26 需求）
+
+### 修复
+
+- `Website.AVFAN` 枚举值 `"Avfan"` → `"AVFan"`，出厂模板 `default_config.json` 43 处站点值同步（启用名单 + 各字段优先级 `site_prority`）；站点下拉与字段优先级界面显示跟随枚举值自动变为 AVFan。
+- 存量配置无损迁移双层保障：`_SITE_RENAMES` 补 `"Avfan": "AVFan"`（品牌写法改名，同 Official·HHH 先例，兜住走 `_rename_site` 的启用/禁用名单、`website_single`、`site_configs` 键路径，防议题 #55 静默剔除）；新增 `_migrate_avfan_site_value_20261226` 兜底迁移——迭代栈 + 已访问集合遍历全树（配置树含循环引用，递归实现实证 RecursionError），dict 键 / list 元素 / 标量全等 `"Avfan"` 改写 `"AVFan"`，覆盖 `field_configs`/`type_field_configs` 的 `site_prority` 等不走 `_rename_site` 的路径，marker 幂等；插在 `_migrate_new_web_sites_20261122` 之后。
+- 修复迁移串行时序：`_SITE_RENAMES` 先改名会让 20261122 的 `_insert_after` 防重判断失效而重复插入，`_NEW_WEB_SITES_20261122` 的 Avfan 插入值与 JavArchive 锚点同步改 `"AVFan"`，新迁移内补 AVFan 保序保首去重；`test_from_legacy` 真实存量配置转出无重复无残留。
+- 测试：`test_config_conversion.py` 新增改名迁移用例（名单/禁用/单站/字段优先级/site_configs 键五路径 + 去重断言），既有期望值按迁移串行终值同步；`test_site_source_type_groups.py` / `test_site_fields_export.py` 站点值断言同步；ruff/mypy 全绿。
+- `avfan` cookie 配置键（字段名）与域名串（代理名单 `avfan.com`、CDN `c1.avfan.com`、爬虫路由键、文件名引用）保持不动：配置/网络层标识非品牌显示；20261122 迁移完成日志按历史不回改纪律保留原样。
+
 ### 界面与提示文案 AVFan 品牌写法统一（用户 2026-12-26 需求）
 
 ### 修复
 
 - Cookie 设置页 Avfan 区块文案统一为 AVFan 品牌：站点标签「Avfan：」→「AVFan：」（`cookie.ui` + 生成代码 `page_setting/cookie.py`），Cookie 输入框占位文案「avfan.com」→「AVFan.com」、「302到登录页」→「302到登录页面」、结尾「（详情页直连不受影响）」括号表述改逗号衔接；离屏实例化页面逐字符断言 label 与占位文案通过。
 - 爬虫登录墙用户可见提示统一 AVFan（`crawlers/avfan.py` 共 4 处：`LOGIN_REQUIRED_HINT`、搜索被 302 / cookie 失效、详情需登录两条 `CrawlerException`），日志窗口不再出现小写 avfan 文案；`tests/crawlers/test_avfan.py` 文案子串断言同步「AVFan cookie」，套件退出码 0 全过。
-- `config/models.py` avfan 字段 `title="Avfan"` → `title="AVFan"`、description 同步 AVFan.com 与「登录页面」口径；网站配置值/枚举 `Avfan` 与 `avfan` cookie 配置键保持不动（存量配置兼容，非界面文案）。
+- `config/models.py` avfan 字段 `title="Avfan"` → `title="AVFan"`、description 同步 AVFan.com 与「登录页面」口径（`avfan` cookie 配置键保持不动，配置字段名非界面文案）。
 - 顺手：`page_setting/cookie.py` 既有 import 排序违规 I001 经 `ruff check --fix` 修复（生成文件，与上一批 `download.py` 同款处理）。
 
 ### 重启后手动勾选补登记已保存 API Token + 真实文件追加测试解除当前配置耦合（用户 2026-12-26 需求）
