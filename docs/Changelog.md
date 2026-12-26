@@ -8,6 +8,33 @@
 
 ## 2026-12-26
 
+### 「⏰ 开始时间」块顶双分隔线与「跳过失败」开关文案调整（用户 2026-12-26 需求）
+
+- **开始时间块顶双分隔线（`core/scraper.py`）**：启动扫描段（`movie_list` 为空扫描）与传入任务列表（续刮/Again/单文件等）两条路径的块顶分隔线由一条改为两条紧邻 `LOG_SEPARATOR_LINE`，刮削开始块与上文（配置切换块等）的视觉分隔更明显。
+- **分隔线折叠口径调整（`core/log_page/queue.py` + `controllers/main_window/logs.py`）**：`collapse_adjacent_separators` 改为只折叠**跨日志调用**紧邻的重复分隔线（2026-12-22 全局去重的原缺陷模式——各业务模块段落首尾各自打印分隔线——不变），**同一条日志内部**的连续分隔线视为有意强调原样保留；否则块顶第二条分隔线入队时会被压掉，改动无效。窗口显示与落盘文件同源（共同唯一入队口）。
+- **跳过失败开关文案（7 处）**：「跳过本次运行中刮削失败的文件」→「刮削文件时跳过本次运行中刮削失败的文件」：`scrape_modes.ui` 标签文本 + 生成的 `mdcx_ui/page_setting/scrape_modes.py` + `config/models.py` 字段 title；注释/文档字符串同步（`controllers/main_window/load_config.py`、`core/log_page/failed_retry.py`、`core/scrape_modes/__init__.py`、`core/scrape_modes/skip_failed.py`）。
+- **Emby 演员列表分页 mypy 类型修正（`tools/emby_actor_image.py`，上一批提交遗留）**：`_append_query` 参数类型为 `dict[str, str | None]`，分页调用传入的 `Limit`/`StartIndex` 为 int 报 dict-item 错误并阻塞 pre-push；调用处转 `str` 修复（urlencode 行为不变）。
+- **测试**：`tests/core/test_log_page_modules.py` 内部连续分隔线用例改为「保留」口径，新增「开始时间块顶双分隔线在正常日志流中保留」与「上一条以分隔线收尾后本条开头双线仍全压（跨调用口径不变）」两个边界用例；`tests/core/` 全量通过，ruff check/format 0 issue。
+
+### 设置-刮削模式「刮削失败时移动文件」：新增「跳过本次运行中刮削失败的文件」开关与对齐微调（用户 2026-12-26 需求）
+
+- **新开关 `skip_failed_files`（默认开）**：本次运行中已刮削失败的文件在定时刮削等后续轮次不再重复重扫重试。失败记录只存内存（`Flags.failed_session`，`OrderedDict` 上限 5000、`guarded()` 锁保护，重启程序即清空）；文件被替换（大小或修改时间变化）后自动重新进入刮削队列；只作用于自动扫描列表（续刮 / Again / 单文件等手动传入列表不受影响），日志页失败重试前经 `Flags.forget_failed_files` 清记录避免被过滤。全链路登记：`config/models.py` 字段 + `default_config.json` 出厂模板 + 设置页复选框 + `load/save_config` 接线 + `core/scrape_modes/skip_failed.py` 模块 + `scraper._skip_session_failed` 扫描列表过滤（跳过数量日志一行汇总）。
+- **失败文件路径同步回写（`core/scraper.py`）**：失败文件被搬到失败输出目录后，把列表项 `file_info.file_path/folder_path` 同步指向新位置并记日志——否则后续播放、重新刮削、删除都提示「没有目标文件」。
+- **复选框对齐微调（`scrape_modes.ui` + `manifest.json` 登记 `label_skip_failed_files`）**：第三行「跳过本次运行中刮削失败的文件」复选框原横跨两列，勾选框与文字均从「开/关」列起排；现改为空文本 QCheckBox 落第 0 列（勾选框与「开/关」单选严格上下对齐），文字拆为独立标签落第 1 列（与两行说明文字严格上下对齐，参考行不动）。离屏实测（Fusion）：勾选框指示器 x 与开/关指示器完全相等（0=0）、文字 x 与 label_34/35 完全相等（96=96）；tooltip 复选框与标签双侧保留。实现取舍：QCheckBox 无公开 indent 属性，`QCheckBox::indicator { margin-right }` 经探针证伪（margin 变化文字 x 不动），故拆为两控件；注意点文字区域不再切换勾选（纯标签），点勾选框本身行为不变。
+
+### release 220261205/220261207 移植批次与多项修复（合并提交）
+
+- **Wikidata 演员结构化兜底（`tools/wiki.py`，220261205）**：search_wiki 命中后经 Wikidata API 取生日 P569（precision<日只写年份，避免写入非法日期）、出生地 P19（都府县条目标签缓存，一批演员通常 ≤47 次请求）、身高 P2048（仅厘米 Q174728）；`_is_av_identity`（P9781/P8720 编号或 AV 类描述）判定命中条目确为 AV 从业者，同名导演/声优不再误写。
+- **Emby 演员资料防清空（`models/emby.py`，220261205）**：dump 改为只写非空字段——`/emby/Persons` 列表接口拿不到 Genres，空数组照提交会清掉服务器已有类型；生日/年份未知时不提交，交服务器保留原值。
+- **Emby 演员列表分页拉取（`tools/emby_actor_image.py`）**：Limit=5000/StartIndex 翻页取全量（十万级演员库不再静默截断），中途页失败时带已获取数量告警；Gfriends 头像缺档时按新开关「AI 优化头像」（`actor_ai_fix_photo`，`core/actor/settings/sources.ai_fix_photo_enabled`）取 AI-Fix- 放大版或未放大原件。
+- **Gfriends 展开顺序修复（`tools/emby_actor_manager.py`）**：`_expand` 按仓库原始键顺序遍历、后写覆盖——仓库按头像质量升序排列（人工存储目录最后），先到先得会让约 9% 演员取到次优头像；维基命中同类同名条目时保护服务器已有简介（上游实测「森川圭」被 1964 年同名电影导演顶替）。
+- **图片超分内容指纹去重（`core/image_sr_pipeline.py`，220261207）**：按「文件大小+头 64KB CRC32」指纹归组，同内容副本（剧照多为缩略图复制）只推理一次，其余复制首份产物走同一事务投递；首份失败同组直接跳过；组键带任务策略（dim/threshold/类型），不同策略的同图各自独立推理。
+- **LibreDMM 番号严格归一比对（`crawlers/libredmm.py`，220261207）**：`codes_match` 站点返回番号与请求归一比对，除完全一致外只容忍字母后缀（-C 中字 / -UC 破解）；`SSIS-001-4K` 被站点归一成 `SSIS-014` 返回其它作品时判失败，不写错库。
+- **LLM 内容审核拦截分类（`llm.py`）**：HTTP 451（如 SiliconFlow code 20021）归 `content_filter`，直接失败并提示换模型/服务商或调整提示词，不消耗重试次数。
+- **MyWife 已下架番号明确报错（`crawlers/mywife.py`）**：官网对下架番号返回 200 空壳页（标题无 No. 段）时报「官网无 No.x 的详情页（该番号可能已下架）」，不再笼统报「没有获取到番号标题」。
+- **主界面结果操作文件校验三态（`result_actions._check_main_file_path`）**：未选中 / 选中项缺路径 / 文件已被移动删除三种状态分别提示，且每次按选中项重新计算路径，不再沿用上次结果。
+- **NFO 包级导出补齐（`core/nfo/__init__.py`）**：`_strip_number_prefix`/`_western_number_base` 进入包级 `__all__`。
+
 ### 移植覆盖回归修复：ThePornDB 本地测试与 nearest 诊断随 select_best_match 移植被覆盖，适配新版查询语法恢复
 
 - **背景**：release 220261221 移植（`ccbe8292`）重写 `mdcx/crawlers/theporndb.py` 搜索引擎（`get_real_url` → `select_best_match` 元组返回、parse 查询改 namer 点号语法、per_page 100→25）时，覆盖了 8 个本仓库自有回归测试（子域主域回退、哈希 403 回退、Token 403 文案、议题 #94 端到端降级、裸番号 nearest 诊断等）与 `_normalize_date`/`_site_dict` 两个助手；对全仓库修改文件做「定义丢失」扫描后逐一核查——源码功能均有新版等价实现，丢失的是测试钉住的回归边界，其中 nearest 诊断存在真实功能退化。
