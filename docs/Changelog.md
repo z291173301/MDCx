@@ -8,6 +8,15 @@
 
 ## 2026-12-26
 
+### 界面与提示文案 AVFan 品牌写法统一（用户 2026-12-26 需求）
+
+### 修复
+
+- Cookie 设置页 Avfan 区块文案统一为 AVFan 品牌：站点标签「Avfan：」→「AVFan：」（`cookie.ui` + 生成代码 `page_setting/cookie.py`），Cookie 输入框占位文案「avfan.com」→「AVFan.com」、「302到登录页」→「302到登录页面」、结尾「（详情页直连不受影响）」括号表述改逗号衔接；离屏实例化页面逐字符断言 label 与占位文案通过。
+- 爬虫登录墙用户可见提示统一 AVFan（`crawlers/avfan.py` 共 4 处：`LOGIN_REQUIRED_HINT`、搜索被 302 / cookie 失效、详情需登录两条 `CrawlerException`），日志窗口不再出现小写 avfan 文案；`tests/crawlers/test_avfan.py` 文案子串断言同步「AVFan cookie」，套件退出码 0 全过。
+- `config/models.py` avfan 字段 `title="Avfan"` → `title="AVFan"`、description 同步 AVFan.com 与「登录页面」口径；网站配置值/枚举 `Avfan` 与 `avfan` cookie 配置键保持不动（存量配置兼容，非界面文案）。
+- 顺手：`page_setting/cookie.py` 既有 import 排序违规 I001 经 `ruff check --fix` 修复（生成文件，与上一批 `download.py` 同款处理）。
+
 ### 重启后手动勾选补登记已保存 API Token + 真实文件追加测试解除当前配置耦合（用户 2026-12-26 需求）
 
 ### 新增
