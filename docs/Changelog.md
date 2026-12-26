@@ -14,7 +14,7 @@
 
 - 新增 `tools/tmdb_actor.py`：TMDb 人物搜索与别名严格校验（简繁变体、映射表别名、维基 P4985 直查、2000 条内存缓存），只补缺失字段（生日、出生地、简介、ProviderIds）不覆盖已有资料；服务器缺主头像时回填 TMDb 肖像（下载校验后复用 Emby/Jellyfin 主头像上传接口）。
 - 演员信息补全链路（`fill_actor_info_from_sources` / `_process_actor_async`）接入 TMDb：与维基抓取并行，已有完整资料时跳过 wiki/minnano/db 仍允许 TMDb 补缺，完成统计新增 TMDb 与 TMDb 头像计数；补齐出厂默认配置 `tmdb_api_base` / `tmdb_api_key` 与配置迁移归一化。
-- 测试：`tests/test_tmdb_actor_info.py` 18 例覆盖搜索别名校验、只补缺合并、链路接入与头像上传；ruff/mypy 全绿。
+- 测试：`tests/test_tmdb_actor_info.py` 41 例覆盖搜索别名校验、只补缺合并、链路接入、头像上传与错误路径（含旧 release 220261205 漏测的 dump 空字段保护、同名维基保护、actress_db 参数化查询）；ruff/mypy 全绿。
 
 ### 修复
 
