@@ -8,6 +8,21 @@
 
 ## 2026-12-26
 
+### 重启后手动勾选补登记已保存 API Token + 真实文件追加测试解除当前配置耦合（用户 2026-12-26 需求）
+
+### 新增
+
+- `tests/core/test_cookie_sync.py` 新增「重启后（会话登记表为空）开关关闭态手动勾选：已保存 API Token 三项照常同步、未检测 Cookie 绝不放行」用例，同步套件扩至 93 例全过。
+
+### 修复
+
+- `settings_actions.py` 勾选槽（未勾选→勾选）补 `register_saved_api_token_values()`：重启后本会话尚未点过保存/检测即手动勾选时，网络页 API Token 三项（按「已保存」口径登记、无需网络检测）原先没有登记入口而漏同步；现与 `sync_on_config_switch` 口径一致自动补登记。Cookie / JavDB_APP Token / UA 仍严格只认本会话检测通过的值，不因勾选而放行未检测值（用户确认保持「检测通过才登记」规则）。
+- `tests/test_tvshow_append_real_files.py` 7 例解除对用户当前配置的耦合：原先从 `MARK_FILE` 读当前配置并硬断言 `fixed_scraping_type == DUANJU`，用户切到欧美模式（`theporndb.json`）后 7 例在 fixture 前置断言全部报错；且欧美配置另有三处差异会让用例体失败——`duanju_horizontal_thumb=False`（`all_videos_have_images=False`，本地同名图不落成分集图 → `Thumb url is empty` → 整集判失败）、`success_file_move=False`（不生成 `success` 目录）、`duanju_success_file_replace=False`。现 `_prepare_runtime` 仅对内存配置覆写这 4 项短剧必需开关（不写盘、不动用户当前配置），7 例在任何当前模式下都能跑；欧美模式全量测试 100% 无用例失败（xdist 收尾 `node down` 告警致退出码非零，属 conftest 已注明的 worker 强制退出行为，结果已逐条回传）。
+
+### 优化
+
+- 补登记口径梳理确认：启动自检（`_start_startup_checks`）各站检测通过即自动补登记 Cookie / Token / UA（与手动检测共用 core 函数），「重启后没登记」仅发生在自检未完成或检测未通过时；手动勾选仅补登记已保存 API Token 三项，未检测凭据不自动补登记。
+
 ### TMDb 演员信息补全（release 220261205，用户 2026-12-26 需求）
 
 ### 新增
