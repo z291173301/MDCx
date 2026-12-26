@@ -108,7 +108,7 @@
 |-------|------|
 | `poster_sr_enabled` | 总开关，默认开启（对应设置项「海报超分」）|
 | `poster_sr_preset` | 已废弃（保留兼容旧配置，不再生效）；档位现按最长边自动选择 |
-| `poster_sr_max_dim` | 最长边小于此值才触发超分，默认 1080px；最长边 <540px 放大 4 倍（Real-ESRGAN x4plus），540~1080px 放大 2 倍（Real-ESRGAN x2plus），与短剧分档一致 |
+| `poster_sr_max_dim` | 最长边小于此值才触发超分，默认 1080px；最长边 <540px 放大 4 倍（Real-ESRGAN x4plus），540~1080px 放大 2 倍（Real-ESRGAN x4plus `-s 2`），与短剧分档一致 |
 | `duanju_sr_preset` | 已废弃（与 `poster_sr_preset` 同口径，保留兼容不再生效）；短剧按指定边 <540px 放大 4 倍、540~1080px 放大 2 倍 |
 
 工具的获取方式（由打包形态决定，不需要手动下载）：

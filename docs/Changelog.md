@@ -8,6 +8,18 @@
 
 ## 2026-12-26
 
+### 2x 档触发/重试核对与 x2plus 模型缺失修复（用户 2026-12-26 实测）
+
+### 修复
+
+- 2x 档 `REALESR_PHOTO_2X` 改用官方 ncnn-vulkan release 自带的 `realesrgan-x4plus` 配合 `-s 2`（官方包与下载表不含 `realesrgan-x2plus` 模型，实测报 `models/realesrgan-x2plus.param failed` 且 exit 0 无产物、旧逻辑会误换 4x 档重试把 2x 放大 4 倍；第三方转换 x2plus 模型与官方二进制不兼容崩溃），实测 600×400 → 1200×800 正常出图；首超异常换另一档倍率重试、产物校验与原子替换逻辑不变。
+- `_classify_upscale_failure` 补 `_wfopen` / `.param failed` 模型缺失分类；设置页 tooltip（`download.ui` + 生成代码）、`poster_super_resolution.py` 说明、`docs/Configuration.md` / `docs/Features.md` 与 `tests/test_super_resolution.py` 断言同步为 x4plus `-s 2` 口径。
+
+### 优化
+
+- 全链路核对确认无 waifu2x/SRMD 依赖：海报 `_sr_trigger_ok` 与短剧 `small_image_sr_plan` 共用触发/分档/重试口径（开关开启、文件 <8MB、最长边或指定边 < `poster_sr_max_dim` 默认 1080 且 `尺寸×倍数 ≥ 1080`；<540 走 x4plus `-s 4`、540~<1080 走 x4plus `-s 2`；首超产物异常换另一档倍率重试一次，二进制失败保持原图，成功才原子替换）；`scripts/fetch_sr_tools.py`、`scripts/build.py` 与 3 个 CI 工作流仅拉取 realesrgan，`resources/licenses/sr/` 仅余 Real-ESRGAN 许可，Python 依赖无超分推理库。
+- 端到端验证：`maybe_upscale_poster` 触发判定 True、档位 `REALESR_PHOTO_2X`、返回 True、最终尺寸 1200×800；超分 4 套件 pytest、ruff check/format、mypy 全绿。
+
 ### 图片放大统一 Real-ESRGAN：删除 waifu2x 全链路（用户 2026-12-26 需求）
 
 ### 新增
