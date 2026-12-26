@@ -108,7 +108,7 @@
 |-------|------|
 | `poster_sr_enabled` | 总开关，默认开启（对应设置项「海报超分」）|
 | `poster_sr_preset` | 已废弃（保留兼容旧配置，不再生效）；档位现按最长边自动选择 |
-| `poster_sr_max_dim` | 最长边小于此值才触发超分，默认 1080px；最长边 <540px 放大 4 倍（Real-ESRGAN），540~1080px 放大 2 倍（waifu2x），与短剧分档一致 |
+| `poster_sr_max_dim` | 最长边小于此值才触发超分，默认 1080px；最长边 <540px 放大 4 倍（Real-ESRGAN x4plus），540~1080px 放大 2 倍（Real-ESRGAN x2plus），与短剧分档一致 |
 | `duanju_sr_preset` | 已废弃（与 `poster_sr_preset` 同口径，保留兼容不再生效）；短剧按指定边 <540px 放大 4 倍、540~1080px 放大 2 倍 |
 
 工具的获取方式（由打包形态决定，不需要手动下载）：
@@ -116,7 +116,7 @@
 - **Windows / Linux 打包版**：工具已内置在包里，首次使用时释放到 `userdata/sr/tools/<tool>/` 后使用。
 - **macOS 打包版 / 源码运行**：首次使用时从官方 GitHub Release 下载（约 30-60MB，仅一次），校验 sha256 后解压到同一目录。
 
-下载失败、无 Vulkan 环境或超时都只会静默降级保持原图，不影响刮削结果。也可以手动下载解压到 `userdata/sr/tools/realesrgan/` 与 `userdata/sr/tools/waifu2x/`（二进制名为 `<tool>-ncnn-vulkan[.exe]`，需与其 `models` 目录同级）。第三方工具许可见 `resources/licenses/sr/`。
+下载失败、无 Vulkan 环境或超时都只会静默降级保持原图，不影响刮削结果。也可以手动下载解压到 `userdata/sr/tools/realesrgan/`（二进制名为 `<tool>-ncnn-vulkan[.exe]`，需与其 `models` 目录同级）。第三方工具许可见 `resources/licenses/sr/`。
 
 ## 水印
 

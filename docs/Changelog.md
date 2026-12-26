@@ -8,6 +8,22 @@
 
 ## 2026-12-26
 
+### 图片放大统一 Real-ESRGAN：删除 waifu2x 全链路（用户 2026-12-26 需求）
+
+### 新增
+
+- Changelog 纪律：此后新增内容改为「新增、修复、优化」三段模式，日期段内按 `### 新增`、`### 修复`、`### 优化` 三段归类条目，每条一行简述，行文参考 cdlongbow/mdcx-release releases 的条目风格；纪律已写入 `docs/Development.md` §10.7 与 `docs/MEMORY.md`，历史日期段保持原样。
+
+### 修复
+
+- `mdcx/views/mdcx_ui/page_setting/download.py` 既有 import 排序违规 I001，`ruff check --fix` 顺手修复。
+
+### 优化
+
+- 海报与短剧图片超分删除 waifu2x 调用，放大一律 Real-ESRGAN：`core/super_resolution.py` 删除 `SrPreset.WAIFU_PHOTO_2X`（waifu2x upconv_7_photo 2x）与官方 release 下载、sha256 校验、内置打包的 waifu2x 条目，2x 档改用 Real-ESRGAN 官方 `realesrgan-x2plus` 模型——分档口径不变：最长边 <540 走 x4plus 4x，540~<1080 走 x2plus 2x；首超产物异常仍换另一档模型重试一次，触发、产物校验、原子替换逻辑不变。
+- 构建与发布链路同步：`scripts/fetch_sr_tools.py` 构建期只拉 realesrgan、`--tool` 选项去掉 waifu2x，`scripts/build.py` 空目录报错文案同步；设置页 tooltip（`download.ui` + 生成代码）与 `poster_super_resolution.py` 开关说明改写为 Real-ESRGAN 双模型口径；`resources/licenses/sr/` 移除 waifu2x 许可（不再随包分发）。
+- 超分相关测试同步改口径：`tests/test_super_resolution.py` 分档/参数/下载 URL/校验降级/重试档位等用例，`tests/core/test_duanju_super_resolution.py`、`tests/test_sr_bundling.py` 2x 档断言改 `REALESR_PHOTO_2X`；超分 4 套件 72 例全过，ruff check/format 0 issue。
+
 ### 「⏰ 开始时间」块顶双分隔线与「跳过失败」开关文案调整（用户 2026-12-26 需求）
 
 - **开始时间块顶双分隔线（`core/scraper.py`）**：启动扫描段（`movie_list` 为空扫描）与传入任务列表（续刮/Again/单文件等）两条路径的块顶分隔线由一条改为两条紧邻 `LOG_SEPARATOR_LINE`，刮削开始块与上文（配置切换块等）的视觉分隔更明显。
