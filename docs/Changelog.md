@@ -8,6 +8,22 @@
 
 ## 2026-12-26
 
+### TMDb 演员信息补全（release 220261205，用户 2026-12-26 需求）
+
+### 新增
+
+- 新增 `tools/tmdb_actor.py`：TMDb 人物搜索与别名严格校验（简繁变体、映射表别名、维基 P4985 直查、2000 条内存缓存），只补缺失字段（生日、出生地、简介、ProviderIds）不覆盖已有资料；服务器缺主头像时回填 TMDb 肖像（下载校验后复用 Emby/Jellyfin 主头像上传接口）。
+- 演员信息补全链路（`fill_actor_info_from_sources` / `_process_actor_async`）接入 TMDb：与维基抓取并行，已有完整资料时跳过 wiki/minnano/db 仍允许 TMDb 补缺，完成统计新增 TMDb 与 TMDb 头像计数；补齐出厂默认配置 `tmdb_api_base` / `tmdb_api_key` 与配置迁移归一化。
+- 测试：`tests/test_tmdb_actor_info.py` 18 例覆盖搜索别名校验、只补缺合并、链路接入与头像上传；ruff/mypy 全绿。
+
+### 修复
+
+- 服务端简介仅剩「无维基百科信息」占位文案时，TMDb 简介此前被误判为「已有」跳过、写回时占位被清洗导致简介变空；改用项目统一口径 `INFO_PLACEHOLDER` 判定占位按缺处理，人工简介仍保留不覆盖。
+
+### 优化
+
+- 完成统计中 `db` 计数不再误含 `minnano` 位（原 `(flag >> 1) & 3` 改为 `& 1`），并单列 `TMDb` / `TMDb头像` 计数；以「高橋しょう子」(TMDb 2625813) 跑通已有资料补缺与全新演员搜索两条端到端链路，核对 Emby 写回字段（`ProviderIds` / `PremiereDate` / `ProductionYear` / `ProductionLocations` / `Overview` / `Images/Primary`）与服务端字段保留行为。
+
 ### 2x 档触发/重试核对与 x2plus 模型缺失修复（用户 2026-12-26 实测）
 
 ### 修复
