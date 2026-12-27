@@ -6,6 +6,10 @@
 > 原先逐条重复的「校验：…门禁通过」已收敛到此处，条目里只保留新增用例名、用例数、例外与实测结论。
 > 三份文档分工：本文件只记「做了什么」，`docs/Development.md` 记原因与过程，`docs/MEMORY.md` 记长期规则。
 
+## 2026-12-27
+
+软件设置-Cookie：AVFan 已增加「检查cookie」按钮并与其他检查Cookie按钮严格上下对齐，检查功能可用；AVEntertainments、AVFan 及其显示输入框、检查Cookie按钮已上移至 JavDB_APP 下方、JavBus 上方，顺序为 JavDB_APP → AVEntertainments → AVFan → JavBus。
+
 ## 2026-12-26
 
 ### Avfan 站点配置值统一 AVFan：枚举值改写 + 存量配置迁移（用户 2026-12-26 需求）
