@@ -4,8 +4,11 @@
 
 ## 2026-12-27
 
+新增：移植 mdcx-release 九个 Release（20261106～20261226）的非界面功能：本地高清封面包（按番号命中即用，默认开启）、JavTxt 双语文本元数据源、VR/LTX 自动识别写入 NFO 类型与标签、指定网站补全模式、读取模式无 NFO 仅本地整理、多语言字幕全收与 .zh-CN/.zh-Hans/.zh-Hant 区域后缀识别、外部 NFO 字段路径与标签别名读取、遮字还原与标题/标签清洗、中文等效命名长度口径、回收站删除原语。
+新增：LLM 翻译支持最大输出长度（0 为服务商默认）；页面请求与图片下载分开排队、直连失败自动改用代理重试、JavDB 单批预算与滚动小时帽、外挂字幕语言标签保留等配置键与迁移同步落地。
 新增：AVFan Cookie 检查：Cookie 设置页 AVFan 新增「检查cookie」按钮并与其他检查按钮严格上下对齐；AVEntertainments、AVFan 区块上移至 JavDB_APP 与 JavBus 之间。
 新增：构建脚本加固：构建前校验当前解释器可导入 PyQt6，构建后读取产物归档确认含 PyQt6 与 mdcx，杜绝「构建成功但打出空壳安装包」（移植 MDCx_old be6b799）。
+修复：web_async 顶层导入 core.network_settings 与 config.manager 成环导致启动即 ImportError，改为请求函数内延迟导入 queues/proxy_fallback，导入链逐层验证通过。
 修复：重启后手动勾选「自动同步」时补登记已保存 API Token 三项；未检测通过的凭据仍不放行。
 修复：全量 pytest 收尾不再出现「node down: Not properly terminated」告警，xdist worker 改走正常退出协议。
 修复：2x 档超分改用官方 realesrgan-x4plus 配合 -s 2：官方包不含 x2plus 模型，旧配置实测必败且会误换 4x 档放大 4 倍。
