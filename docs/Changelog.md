@@ -10,6 +10,11 @@
 
 软件设置-Cookie：AVFan 已增加「检查cookie」按钮并与其他检查Cookie按钮严格上下对齐，检查功能可用；AVEntertainments、AVFan 及其显示输入框、检查Cookie按钮已上移至 JavDB_APP 下方、JavBus 上方，顺序为 JavDB_APP → AVEntertainments → AVFan → JavBus。
 
+### 优化
+
+- 版本日期升级：`mdcx/consts.py` 的 `LOCAL_VERSION` 20261226 → 20261227。
+- 依赖全量对齐本机全局版本：`typer` 0.29.5 → 0.30.1（同步抬升 `pyproject.toml` / `requirements.txt` 声明下限）、`types-html5lib` 1.1.11.20261218 → 1.1.11.20261226（传递依赖），`uv.lock` 精确升级两项后 `uv sync --locked` 同步 `.venv`，110 项 lock 包与本机全局共同包零漂移。
+
 ## 2026-12-26
 
 ### Avfan 站点配置值统一 AVFan：枚举值改写 + 存量配置迁移（用户 2026-12-26 需求）
