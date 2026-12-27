@@ -9,6 +9,7 @@
 新增：AVFan Cookie 检查：Cookie 设置页 AVFan 新增「检查cookie」按钮并与其他检查按钮严格上下对齐；AVEntertainments、AVFan 区块上移至 JavDB_APP 与 JavBus 之间。
 新增：构建脚本加固：构建前校验当前解释器可导入 PyQt6，构建后读取产物归档确认含 PyQt6 与 mdcx，杜绝「构建成功但打出空壳安装包」（移植 MDCx_old be6b799）。
 修复：web_async 顶层导入 core.network_settings 与 config.manager 成环导致启动即 ImportError，改为请求函数内延迟导入 queues/proxy_fallback，导入链逐层验证通过。
+修复：JavDB 单批预算误拦 JavDB_APP 登录：登录/验证码/设备登记等控制面请求不再消耗刮削预算，预算耗尽只跳过刮削请求并即时返回（不再误报「请检查用户名/密码与网络」、不再被包装成 curl-cffi 异常反复重试与重建连接池）；每次爬虫调用重置单批预算，避免预算耗尽后整个会话内 JavDB 刮削持续失败。
 修复：重启后手动勾选「自动同步」时补登记已保存 API Token 三项；未检测通过的凭据仍不放行。
 修复：全量 pytest 收尾不再出现「node down: Not properly terminated」告警，xdist worker 改走正常退出协议。
 修复：2x 档超分改用官方 realesrgan-x4plus 配合 -s 2：官方包不含 x2plus 模型，旧配置实测必败且会误换 4x 档放大 4 倍。
