@@ -18,7 +18,7 @@
 修复：切换配置日志块尾补一条分隔线，配置块版式统一。
 修复：JavDay 用例残留模块级请求缓存导致全量并发下契约矩阵偶发零请求，用例收尾与矩阵开头清缓存。
 优化：docs/Changelog.md 全量重写为「新增：/修复：/优化：」前缀单行直陈格式，合并重复条目；格式定规同步写入 docs/Development.md §10.7 与 docs/MEMORY.md。
-优化：移植项「页面请求与图片下载分开排队」整组移除（用户 2026-12-27 定规：request_interval/request_concurrency 从未接线，download_interval 的图片下载独立桶与域名桶速率重叠）：限速统一由 web_async 域名桶决定，core/network_settings/queues.py 删除，配置键从模型、迁移与出厂模板删除且不再回流；通用档「10 req/s + 600 req/min 双桶」与 JavDB「0.5 req/s + 30 req/min 双桶」均坍缩为单桶（各自两桶补给速率相同、分钟桶永不先拒绝，严格等价零行为变化），wiki 5/180 双桶为真约束保留。
+优化：移植项「页面请求与图片下载分开排队」整组移除（用户 2026-12-27 定规：request_interval/request_concurrency 从未接线，download_interval 的图片下载独立桶与域名桶速率重叠）：限速统一由 web_async 域名桶决定，core/network_settings/queues.py 删除，配置键从模型、迁移与出厂模板删除且不再回流；通用档「10 req/s + 600 req/min 双桶」与 JavDB「0.5 req/s + 30 req/min 双桶」均坍缩为单桶（各自两桶补给速率相同、分钟桶永不先拒绝，严格等价零行为变化）；wiki「5 req/s + 180 req/min 双桶」为真约束保留——5 req/s 折算 300 req/min，分钟桶 180/min 把持续速率压到 3 req/s，两桶补给速率不同、各自生效不可坍缩；另为 11 个含类体自引用注解的模块补 from __future__ import annotations，py313/py315 双口径 ruff 全绿无假阳性。
 
 ## 2026-12-26
 
