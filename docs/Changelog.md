@@ -5,15 +5,14 @@
 > **统一口径**：除非条目另有说明，所有改动默认已通过 ruff format/check、mypy、线程安全与全量离线 pytest；
 > 原先逐条重复的「校验：…门禁通过」已收敛到此处，条目里只保留新增用例名、用例数、例外与实测结论。
 > 三份文档分工：本文件只记「做了什么」，`docs/Development.md` 记原因与过程，`docs/MEMORY.md` 记长期规则。
+> 条目格式：`新增：` / `优化：` / `修复：` 前缀单行直陈，按「新增 → 优化 → 修复」顺序成块排列，不用 `###` 子标题与 `-` 列表符号；细则见 `docs/Development.md` §10.7。
 
 ## 2026-12-27
 
-软件设置-Cookie：AVFan 已增加「检查cookie」按钮并与其他检查Cookie按钮严格上下对齐，检查功能可用；AVEntertainments、AVFan 及其显示输入框、检查Cookie按钮已上移至 JavDB_APP 下方、JavBus 上方，顺序为 JavDB_APP → AVEntertainments → AVFan → JavBus。
-
-### 优化
-
-- 版本日期升级：`mdcx/consts.py` 的 `LOCAL_VERSION` 20261226 → 20261227。
-- 依赖全量对齐本机全局版本：`typer` 0.29.5 → 0.30.1（同步抬升 `pyproject.toml` / `requirements.txt` 声明下限）、`types-html5lib` 1.1.11.20261218 → 1.1.11.20261226（传递依赖），`uv.lock` 精确升级两项后 `uv sync --locked` 同步 `.venv`，110 项 lock 包与本机全局共同包零漂移。
+新增：软件设置-Cookie：AVFan 已增加「检查cookie」按钮并与其他检查Cookie按钮严格上下对齐，检查功能可用；AVEntertainments、AVFan 及其显示输入框、检查Cookie按钮已上移至 JavDB_APP 下方、JavBus 上方，顺序为 JavDB_APP → AVEntertainments → AVFan → JavBus。
+优化：版本日期升级：`mdcx/consts.py` 的 `LOCAL_VERSION` 20261226 → 20261227。
+优化：依赖全量对齐本机全局版本：`typer` 0.29.5 → 0.30.1（同步抬升 `pyproject.toml` / `requirements.txt` 声明下限）、`types-html5lib` 1.1.11.20261218 → 1.1.11.20261226（传递依赖），`uv.lock` 精确升级两项后 `uv sync --locked` 同步 `.venv`，110 项 lock 包与本机全局共同包零漂移。
+优化：切换配置日志块尾补一条 112 格分隔线（`settings_actions.py` 在 `load_config()` 后输出 `LOG_SEPARATOR_LINE`，块顶保留前导换行）：每块上下各一条线，相邻两块之间呈「块尾线 / 空行 / 块顶线」，最后一块也以分隔线收尾；全局分隔线折叠口径不变，窗口显示与落盘同源；`tests/core/test_log_page_modules.py` 新增 2 例（双块版式逐行断言、真实 `config_file_change` 两次切换逐行断言）。
 
 ## 2026-12-26
 
