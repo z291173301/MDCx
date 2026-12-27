@@ -11,12 +11,14 @@
 修复：web_async 顶层导入 core.network_settings 与 config.manager 成环导致启动即 ImportError，改为请求函数内延迟导入 queues/proxy_fallback，导入链逐层验证通过。
 修复：JavDB 单批预算误拦 JavDB_APP 登录：登录/验证码/设备登记等控制面请求不再消耗刮削预算，预算耗尽只跳过刮削请求并即时返回（不再误报「请检查用户名/密码与网络」、不再被包装成 curl-cffi 异常反复重试与重建连接池）；每次爬虫调用重置单批预算，避免预算耗尽后整个会话内 JavDB 刮削持续失败。
 修复：JavDB 刮削预算改按「逻辑请求」整单只扣一次，传输失败重试不再逐次扣减（此前一个失败请求重试 3 轮即可烧光单批预算 4）；启动自检的 JavDB_APP Token 校验探测划入控制面，不消耗也不被预算拦截，Token 状态未知提示剥掉 URL 前缀让真实失败原因（预算已用尽/连接超时等）在 120 字截断内可见。
+修复：JavDB 单批预算与滚动小时帽整组移除（用户 2026-12-27 定规：预算默认 4 与小时帽默认 40 没有可调整的设置项，硬编码额度反成隐患）：网页版与 JSON 通道只保留 0.5 req/s + 30 req/min + 随机间隔限速，登录/验证码/设备登记/Token 自检仍走控制面独立限速桶不与刮削排队，配置键 javdb_batch_budget/javdb_hour_cap 从模型、迁移与出厂模板删除且不再回流。
 修复：重启后手动勾选「自动同步」时补登记已保存 API Token 三项；未检测通过的凭据仍不放行。
 修复：全量 pytest 收尾不再出现「node down: Not properly terminated」告警，xdist worker 改走正常退出协议。
 修复：2x 档超分改用官方 realesrgan-x4plus 配合 -s 2：官方包不含 x2plus 模型，旧配置实测必败且会误换 4x 档放大 4 倍。
 修复：切换配置日志块尾补一条分隔线，配置块版式统一。
 修复：JavDay 用例残留模块级请求缓存导致全量并发下契约矩阵偶发零请求，用例收尾与矩阵开头清缓存。
 优化：docs/Changelog.md 全量重写为「新增：/修复：/优化：」前缀单行直陈格式，合并重复条目；格式定规同步写入 docs/Development.md §10.7 与 docs/MEMORY.md。
+优化：移植项「页面请求与图片下载分开排队」整组移除（用户 2026-12-27 定规：request_interval/request_concurrency 从未接线，download_interval 的图片下载独立桶与域名桶速率重叠）：限速统一由 web_async 域名桶决定，core/network_settings/queues.py 删除，配置键从模型、迁移与出厂模板删除且不再回流；通用档「10 req/s + 600 req/min 双桶」与 JavDB「0.5 req/s + 30 req/min 双桶」均坍缩为单桶（各自两桶补给速率相同、分钟桶永不先拒绝，严格等价零行为变化），wiki 5/180 双桶为真约束保留。
 
 ## 2026-12-26
 
