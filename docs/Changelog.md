@@ -22,6 +22,7 @@
 优化：jubei.jp 站点节流统一进 web_async.AsyncWebLimiters 域名桶（0.35 秒最小间隔 ≈ 2.86 req/s，裸域与 www 共用一桶），删除 core/jubei.py 的 JUBEI_REQUEST_INTERVAL_SECONDS 常量与本地 _wait_request_turn 时隙排队逻辑、tests/test_jubei.py 的 5 处 monkeypatch；jubei 模块只保留 300 秒失败冷却，站点节流收口为 web_async 唯一口径。
 优化：清理失效旧依赖 tenacity（原注释指向已移除的内置 CF Bypass，全仓零导入），pyproject.toml / requirements.txt / uv.lock 同步移除；余下 39 项主依赖与 13 项开发依赖均与现行代码或打包/门禁用途对应，无旧版本依赖残留。
 优化：CLI 入口 mdcx.cmd.crawl 运行时依赖 rich / typer 从开发依赖移入主依赖（pyproject.toml / requirements.txt / uv.lock 同步），避免仅装主依赖时 `crawl` 命令缺包；pre-push 自检改用 `uv run --offline --frozen check --skip-hook-install`，杜绝联网探测/下载包导致的推送超时卡死（依赖不同步时提示先执行 uv sync --dev）。
+优化：数值版本号由 20261227 推进至 20261228，与当日发布对齐（更新检查据此识别新版，GitHub release tag 同步用 20261228）；展示版本名保持 3.0。
 
 ## 2026-12-27
 
