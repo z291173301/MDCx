@@ -6,7 +6,7 @@ MDCx 开发文档（精炼版）。只记架构、模块职责与**现行口径*
 > **章节编号被代码与测试注释引用，保持不变。**
 
 **章节索引**：1 项目结构 / 2 架构 / 3 核心模块 / 4 爬虫框架 / 5 网络层 / 6 缓存系统 / 7 配置系统 / 8 依赖 / 9 测试 /
-10 代码规范（10.1–10.51） / 11 左下角状态区图标规范 / 12 信息管理筛选框匹配规则 / 13 版本号管理 / 14 构建与发布 / 15 迁移指南 / 16 支持的命令行 /
+10 代码规范（10.1–10.52） / 11 左下角状态区图标规范 / 12 信息管理筛选框匹配规则 / 13 版本号管理 / 14 构建与发布 / 15 迁移指南 / 16 支持的命令行 /
 17 大图预览窗口任务栏与窗口状态 / 18 专题调研与实现笔记（2026-11-15 起） / 19 界面文件拆分（2026-12-03） / 20 八页面界面与功能逻辑分离（2026-12-04） / 21 测试运行纪律（2026-12-21 用户要求，长期有效）。
 
 ---
@@ -655,6 +655,12 @@ wc -c <可疑文件>                   # 看磁盘实际字节
 ### 10.51 排队三键永久删除禁止回流（2026-12-28 用户定规）
 
 `request_interval=1.0`、`download_interval=0.1`、`request_concurrency=24` 这三个配置键及其配套的 `core/network_settings/queues.py` 页面请求与图片下载分开排队机制**已删除，永久不得再加回**：`config/models.py`、`config/migrations.py`、`resources/config/default_config.json`、`mdcx/web_async.py` 及相关测试均不得再引入、补齐或恢复这三键与图片下载独立桶。HTTP 限速唯一口径始终是 `web_async.AsyncWebLimiters` 按域名分桶（见 `docs/MEMORY.md`「HTTP 限速档」），不得再另设页面/图片独立间隔或请求并发上限开关。
+
+---
+
+### 10.52 JavDB 预算闸门永久删除禁止回流（2026-12-28 用户定规）
+
+`javdb_batch_budget=4` 与 `javdb_hour_cap=40` 两个配置键及其配套的 `JavDBBudget` / `JavDBBudgetExhausted` / `default_javdb_budget` / `JAVDB_BUDGET_HOSTS`、`AsyncWebClient.javdb_budget`、预算扣减与 `reset_batch` 钩子**已整组删除，永久不得再加回**：没有提供给用户调整的设置项，硬编码额度既误拦登录/启动自检又阻碍已支持六账号轮换的批量刮削。老配置残留键由 `migrate_config_data` 每次加载 `data.pop` 清掉，不填充、不钳制；`config/models.py`、`config/migrations.py`、`resources/config/default_config.json`、`javdb_rate_limit.py`、`web_async.py` 及两个 JavDB 爬虫均不得再引入预算逻辑。JavDB 限流唯一口径是 `JavDBRateLimiter` 0.5 req/s + 30 req/min 双桶 + 随机间隔，登录/验证码/设备登记/Token 自检走控制面独立桶（见 `docs/MEMORY.md`「HTTP 限速档」）。
 
 ---
 
