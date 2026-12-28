@@ -5,9 +5,9 @@ MDCx 开发文档（精炼版）。只记架构、模块职责与**现行口径*
 > **阅读口径**：长期规则集中在 `docs/MEMORY.md`，版本变更在 `docs/Changelog.md`。
 > **章节编号被代码与测试注释引用，保持不变。**
 
-**章节索引**：1 项目结构 / 2 架构 / 3 核心模块 / 4 爬虫框架 / 5 网络层 / 6 缓存 / 7 配置 / 8 依赖 / 9 测试 /
-10 代码规范（10.1–10.48） / 11 状态区图标 / 12 筛选框 / 13 版本号 / 14 构建发布 / 15 迁移 / 16 命令行 /
-17 大图预览 / 18 专题调研笔记 / 19 界面文件拆分 / 20 八页面界面与功能逻辑分离。
+**章节索引**：1 项目结构 / 2 架构 / 3 核心模块 / 4 爬虫框架 / 5 网络层 / 6 缓存系统 / 7 配置系统 / 8 依赖 / 9 测试 /
+10 代码规范（10.1–10.51） / 11 左下角状态区图标规范 / 12 信息管理筛选框匹配规则 / 13 版本号管理 / 14 构建与发布 / 15 迁移指南 / 16 支持的命令行 /
+17 大图预览窗口任务栏与窗口状态 / 18 专题调研与实现笔记（2026-11-15 起） / 19 界面文件拆分（2026-12-03） / 20 八页面界面与功能逻辑分离（2026-12-04） / 21 测试运行纪律（2026-12-21 用户要求，长期有效）。
 
 ---
 
@@ -540,7 +540,7 @@ AVMOO/AVSOX/AVHeat 必须参与发行日/时长/演员补齐：来源行按详�
 
 ### 10.45 章节编号纪律（2026-12-19 用户定规）
 
-**本文件所有章节（`##` / `###` / `####`）都必须有编号**：一级章节 `1`–`20`、二级小节随所属章节（如 `3.9`、`18.10`）、三级小节再下挂（如 `3.7.1`）。新增章节一律在当前最大编号后**顺延**（如 `10.45`），不得插入既有编号之间、不得复用旧编号；修改后若产生新章节或编号漂移（重复、跳跃、缺失），必须当场修复并同步更新文首「章节索引」与全仓代码/测试注释里的引用。编号的唯一例外：被删空后留下的编号空洞（如 `13.4` 前无 `13.1`）保留不重排，避免破坏外部引用。本条纪律同步收录在 `docs/MEMORY.md`。
+**本文件所有章节（`##` / `###` / `####`）都必须有编号**：一级章节 `1`–`21`、二级小节随所属章节（如 `3.9`、`18.10`）、三级小节再下挂（如 `3.7.1`）。新增章节一律在当前最大编号后**顺延**（如 `10.45`），不得插入既有编号之间、不得复用旧编号；修改后若产生新章节或编号漂移（重复、跳跃、缺失），必须当场修复并同步更新文首「章节索引」与全仓代码/测试注释里的引用。编号的唯一例外：被删空后留下的编号空洞保留不重排，避免破坏外部引用。本条纪律同步收录在 `docs/MEMORY.md`。
 
 ### 10.46 功能模块拆分完整性口径（2026-12-19 用户定规）
 
@@ -652,6 +652,12 @@ wc -c <可疑文件>                   # 看磁盘实际字节
 
 ---
 
+### 10.51 排队三键永久删除禁止回流（2026-12-28 用户定规）
+
+`request_interval=1.0`、`download_interval=0.1`、`request_concurrency=24` 这三个配置键及其配套的 `core/network_settings/queues.py` 页面请求与图片下载分开排队机制**已删除，永久不得再加回**：`config/models.py`、`config/migrations.py`、`resources/config/default_config.json`、`mdcx/web_async.py` 及相关测试均不得再引入、补齐或恢复这三键与图片下载独立桶。HTTP 限速唯一口径始终是 `web_async.AsyncWebLimiters` 按域名分桶（见 `docs/MEMORY.md`「HTTP 限速档」），不得再另设页面/图片独立间隔或请求并发上限开关。
+
+---
+
 ## 11. 左下角状态区图标规范
 
 实现文件：`mdcx/controllers/main_window/layout_actor.py`。
@@ -688,10 +694,17 @@ wc -c <可疑文件>                   # 看磁盘实际字节
 
 **铁律（2026-10-23）**：只要改了软件代码，`mdcx/consts.py::LOCAL_VERSION` 就必须同步成**当天日期** `YYYYMMDD`（跨天多次改动按最后一次日期）。不需要用户提醒，改代码即自动同步。
 
-- 两处定义：`LOCAL_VERSION`（纯数字，GitHub tag 必须同值纯数字）、`VERSION_NAME`（展示名，**不带 v 前缀**，当前 `3.0`）。
-- **四个同步点**：`consts.py::LOCAL_VERSION`、`VERSION_NAME`、`pyproject.toml` 的 version、`uv.lock` 根包 version（CI 强校验）。Changelog 按日期分段，不再是版本号同步点。
-- **改版流程**：同步 LOCAL_VERSION → Changelog 写当天段 → `uv run bump --version <YYYYMMDD>` → 复核 `tests/test_version_consistency.py` + `test_version_metadata.py` → 打纯数字 tag。
-- 「已发版」判据 = 数字 tag 已推送。
+### 13.1 两处定义
+
+`mdcx/consts.py` 两处：`LOCAL_VERSION`（纯数字，GitHub tag 必须同值纯数字）、`VERSION_NAME`（展示名，**不带 v 前缀**，当前 `3.0`）。
+
+### 13.2 四个同步点
+
+`consts.py::LOCAL_VERSION`、`VERSION_NAME`、`pyproject.toml` 的 version、`uv.lock` 根包 version（CI 强校验）。Changelog 按日期分段，不再是版本号同步点。
+
+### 13.3 改版流程
+
+同步 LOCAL_VERSION → Changelog 写当天段 → `uv run bump --version <YYYYMMDD>` → 复核 `tests/test_version_consistency.py` + `test_version_metadata.py` → 打纯数字 tag。「已发版」判据 = 数字 tag 已推送。
 
 ### 13.4 更新检查六条不变量（`base/web.py::check_version()`）
 
@@ -812,7 +825,7 @@ wc -c <可疑文件>                   # 看磁盘实际字节
 - `image_source_group()` / `image_source_plan()` / `amazon_images_allowed()` / `_order_cover_candidates()` / `_order_poster_candidates()` / `_rank_image_indices()` 在 `core/web.py`。刮削阶段收集全部候选不做静态过滤；**不再预先裁剪 group 5**（`_prune_*_priority_only` 已删）。wuma 只保留官网(3)+其他(5)；extrafanart 不参与来源档排序但仍按类型门禁过滤 Amazon/DMM。
 - DMM 图片门禁（2026-11-21）：`dmm_images_allowed()` 放行 `YOUMA`/`DONGMAN`/`OFFICIAL`，与 Amazon 门禁共用 `_result_looks_like_other_type()` 复核；爬虫层 `upgrade_dmm_cover` 的 awsimgsrc URL 由下载层统一拦截。
 
-### 18.8.1 缩略图 / 海报 / 剧照下载按档位分段、命中即停（2026-12-22）
+#### 18.8.1 缩略图 / 海报 / 剧照下载按档位分段、命中即停（2026-12-22）
 
 上表的「来源档」是**档内定序**用的；2026-12-22 起下载层在此之上再分**三档**（数字越小越优先）：
 
