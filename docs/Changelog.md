@@ -18,6 +18,8 @@
 修复：更新模式本地优先：本地 NFO 字段齐全时直接本地整理，缺字段时联网只补缺失，本地已有内容一律保留。
 修复：移除 JavDB 单批预算（默认 4）与滚动小时帽（默认 40）闸门：已支持六账号轮换分散请求，硬编码额度反成批量刮削阻碍；网页版与 JSON 通道只保留 0.5 req/s + 30 req/min 双桶限速与随机间隔，登录/验证码/设备登记/Token 自检仍走控制面独立桶不与刮削排队，配置键从模型、迁移与出厂模板删除且不再回流。
 修复：删除排队三键 request_interval、download_interval、request_concurrency 与 core/network_settings/queues.py 分开排队机制，永久不得再加回（docs/Development.md §10.51）：配置模型、出厂模板、迁移与 web_async 图片下载独立桶一并收口，老配置残留键迁移时清除，防回流断言同步落地。
+修复：日志「⏰ 开始时间」块顶只输出一条分隔线，不再重复打印两条紧邻分隔线。
+修复：国产短剧搜索词忽略文件名行首的站点/发布组方括号标签（如 [huangguo.video]），不再因 HUANGGUO 等标签词把短剧错配成「黄国游戏」。
 优化：全仓复查确认排队三键与 JavDB 预算均已无生产引用（仅文档历史、迁移清键与防回流断言提及），补齐 JavDB 预算防回流缺口——迁移对 javdb_batch_budget/javdb_hour_cap 残留键改 data.pop 清除、配置与迁移/模块符号/限速器签名加防回流断言，新增 docs/Development.md §10.52 永久禁止预算闸门回流定规并同步 MEMORY.md HTTP 限速档。
 优化：jubei.jp 站点节流统一进 web_async.AsyncWebLimiters 域名桶（0.35 秒最小间隔 ≈ 2.86 req/s，裸域与 www 共用一桶），删除 core/jubei.py 的 JUBEI_REQUEST_INTERVAL_SECONDS 常量与本地 _wait_request_turn 时隙排队逻辑、tests/test_jubei.py 的 5 处 monkeypatch；jubei 模块只保留 300 秒失败冷却，站点节流收口为 web_async 唯一口径。
 优化：清理失效旧依赖 tenacity（原注释指向已移除的内置 CF Bypass，全仓零导入），pyproject.toml / requirements.txt / uv.lock 同步移除；余下 39 项主依赖与 13 项开发依赖均与现行代码或打包/门禁用途对应，无旧版本依赖残留。
