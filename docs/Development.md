@@ -664,6 +664,16 @@ wc -c <可疑文件>                   # 看磁盘实际字节
 
 ---
 
+### 10.53 固定高度栅格容器加行必须同步补高（2026-12-30 用户定规）
+
+设置页各分组容器（如高级页 `gridLayoutWidget_20`，固定 `geometry` 高度）用 **QGridLayout + 固定容器高度**控制行距：Qt 会把容器高度均摊到全部栅格行，**往栅格里加行而不同步加大容器高度，每行可用空间就被压小 → 选项间距变小**（2026-12-30 实际发生：高级功能 15 行 465px 加「目录监控」一行后间距被压缩，465→496 恢复）。定规：
+
+1. 给这类容器**新增一行时，必须同步按既有行高加大容器 `geometry` 高度**（高级页每行基准 31px：控件 minimumHeight 30 + 1px 行距份额；纯文本说明行按 16px 基准）。加多行按倍数补。
+2. 行内多控件左对齐紧排时，**行尾必须放弹性 spacer**（`Qt::Horizontal`，sizeHint 0×0，如 `horizontalSpacer_dir_monitor_row`），由 spacer 吸收余宽，不得依赖控件 sizePolicy 拉伸吃空隙。
+3. 机器把关：`scripts/check_ui_layout.py` 检查项 6「固定容器栅格行数超载」（按行内容估占位合计，超过容器高度即告警）；回归测试 `tests/test_mdcx_release_220261228_port.py::TestAdvancedGridGuard` 断言高级页容器高度覆盖行数与目录监控行左排结构。
+
+---
+
 ## 11. 左下角状态区图标规范
 
 实现文件：`mdcx/controllers/main_window/layout_actor.py`。
