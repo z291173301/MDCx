@@ -666,12 +666,12 @@ wc -c <可疑文件>                   # 看磁盘实际字节
 
 ### 10.53 固定高度栅格容器加行必须同步补高（2026-12-30 用户定规）
 
-设置页各分组容器（如高级页 `gridLayoutWidget_20`，固定 `geometry` 高度）用 **QGridLayout + 固定容器高度**控制行距：Qt 会把容器高度均摊到全部栅格行，**往栅格里加行而不同步加大容器高度，每行可用空间就被压小 → 选项间距变小**（2026-12-30 实际发生：高级功能加「目录监控」行后间距被压缩）。定规：
+设置页各分组容器（如高级页 `gridLayoutWidget_20`、刮削目录页 `gridLayoutWidget_7`，固定 `geometry` 高度）用 **QGridLayout + 固定容器高度**控制行距：Qt 会把容器高度均摊到全部栅格行，**往栅格里加行而不同步加大容器高度，每行可用空间就被压小 → 选项间距变小**（2026-12-30 实际发生：高级功能加「目录监控」行后间距被压缩；当日该行迁至「刮削目录 → 刮削目录监控」，高级页恢复原 15 行基线、刮削目录页按新增 1 行同步补高）。定规：
 
-1. 给这类容器**新增一行时，必须同步加大容器 `geometry` 高度**：一行 = 该行控件最小高度（选项行 30、说明行 16）+ 行距 6。
-2. **高级页栅格有一层运行时补偿（`layout_master.py`），加行必须连它一起改**：运行时会在栅格末尾注入一个 spacer 行（`setRowMinimumHeight` 6 + `setRowStretch` 1 吃掉余量）并把 host 与 `groupBox_12` 最小高度钉到常量（`HOST_MIN_H` / `GB12_MIN_H`，含单调缓存与手动 resize）。加静态行后必须把 spacer 行号 +1、两个常量同步 +（行高+行距），否则 spacer 与新行重叠、stretch 压缩全部集中到新行上，间距反而更小。当前：静态 16 行（0~15，末行目录监控）、spacer row 16、`HOST_MIN_H = 537`、`GB12_MIN_H = 617`、gb12 声明高 617、下方调试模式/保存日志等分段 y 已整体 +36（间隙 19/19/19 不变）、滚动内容高 1036。
+1. 给这类容器**新增一行时，必须同步加大容器 `geometry` 高度**：一行 = 该行控件最小高度（选项行 30、说明行 16）+ 行距 6，并把同组框与滚动区下方分段整体下移同样高度。
+2. **高级页栅格有一层运行时补偿（`layout_master.py`），加行必须连它一起改**：运行时会在栅格末尾注入一个 spacer 行（`setRowMinimumHeight` 6 + `setRowStretch` 1 吃掉余量）并把 host 与 `groupBox_12` 最小高度钉到常量（`HOST_MIN_H` / `GB12_MIN_H`，含单调缓存与手动 resize）。加静态行后必须把 spacer 行号 +1、两个常量同步 +（行高+行距），否则 spacer 与新行重叠、stretch 压缩全部集中到新行上，间距反而更小。当前：高级页静态 15 行（0~14，末行站点显示）、spacer row 15、`HOST_MIN_H = 501`、`GB12_MIN_H = 572`、gb12 声明高 581、下方调试模式/保存日志等分段 y 620/720/820、滚动内容高 1000；刮削目录页静态 14 行（0~13，row0 视频刮削目录、row1 刮削目录监控整行、row2 视频目录说明、row3 数据存放目录、row4 链接生成选项/软链接单选项、row5 数据目录说明）、`gridLayoutWidget_7` 高 665、`groupBox_16` 高 719、下方三段 y 整体 +48、滚动内容高 1898。
 3. 行内多控件左对齐紧排时，**行尾必须放弹性 spacer**（`Qt::Horizontal`，sizeHint 0×0，如 `horizontalSpacer_dir_monitor_row`），由 spacer 吸收余宽，不得依赖控件 sizePolicy 拉伸吃空隙。
-4. 机器把关：`scripts/check_ui_layout.py` 检查项 6「固定容器栅格行数超载」（按行内容估占位合计，超过容器高度即告警）；回归测试 `tests/test_mdcx_release_220261228_port.py::TestAdvancedGridGuard` 断言高级页容器高度覆盖行数、目录监控行左排结构、layout_master spacer 行号与常量、生成产物分段几何。
+4. 机器把关：`scripts/check_ui_layout.py` 检查项 6「固定容器栅格行数超载」（按行内容估占位合计，超过容器高度即告警）；回归测试 `tests/test_mdcx_release_220261228_port.py::TestAdvancedGridGuard` 断言两页容器高度覆盖行数、刮削目录监控行严格对齐与左排结构、layout_master spacer 行号与常量、生成产物分段几何。
 5. 验证手段：真实平台（非 offscreen）实例化 `Ui_MDCx` 显示高级页后测各行控件 y 坐标，与改动前基线逐行对照；offscreen 字体度量偏小，结论会失真。
 
 ---
